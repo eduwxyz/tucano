@@ -8,6 +8,9 @@ import { firstSentence } from '../plain'
 import type { Shown } from '../routine-runs'
 import { agentById, teamMode, useStore, type Agent } from '../store'
 import { AgentAvatar, Icon, roughly } from './ui'
+import { carriesWork, isLive, useFollowed, useSubjects } from '../work'
+import { Subjects } from './Subjects'
+import { WorkCard } from './WorkCard'
 import { mineIn } from './waiting'
 
 // One agent's part of the work, for a line to add up: from a step of a thread, or from work asked in another place.
@@ -132,19 +135,44 @@ export const BackstageLine = memo(function BackstageLine({ line, focus, row }: {
   const agents = useStore((s) => s.agents)
   const mine = useMine()
   const text = useMemo(() => lineOf(partsOfSteps(steps, mine), (id) => agents.find((a) => a.id === id)?.name ?? L('ui.conversation.agent')), [steps, agents, mine])
+  // While a longer piece of work goes on, its card says all of this. The reply that carries it is in here when all it did
+  // was hand the work on, and then the card takes the line's place; otherwise it is right below, and the line waits.
+  const job = steps.flatMap((x) => [...x.replies, ...x.notes]).findLast((m) => m.run?.job)?.run?.job
+  const folded = useStore((s) => steps.some((x) => x.notes.some((m) => carriesWork(s, m))))
+  const followed = useFollowed(job)
+  const subjects = useSubjects(followed?.work)
+  if (followed && isLive(followed.work) && !open && !folded) return null
+  if (followed && isLive(followed.work) && !open)
+    return (
+      <div className="backstage backstage--card" data-id={line.key}>
+        <WorkCard work={followed.work} now={followed.now} />
+      </div>
+    )
   return (
     <div className={`backstage ${open ? 'is-open' : ''}`} data-id={line.key}>
       <WorkLine line={text} open={open} onToggle={() => setOpen(!open)} />
-      {open && (
-        <ol className="backstage__steps">
-          {steps.map((s) => (
-            <StepRow key={s.request.id} step={s} shown={line.shown} other={onOther(s, mine)} open={shown === s.request.id} onToggle={() => setShown(shown === s.request.id ? undefined : s.request.id)} row={row} />
-          ))}
-        </ol>
-      )}
+      {!open && subjects.length > 1 && <Subjects job={job!} subjects={subjects} />}
+      {open &&
+        bySubject(steps).map(([subject, some]) => (
+          <section key={subject}>
+            {subject && <h4 className="backstage__subject">{subject}</h4>}
+            <ol className="backstage__steps">
+              {some.map((s) => (
+                <StepRow key={s.request.id} step={s} shown={line.shown} other={onOther(s, mine)} open={shown === s.request.id} onToggle={() => setShown(shown === s.request.id ? undefined : s.request.id)} row={row} />
+              ))}
+            </ol>
+          </section>
+        ))}
     </div>
   )
 })
+
+// Of several things asked at once, the steps of each together, in the order they came in.
+function bySubject(steps: Step[]): [string, Step[]][] {
+  const of = (s: Step): string => s.request.run?.delegation?.subject ?? ''
+  const names = [...new Set(steps.map(of))]
+  return names.length > 1 ? names.map((n) => [n, steps.filter((s) => of(s) === n)]) : [['', steps]]
+}
 
 const LEAD = /^@\S+?,\s*(um pedido|a request):\s*/i
 
@@ -170,6 +198,7 @@ function StepRow({ step, shown, other, open, onToggle, row }: { step: Step; show
       <button type="button" className="backstage__head" aria-expanded={open} onClick={onToggle}>
         {agent && <AgentAvatar agent={agent} size={20} busy={step.state === 'live'} still={step.state !== 'live'} />}
         <span className="backstage__name">{agent?.name ?? L('ui.conversation.agent')}</span>
+        {step.request.run?.delegation?.piece && <span className="backstage__piece">{step.request.run.delegation.piece}</span>}
         <span className="backstage__said">{stepSaid(step)}</span>
         {files > 0 && (
           <span className="backstage__files" title={L('ui.backstage.files', { n: files })}>

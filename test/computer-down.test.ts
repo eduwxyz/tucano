@@ -74,7 +74,7 @@ describe('a computer whose Docker is off', () => {
       async *run(turn) {
         for (const command of ['grep -rn TODO src', 'grep -rn FIXME src', 'grep -rn XXX src', 'grep -rn HACK src', 'ls src']) {
           if (turn.signal.aborted) return
-          await callTool(turn.mcpUrl!, 'bash', { command }).catch(() => null)
+          await callTool(turn.mcpUrl!, 'bash', { _stage: 'Work', command }).catch(() => null)
           yield { type: 'text', delta: '.' }
         }
         if (!turn.signal.aborted) yield { type: 'done', text: 'Nenhum TODO, FIXME, XXX ou HACK no projeto.', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }

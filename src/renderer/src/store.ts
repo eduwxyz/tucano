@@ -1,8 +1,10 @@
+import { answersInThread, tailOf } from '../../shared/message-versions'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
 // is kept in sync by its events; actions go to the core over RPC.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ThoughtCache, type RetainedThought } from './thoughts'
+import { archiveSelectedSkills } from './skill-archive'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from '../../shared/harness-keys'
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
@@ -30,6 +32,7 @@ import {
   type ConnectorInput,
   type ConnectorScope,
   type ConnectorTool,
+  type ConnectorPatch,
   type HarnessMcp,
   type Conversation,
   type GrantLevel,
@@ -77,12 +80,13 @@ import { fromData } from '../../shared/store-data'
 import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
-import { call, connect, disconnect } from './rpc'
+import { call, callWithTimeout, connect, disconnect } from './rpc'
 import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
 import type { MiniApp } from '../../shared/types'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
+import { FELT_LOOK } from '../../shared/felt'
 export * from '../../shared/types'
 
 export type View =
@@ -157,6 +161,8 @@ export interface State {
   browsers: BrowserView[]
   routines: Routine[]
   skills: Skill[]
+  selectedSkills: ReadonlySet<string>
+  skillArchive: { ids: ReadonlySet<string>; phase: 'confirming' | 'archiving' } | null
   wikiRev: number // goes up when a wiki page changes: the wiki screens read again
   whatsappRev: number // goes up when a WhatsApp number changes: its screen reads again
   docsRev: number // goes up when a folder or a document changes: Documentos reads again
@@ -186,10 +192,13 @@ export interface Toast {
 // 'invite': a new invite (its form, and first the team's name when it has none); 'invite-ready': an invite's
 // link to send, shown once (`summary`: its role, what they do and what they see); 'person-access': what a
 // member sees, by their id.
-export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'shortcuts' | 'invite' } | { kind: 'search'; conversationId?: string } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'shortcuts' | 'invite' } | { kind: 'search'; conversationId?: string } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean; edit?: string; copy?: string } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
-export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string; focus?: string; token?: number }
+export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string; focus?: string; token?: number } | { kind: 'work'; job: string; at?: WorkPlace; token?: number } | { kind: 'picture'; id: string }
+
+// What a piece of work's panel opens on: its stages, or something inside them.
+export type WorkPlace = { view: 'files'; messageId: string; set: string; path?: string } | { view: 'steps'; stage: string; failed?: true } | { view: 'picture'; id: string } | { view: 'subject'; key: string }
 
 export const initials = (name: string): string =>
   name
@@ -262,6 +271,8 @@ let state: State = {
   browsers: [],
   routines: [],
   skills: [],
+  selectedSkills: new Set(),
+  skillArchive: null,
   platform: 'mac',
   packaged: false,
   isolatedComputers: true,
@@ -292,7 +303,7 @@ function set(update: (s: State) => State): void {
   listeners.forEach((l) => l())
 }
 
-const subscribe = (l: () => void): (() => void) => {
+export const subscribe = (l: () => void): (() => void) => {
   listeners.add(l)
   return () => listeners.delete(l)
 }
@@ -424,6 +435,24 @@ export function timelineOf(s: State, conversationId: string): Message[] {
 }
 
 export const repliesOf = (s: State, conversationId: string, rootId: string): Message[] => conversationIndex(s, conversationId).replies.get(rootId) ?? NO_MESSAGES
+
+// What follows a message where it was written, and goes with the version of it that is shown
+// (src/shared/message-versions.ts). Kept while the conversation's list is the same one: rows ask at every change.
+const followed = new WeakMap<Message[], Map<string, Message[]>>()
+export const answersApart = (s: State, conversationId: string): boolean => {
+  const c = s.conversations.find((x) => x.id === conversationId)
+  return !!c && answersInThread(c, mentionsOnly(s))
+}
+export function tailIn(s: State, m: Message): Message[] {
+  const list = messagesIn(s, m.conversationId)
+  const apart = answersApart(s, m.conversationId)
+  const key = `${m.id}:${apart}`
+  let had = followed.get(list)
+  if (!had) followed.set(list, (had = new Map()))
+  let tail = had.get(key)
+  if (!tail) had.set(key, (tail = tailOf(m, list, apart)))
+  return tail
+}
 
 export function messageById(s: State, id: string, conversationId?: string): Message | undefined {
   if (conversationId) return conversationIndex(s, conversationId).byId.get(id)
@@ -729,6 +758,15 @@ function withSettings(s: State, settings: Settings): State {
   return withMe({ ...s, settings })
 }
 
+// Prune on the event itself. A page can be unmounted, or React can batch an
+// archive and a reactivation into one render that only sees the active row.
+function deselectSkill(s: State, id: string): ReadonlySet<string> {
+  if (!s.selectedSkills.has(id)) return s.selectedSkills
+  const selected = new Set(s.selectedSkills)
+  selected.delete(id)
+  return selected
+}
+
 function apply(e: CoreEvent): void {
   // Streamed words and the browser's screen come many times a second: they wake only what shows them.
   if (e.type === 'delta') return stream(e.id, e.text)
@@ -827,12 +865,27 @@ function apply(e: CoreEvent): void {
           panelWide: here ? false : s.panelWide
         }
       }
+      case 'messages_removed': {
+        thoughts.clear(e.ids)
+        const gone = new Set(e.ids)
+        // Its thread closes with it, and the files that went leave the lists.
+        const open = s.panel?.kind === 'thread' && gone.has(s.panel.id)
+        return {
+          ...s,
+          messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) },
+          artifacts: s.artifacts.filter((a) => !e.artifacts.includes(a.id)),
+          ...(open ? { panel: null, panelWide: false } : {})
+        }
+      }
       case 'routine_removed':
         return { ...s, routines: s.routines.filter((r) => r.id !== e.id) }
       case 'skill':
-        return { ...s, skills: upsert(s.skills, e.skill).sort((a, b) => a.name.localeCompare(b.name)) }
+        return {
+          ...s, skills: upsert(s.skills, e.skill).sort((a, b) => a.name.localeCompare(b.name)),
+          selectedSkills: e.skill.state === 'active' ? s.selectedSkills : deselectSkill(s, e.skill.id)
+        }
       case 'skill_removed':
-        return { ...s, skills: s.skills.filter((k) => k.id !== e.id) }
+        return { ...s, skills: s.skills.filter((k) => k.id !== e.id), selectedSkills: deselectSkill(s, e.id) }
       case 'wiki':
         return { ...s, wikiRev: s.wikiRev + 1 }
       case 'whatsapp':
@@ -843,8 +896,10 @@ function apply(e: CoreEvent): void {
         return { ...s, invitesRev: s.invitesRev + 1 }
       case 'voice':
         return { ...s, voiceRev: s.voiceRev + 1 }
-      case 'people':
-        return withMe({ ...s, people: e.people, ...(e.former ? { former: e.former } : {}) })
+      case 'people': {
+        const next = withMe({ ...s, people: e.people, ...(e.former ? { former: e.former } : {}) })
+        return amAdmin(next) ? next : { ...next, selectedSkills: new Set<string>() }
+      }
       case 'inbox':
         return { ...s, inbox: e.inbox ?? s.inbox }
       case 'delegations':
@@ -863,9 +918,10 @@ const stillThere = (view: View | undefined, s: Pick<State, 'conversations' | 'ag
   !view || (view.kind === 'conversation' && !s.conversations.some((c) => c.id === view.id)) || (view.kind === 'agent' && !s.agents.some((a) => a.id === view.id)) ? undefined : view
 
 export async function start(): Promise<void> {
-  window.tucano.onNavigate((id, thread) => {
-    navigate({ kind: 'conversation', id })
-    if (thread) openThread(thread)
+  window.tucano.onNavigate((id, thread, message) => {
+    const at = thread ?? message
+    navigate({ kind: 'conversation', id, ...(message && at ? { message: at } : {}) })
+    if (thread) openThread(thread, message)
   })
   window.tucano.onNavigatePage?.((page) => {
     if (page === 'servers') setTab('settings', 'servidores')
@@ -946,6 +1002,8 @@ export async function start(): Promise<void> {
       browsers: snap.browsers,
       routines: snap.routines,
       skills: snap.skills,
+      selectedSkills: new Set(),
+      skillArchive: null,
       platform: snap.platform,
       packaged: snap.packaged,
       isolatedComputers: snap.isolatedComputers,
@@ -958,6 +1016,9 @@ export async function start(): Promise<void> {
       former: snap.former ?? []
     }
   })
+  // On a server, whose clock is its own: where this person is, for whatever goes by their day.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (snap.zone !== undefined && zone && snap.zone !== zone) updateSettings({ timeZone: zone })
   // Once: the next time the app opens, it opens where it always does.
   const guest = snap.settings.onboarding?.guest
   if (arrival && guest) updateSettings({ onboarding: { ...snap.settings.onboarding!, guest: { ...guest, landed: true } } })
@@ -1295,8 +1356,10 @@ export function saveAgent(agent: Agent, channelIds: string[]): Promise<void> {
 }
 
 export function newAgentDraft(): Agent {
+  const id = crypto.randomUUID()
   return {
-    id: crypto.randomUUID(),
+    id,
+    ...FELT_LOOK,
     name: '',
     handle: '',
     role: '',
@@ -1379,6 +1442,7 @@ export const removeConnector = (id: string): void => void fire(L('ui.store.iCoul
 export const reconnectConnector = (id: string): void => void fire(L('ui.store.iCouldntReconnect'), 'reconnectConnector', { id })
 export const setConnectorToken = (id: string, token: string): Promise<void> => call('setConnectorToken', { id, token })
 export const setConnectorIcon = (id: string, icon: string): Promise<void> => call('setConnectorIcon', { id, icon })
+export const updateConnector = (id: string, patch: ConnectorPatch): Promise<void> => call('updateConnector', { id, patch })
 export const setConnectorTimeout = (id: string, timeoutSeconds: number | null): Promise<void> => call('setConnectorTimeout', { id, timeoutSeconds })
 export const ownApp = (provider: AppProvider): Promise<{ clientId?: string; redirectUrl: string }> => call('ownApp', { provider })
 export const setOwnApp = (provider: AppProvider, clientId: string, clientSecret: string): Promise<void> => call('setOwnApp', { provider, clientId, clientSecret })
@@ -1459,11 +1523,12 @@ export const sendMessage = async (conversationId: string, text: string, images: 
 export const answerDecision = (messageId: string, index: number, answer: Answer | null): void =>
   void fire(L('ui.store.iCouldntSaveTheAnswer'), 'answerDecision', { messageId, index, answer })
 export const cancelQuestion = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntCancelTheQuestion'), 'cancelQuestion', { messageId })
+export const muteReach = (messageId: string, on: boolean): void => void fire(L('ui.reach.iCouldntSaveThat'), 'muteReach', { messageId, on })
 export const submitDecisions = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntSendTheAnswers'), 'submitDecisions', { messageId })
 
 // The person is writing: the core gets what will answer ready. Once in a while per place, and
-// nobody needs to hear if it didn't work. `opened`: they only opened it (the agent's kept session
-// starts again, while they read; the router waits for them to type).
+// nobody needs to hear if it didn't work. `opened`: they only opened it (nothing starts for that,
+// unless a click on its last card would call the agent).
 const typed = new Map<string, number>()
 export const typing = (conversationId: string, threadId?: string, opened = false): void => {
   const where = `${conversationId}:${threadId ?? ''}:${opened ? 'o' : 't'}`
@@ -1473,6 +1538,24 @@ export const typing = (conversationId: string, threadId?: string, opened = false
 }
 
 export const stopRun = (messageId: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopRun', { messageId })
+export const stopBackground = (messageId: string, id: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopBackground', { messageId, id })
+// A message of mine sent again with other words, or shown in another of its versions; one gone for good, with its
+// thread (src/shared/message-rights.ts says who may).
+export const editMessage = (messageId: string, text: string): Promise<void> => call('editMessage', { messageId, text })
+export const showVersion = (messageId: string, n: number): Promise<void> => fire(L('ui.store.iCouldntSwitchVersions'), 'showVersion', { messageId, n })
+export const deleteMessage = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntDeleteTheMessage'), 'deleteMessage', { messageId })
+// A thread set aside: one line in the conversation, until something new is said in it. Its panel closes, and a
+// click on the notice brings it back.
+export const archiveThread = async (rootId: string, archived: boolean): Promise<void> => {
+  try {
+    await call('archiveThread', { rootId, archived })
+  } catch (e) {
+    return toast(`${L('ui.store.iCouldntArchiveTheThread')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
+  }
+  if (!archived) return
+  if (state.panel?.kind === 'thread' && state.panel.id === rootId) openPanel(null)
+  toast(L('ui.store.threadArchived'), { label: L('ui.store.undo'), run: () => void archiveThread(rootId, false) })
+}
 export const cancelRequest = (id: string): Promise<void> => fire(L('ui.delegationActions.couldNotCancel'), 'cancelRequest', { id })
 export const retryRun = (messageId: string, note?: string): void =>
   void fire(L('ui.store.iCouldntTryAgain'), 'retryRun', { messageId, ...(note ? { note } : {}) })
@@ -1578,6 +1661,7 @@ export const closePanel = (): void => {
 // The panel over the whole page, or back beside the conversation. Closing it always brings the conversation back.
 export const widenPanel = (wide: boolean): void => set((s) => ({ ...s, panelWide: wide && !!s.panel }))
 export const openThread = (messageId: string, focus?: string): void => openPanel({ kind: 'thread', id: messageId, ...(focus && { focus, token: Date.now() }) })
+export const openWork = (job: string, at?: WorkPlace): void => openPanel({ kind: 'work', job, ...(at ? { at } : {}), token: Date.now() })
 // I've seen this thread up to now (it's open, or was just closed).
 export const seeThread = (rootId: string): void =>
   set((s) => {
@@ -1638,6 +1722,7 @@ export const openExternal = (url: string): void =>
   (window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? void window.open(url, '_blank', 'noopener') : void fire(L('ui.store.iCouldntOpenTheLink'), 'openExternal', { url })
 
 export const saveRoutine = (routine: RoutineInput): Promise<Routine> => call('saveRoutine', { routine })
+export const setBrowserProxy = (p: { address?: string | null; when?: 'blocked' | 'always' }): Promise<{ ip?: string; country?: string }> => call('setBrowserProxy', p)
 export const setJevKey = (key: string | null): Promise<void> => call('setJevKey', { key })
 // An address in OpenAI's format the agents run on with no harness: tried (what it lists), then saved.
 export const probeEndpoint = (baseUrl: string, key?: string): Promise<{ models: string[]; error?: string }> => call('probeEndpoint', { baseUrl, ...(key ? { key } : {}) })
@@ -1648,12 +1733,44 @@ export const testEngine = (model: string): Promise<{ ok: boolean; message: strin
 export const saveSkill = (skill: SkillInput): Promise<Skill> => call('saveSkill', { skill })
 export const localSkills = (): Promise<LocalSkill[]> => call('localSkills')
 export const importSkill = (name: string, data: string): Promise<Skill> => call('importSkill', { name, data })
+// Several at once, for the same agents: what couldn't come says why.
+export const linkSkills = (sources: string[], agents: string[]): Promise<{ linked: number; failed: { source: string; error: string }[] }> => call('linkSkills', { sources, agents })
 export const linkSkill = (source: string, agents: string[] = []): Promise<Skill> => call('linkSkill', { source, agents })
 export const decideSkill = (id: string, approve: boolean): void =>
   void fire(approve ? L('ui.store.iCouldntApproveTheSkill') : L('ui.store.iCouldntRefuseTheSkill'), 'decideSkill', { id, approve })
 export const restoreSkill = (skillId: string, versionId: number): void => void fire(L('ui.store.iCouldntRestoreTheVersion'), 'restoreSkill', { skillId, versionId })
 export const archiveSkill = (id: string, archived: boolean): void =>
   void fire(archived ? L('ui.store.iCouldntArchiveTheSkill') : L('ui.store.iCouldntBringTheSkillBack'), 'archiveSkill', { id, archived })
+export function selectSkills(ids: ReadonlySet<string>): void {
+  if (!amAdmin(state) || state.skillArchive) return
+  const selectedSkills = new Set(state.skills.filter((k) => k.state === 'active' && ids.has(k.id)).map((k) => k.id))
+  set((s) => ({ ...s, selectedSkills }))
+}
+
+// The dialog and the batch outlive SkillsPage. A replacement snapshot, on
+// the other hand, must never inherit a previous viewer's work or results.
+export async function archiveSkills(confirm: (count: number) => Promise<boolean>): Promise<void> {
+  const ids = state.selectedSkills
+  if (!amAdmin(state) || !ids.size || state.skillArchive) return
+  const current = (): boolean => state.skillArchive?.ids === ids
+  set((s) => ({ ...s, skillArchive: { ids, phase: 'confirming' } }))
+  try {
+    if (!await confirm(ids.size) || !current() || !amAdmin(state)) return
+    set((s) => ({ ...s, skillArchive: { ids, phase: 'archiving' } }))
+    const result = await archiveSelectedSkills(
+      ids,
+      () => current() && amAdmin(state) ? state : { skills: [], selectedSkills: new Set<string>() },
+      (id) => callWithTimeout(15_000, 'archiveSkill', { id, archived: true })
+    )
+    if (!current() || !amAdmin(state)) return
+    set((s) => ({ ...s, selectedSkills: result.failed }))
+    toast(L('ui.skills.archiveResult', {
+      archived: result.archived, failed: result.failed.size, skipped: result.skipped, unconfirmed: result.unconfirmed
+    }).trim())
+  } finally {
+    if (current()) set((s) => ({ ...s, skillArchive: null }))
+  }
+}
 export const removeSkill = (id: string): void => void fire(L('ui.store.iCouldntRemoveTheSkill'), 'removeSkill', { id })
 export const skillVersions = (skillId: string): Promise<SkillVersion[]> => call('skillVersions', { skillId })
 export const checkTrigger = (trigger: Trigger): Promise<string> => call('checkTrigger', { trigger })

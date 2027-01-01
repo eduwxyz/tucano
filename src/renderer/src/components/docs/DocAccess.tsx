@@ -46,7 +46,7 @@ export function DocAccessDialog({ folder, tree, onClose }: { folder: DocFolder; 
   // A personal folder is never shared.
   if (here.privateTo)
     return (
-      <Modal title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose}>
+      <Modal usage="document" title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose}>
         <p className="modal__lead">{L('ui.docs.docAccess.onlyYouCanSeeThisFolder')}</p>
         <footer className="modal__foot">
           <span className="grow" />
@@ -114,7 +114,7 @@ export function DocAccessDialog({ folder, tree, onClose }: { folder: DocFolder; 
   )
 
   return (
-    <Modal title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose} className="dc-access">
+    <Modal usage="document" title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose} className="dc-access">
       <p className="modal__lead">{L('ui.docs.docAccess.appliesToTheFolderAndEverything')}</p>
 
       {folder.parentId && (

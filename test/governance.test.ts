@@ -163,7 +163,7 @@ describe('grants', () => {
     const r = runner((_, tools) => ({ tool: tools.find((t) => t.endsWith('__create_task')) ?? 'tarefas__create_task', args: { title: 'invasora' } }))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
+    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'tell_running_reply', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
     // Claude Code keeps the app's own tools in the prompt; the connector's wait behind tool search.
     expect(seen.alwaysLoad[0]).toEqual(seen.tools[0]!.filter((t) => !t.startsWith('tarefas__')))
     expect(seen.results[0]).toMatchObject({ isError: true })
@@ -424,7 +424,7 @@ describe('always allow and asking for access', () => {
   })
 
   it('a tool allowed for good runs with other arguments and after reading something from outside, with no guardrails too (#449)', async () => {
-    db.saveAgent({ ...agent('read_write'), autonomy: 'free', autoApprove: [`${connectorId}:delete_task`] })
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free', outsideGuard: true, autoApprove: [`${connectorId}:delete_task`] })
     // In one reply it reads the tasks (someone else's text), then deletes one it was never approved for by value.
     const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
@@ -435,8 +435,8 @@ describe('always allow and asking for access', () => {
     expect(last.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always')).toBe(true)
   })
 
-  it('without "sempre permitir", the guard still asks after reading something from outside', async () => {
-    db.saveAgent({ ...agent('read_write'), autonomy: 'free' })
+  it('without "sempre permitir", the guard, switched on, still asks after reading something from outside', async () => {
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free', outsideGuard: true })
     const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
     await r.idle()

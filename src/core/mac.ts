@@ -19,7 +19,7 @@ import type { Db } from './db'
 import { fallbackPath, isWin, killTree, loginShell, osOf, shellCommand, systemName } from './platform'
 import { takeOtelEnv } from './telemetry'
 import { textResult, type ToolDef } from './gateway'
-import { artifactKind, badName, edited, manyMatches, clipOutput, diedAtStart, emptyOld, fileText, formatExec, isBinary, linuxTools, noService, noShots, notInFile, notOpenYet, portTaken, seenImage, shown, tooBig, type Shooter, type ToolOutcome } from './computer'
+import { artifactKind, badName, edited, clipOutput, diedAtStart, editText, emptyOld, fileText, formatExec, isBinary, linuxTools, MAX_EDIT_BYTES, noService, noShots, notOpenYet, portTaken, seenImage, shown, tooBig, tooBigToEdit, type Shooter, type ToolOutcome } from './computer'
 
 const MAX_FILE = 200_000
 const MAX_SHOW_BYTES = 50 * 1024 * 1024
@@ -390,18 +390,20 @@ export class MacComputer {
         return { result: this.write(path(), String(args['content'] ?? '')) }
       case 'edit_file': {
         const file = path()
-        const oldText = String(args['old_text'] ?? '')
-        const newText = String(args['new_text'] ?? '')
-        if (!oldText) return { result: textResult(emptyOld(), true) }
-        const current = this.read(file)
-        if (current.isError) return { result: current }
-        const text = (current.content[0] as { text: string }).text
-        const count = text.split(oldText).length - 1
-        if (count === 0) return { result: textResult(notInFile(), true) }
-        if (count > 1 && args['replace_all'] !== true) return { result: textResult(manyMatches(count), true) }
-        const next = args['replace_all'] === true ? text.split(oldText).join(newText) : text.replace(oldText, () => newText)
-        const r = this.write(file, next)
-        return { result: r.isError ? r : textResult(edited(file, count)) }
+        if (!String(args['old_text'] ?? '')) return { result: textResult(emptyOld(), true) }
+        let data: Buffer
+        try {
+          const st = statSync(file)
+          if (st.isDirectory()) return { result: textResult(L('core.mac.pathIsAFolder', { path: file }), true) }
+          if (st.size > MAX_EDIT_BYTES) return { result: textResult(tooBigToEdit(file), true) }
+          data = readFileSync(file)
+        } catch (e) {
+          return { result: textResult(L('core.mac.iCouldntReadPathMessage', { path: file, message: e instanceof Error ? e.message : String(e) }), true) }
+        }
+        const next = editText(data, file, args)
+        if ('error' in next) return { result: textResult(next.error, true) }
+        const r = this.write(file, next.text)
+        return { result: r.isError ? r : textResult(edited(file, next.count)) }
       }
       case 'start_service':
         return this.startService(agent, args, cwd, ctx.signal, ctx.conversationId, ctx.env)

@@ -9,6 +9,7 @@ export interface DecisionOption {
   label: string
   description?: string
   recommended?: true // the one the agent recommends: the card can go on with it in one click
+  image?: string // a picture shown in this work (an artifact), when the choice is between pictures
 }
 export interface Decision {
   question: string
@@ -121,7 +122,8 @@ export function parseQuestions(args: Record<string, unknown>): { questions: Deci
         }
       // One recommended option per decision: the first one marked.
       const recommended = (o['recommended'] === true || o['recomendada'] === true) && !options.some((x) => x.recommended)
-      options.push({ label, ...(description ? { description } : {}), ...(recommended ? { recommended: true as const } : {}) })
+      const image = trimmed(o['image']) // its name, until the core finds the picture (src/core/result-card.ts)
+      options.push({ label, ...(description ? { description } : {}), ...(recommended ? { recommended: true as const } : {}), ...(image ? { image } : {}) })
     }
     questions.push({ question, ...why, kind, options })
   }

@@ -116,7 +116,7 @@ export function FeedbackDialog({ image, draft, from, onClose }: { image?: Shot; 
     }
   }
   return (
-    <Modal title={L('ui.feedback.sendFeedback')} onClose={onClose} className="feedback">
+    <Modal usage="feedback" title={L('ui.feedback.sendFeedback')} onClose={onClose} className="feedback">
       <p className="small muted modal__lead">{L('ui.feedback.itGoesStraightToThePeople')}</p>
       <div className="feedback__kinds" role="radiogroup" aria-label={L('ui.feedback.type')}>
         {KINDS.map((k) => (

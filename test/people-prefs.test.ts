@@ -95,7 +95,7 @@ describe('display preferences per person', () => {
     // An admin's mixed change: the theme is theirs, the context the Tucano's.
     expect(people.takePrefs(dani, { theme: 'light', context: 'novo' })).toEqual({ context: 'novo' })
     const { onboarding: _welcome, ...prefs } = db.prefs(dani.id)
-    expect(prefs).toEqual({ theme: 'light' })
+    expect(prefs).toEqual({ theme: 'light', looksSeen: true }) // looksSeen: who joins now knows the looks already
     // Kept across changes: one key at a time.
     people.takePrefs(bia, { theme: 'system' })
     expect(people.settingsFor(bia, base)).toMatchObject({ theme: 'system', language: 'en' })

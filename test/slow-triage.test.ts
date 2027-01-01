@@ -102,7 +102,7 @@ function triageAgent(): Engine {
       const call = async (name: string, args: Record<string, unknown>): Promise<CallToolResult> => {
         clock += STEP_S * 1000
         agentCalls.push(name)
-        return (await client.callTool({ name, arguments: args })) as CallToolResult
+        return (await client.callTool({ name, arguments: { _stage: 'Work', ...args } })) as CallToolResult
       }
       try {
         // "now", if the prompt gives it as Unix seconds: the last message's own time.
@@ -227,7 +227,7 @@ function scripted(calls: [string, Record<string, unknown>][]): Engine {
         for (const [name, args] of calls) {
           clock += STEP_S * 1000
           agentCalls.push(name)
-          const r = (await client.callTool({ name, arguments: args })) as CallToolResult
+          const r = (await client.callTool({ name, arguments: { _stage: 'Work', ...args } })) as CallToolResult
           agentCalls.push(`=> ${allText(r).slice(0, 80)}`)
         }
         yield { type: 'done', text: 'pronto', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
@@ -302,6 +302,9 @@ describe('waiting on a pending result', () => {
     expect(pollTool(tools, pendingOf(pending)!, () => true)).toMatchObject({ tool: { name: 'poll_sql_result' }, args: { statement_id: 's-1' } })
     expect(pollTool(tools, pendingOf(pending)!, (t) => t.name !== 'poll_sql_result')).toBeUndefined() // not granted
     expect(pollTool([{ ...tools[1]!, cls: 'write' }], pendingOf(pending)!, () => true)).toBeUndefined() // never a write tool
+    // An argument named as something every object has isn't one of the ids.
+    expect(pollTool([{ ...tools[1]!, inputSchema: { required: ['statement_id', 'constructor'] } }], pendingOf(pending)!, () => true)).toBeUndefined()
+    expect(pollTool([{ ...tools[1]!, inputSchema: { properties: { statement_id: {}, constructor: {} } } }], pendingOf(pending)!, () => true)?.args).toStrictEqual({ statement_id: 's-1' })
   })
 
   it('polls with backoff until done, and gives up at the limit with the result still pending', async () => {

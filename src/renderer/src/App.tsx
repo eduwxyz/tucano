@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { L, tagOf } from '../../shared/lang'
-import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
+import { Snowfall, useHoliday } from './components/Holiday'
 import { EmailBanner } from './components/EmailBanner'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
@@ -25,13 +25,18 @@ import { Hub, hubTab } from './components/Hubs'
 import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
+import { LooksWindow } from './components/Looks'
 import { WhatsNew } from './components/Update'
-import { UsageAsk } from './components/UsageSetting'
+import { UsageInvite } from './components/UsageSetting'
+import { Panels } from './components/Panels'
+import { startUsage } from './usage'
 import { CoreDown, Toasts } from './components/Toast'
 import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
+import { ScreenGuard } from './components/ScreenGuard'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
+import { useSkin } from './skin'
 import { paintOmarchy, useOmarchy } from './omarchy'
 
 const BoardPage = lazy(() => import('./components/Board').then((m) => ({ default: m.BoardPage })))
@@ -55,6 +60,7 @@ export function App(): ReactNode {
   const omarchy = useOmarchy()
   const leve = useStore(isLeve)
   const layout = useLayout(!!view && !intro && !leve, mac)
+  useEffect(startUsage, [])
   useEffect(() => { layout.hide() }, [view])
   // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
   const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
@@ -71,6 +77,13 @@ export function App(): ReactNode {
   }, [mac])
 
   useEffect(() => paintOmarchy(omarchy, theme), [omarchy, theme])
+
+  // The look (skins.css) is Completo's: the introduction and Leve have their own. Before the first frame is painted.
+  const skin = useSkin()
+  useLayoutEffect(() => {
+    if (intro || leve) delete document.documentElement.dataset['skin']
+    else document.documentElement.dataset['skin'] = skin ?? 'desktop'
+  }, [skin, intro, leve])
 
   // Christmas: the hat and the red come from styles.css under this mark.
   const holiday = useHoliday()
@@ -188,37 +201,40 @@ export function App(): ReactNode {
       <Sidebar />
       <SidebarResize />
       <main className="main">
-        {view.kind !== 'conversation' && <DesktopCornerControls />}
-        {!layout.focus && <HolidayLights />}
         {atHome && <EmailBanner />}
-        <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
-          {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
-          {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
-          {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
-          {view.kind === 'approvals' && <ApprovalsPage />}
-          {view.kind === 'connectors' && <ConnectorsPage />}
-          {view.kind === 'vault' && <VaultPage tab={view.tab} />}
-          {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
-          {tab && (
-            <Hub tab={tab}>
-              {tab === 'memory' && <MemoryPage />}
-              {tab === 'wiki' && <WikiView />}
-              {tab === 'skills' && <SkillsPage />}
-              {tab === 'documents' && <DocumentsView />}
-              {tab === 'routines' && <RoutinesPage />}
-              {tab === 'report' && <ReportPage />}
-              {tab === 'usage' && <UsagePage />}
-            </Hub>
-          )}
-          {view.kind === 'wiki' && !tab && <WikiView />}
-          {view.kind === 'org' && <OrgPage />}
-          {view.kind === 'board' && <BoardPage />}
-          {view.kind === 'settings' && <SettingsPage />}
-          {view.kind === 'missions' && <MissionsPage />}
-          {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
-          {view.kind === 'apps' && <MiniAppsPage />}
-          {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
-        </Suspense>
+        <ScreenGuard screen={view}>
+          <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
+            {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
+            {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
+            {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
+            {view.kind === 'approvals' && <ApprovalsPage />}
+            {view.kind === 'connectors' && <ConnectorsPage />}
+            {view.kind === 'vault' && <VaultPage tab={view.tab} />}
+            {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
+            {tab && (
+              <Hub tab={tab}>
+                {tab === 'memory' && <MemoryPage />}
+                {tab === 'wiki' && <WikiView />}
+                {tab === 'skills' && <SkillsPage />}
+                {tab === 'documents' && <DocumentsView />}
+                {tab === 'routines' && <RoutinesPage />}
+                {tab === 'report' && <ReportPage />}
+                {tab === 'usage' && <UsagePage />}
+              </Hub>
+            )}
+            {view.kind === 'wiki' && !tab && <WikiView />}
+            {view.kind === 'org' && <OrgPage />}
+            {view.kind === 'board' && <BoardPage />}
+            {view.kind === 'settings' && <SettingsPage />}
+            {view.kind === 'missions' && <MissionsPage />}
+            {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
+            {view.kind === 'apps' && <MiniAppsPage />}
+            {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
+          </Suspense>
+        </ScreenGuard>
+        {/* After the page: macOS gives the window the last region that covers a point, so a page's drag strip
+            drawn after this button took its clicks, and the sidebar couldn't be brought back with the mouse. */}
+        {view.kind !== 'conversation' && <DesktopCornerControls />}
       </main>
       <CoachLayer />
       <AgentCardLayer />
@@ -226,8 +242,10 @@ export function App(): ReactNode {
       <Dialogs />
       <InviteDialogs />
       <NameModal />
+      <LooksWindow />
       <WhatsNew />
-      <UsageAsk />
+      <UsageInvite />
+      <Panels />
       <Lightbox />
       <ImageMenu />
       <JoinedNotice />

@@ -31,6 +31,7 @@ const s = new Server({ name: 'sql', version: '1' }, { capabilities: { tools: {} 
 const input = { type: 'object', properties: { statement: { type: 'string' } }, required: ['statement'] }
 s.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [
   { name: 'execute_sql_read_only', description: 'Runs a read-only SQL statement.', inputSchema: input, annotations: { readOnlyHint: true } },
+  { name: 'execute_sql', description: 'Runs any SQL statement.', inputSchema: input },
   { name: 'query_typed', description: 'Runs SQL, typed output.', inputSchema: input, annotations: { readOnlyHint: true },
     outputSchema: { type: 'object', properties: { rows: { type: 'array' } }, required: ['rows'] } }
 ] }))
@@ -41,6 +42,7 @@ s.setRequestHandler(CallToolRequestSchema, async (r) => {
   if (q === 'empty') return { isError: true, content: [{ type: 'text', text: '   ' }] }
   if (q === 'resource') return { isError: true, content: [{ type: 'resource', resource: { uri: 'sql://error', text: 'TABLE_OR_VIEW_NOT_FOUND: main.sales.orders' } }] }
   if (q === 'throw') throw new McpError(-32603, 'Statement failed', { error_code: 'PERMISSION_DENIED', message: 'User does not have SELECT on main.sales' })
+  if (q === 'die') process.exit(1)
   if (q === 'slow') await new Promise((ok) => setTimeout(ok, 3000))
   if (q.startsWith('select region')) {
     await new Promise((ok) => setTimeout(ok, 400))
@@ -86,16 +88,19 @@ const agent: () => Agent = () => ({
   limit: 1_000_000, used: 0, grants: { [connectorId]: 'read' }, memory: 'auto', computer: false, archived: false
 })
 
-async function ask(statement: string, tool?: string): Promise<{ step: NonNullable<Message['run']>['steps'][number]; result: { text: string; isError?: boolean } }> {
-  const runner = new Runner({
+const runnerWith = (claude: Engine): Runner =>
+  new Runner({
     db,
-    engines: { claude: sqlModel(tool), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
+    engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
     settings: async () => settings,
     emit: (e) => events.push(e),
     workDir: join(dir, 'work'),
     gateway,
     connectors
   })
+
+async function ask(statement: string, tool?: string): Promise<{ step: NonNullable<Message['run']>['steps'][number]; result: { text: string; isError?: boolean } }> {
+  const runner = runnerWith(sqlModel(tool))
   await runner.send('d1', `rode \`${statement}\``)
   await runner.idle()
   const reply = db.messages().filter((m) => m.author.kind === 'agent').at(-1)!
@@ -164,6 +169,24 @@ describe('a connector tool that fails shows why, in the step and to the agent', 
     expect(step.status).toBe('error')
     expect(step.error).toMatch(/didn't answer in 1 s/)
     expect(result.text).toMatch(/didn't answer in 1 s/)
+  }, 20_000)
+
+  it('a server that stops in the middle of the call says that it stopped', async () => {
+    const { step, result } = await ask('die')
+    expect(step.status).toBe('error')
+    expect(step.error).toBe('The connector Databricks stopped before it answered.')
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('The connector Databricks stopped before it answered.')
+  }, 20_000)
+
+  it('an approved change whose server stops says that it may be done already', async () => {
+    const runner = runnerWith(sqlModel())
+    db.saveAgent({ ...agent(), grants: { [connectorId]: 'read_write' } })
+    db.createApproval({ id: 'p1', hash: 'h', agentId: 'a1', conversationId: 'd1', messageId: 'm1', connectorId, connectorName: 'Databricks', tool: 'execute_sql', args: { statement: 'die' }, why: '', highRisk: false, state: 'pending', createdAt: Date.now(), expiresAt: Date.now() + 60_000 })
+    await runner.decide('p1', 'approved')
+    await runner.idle()
+    expect(db.approval('p1')).toMatchObject({ state: 'approved', result: 'error' })
+    expect(db.approval('p1')!.outcome).toContain('stopped before it answered. It may already have done what was asked')
   }, 20_000)
 
   it("a result that doesn't match the tool's own output schema says that, not just 'failed'", async () => {

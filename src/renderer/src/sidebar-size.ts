@@ -1,6 +1,6 @@
 // The sidebar's width, which the person drags (the edge between the sidebar and the page). Kept in
 // this browser or app, since it's about this screen: a wide monitor and a laptop want different ones.
-export const SIDEBAR_DEFAULT = 248
+export const SIDEBAR_DEFAULT = 260
 export const SIDEBAR_MIN = 200
 export const SIDEBAR_MAX = 480
 const KEY = 'tucano.sidebar-width'

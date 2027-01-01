@@ -8,7 +8,8 @@
 // only from the site's own pages: another site can't make a visitor's browser open sessions.
 
 const API = 'https://api.stripe.com/v1'
-const BASE_SEATS = 5
+// The people the base price covers: 10 with the team's own AI, 5 with the AI included.
+const baseSeats = (ai) => (ai ? 5 : 10)
 const MIN_SEATS = 2
 const MAX_SEATS = 15
 
@@ -26,11 +27,12 @@ export function order(b) {
   return { seats, ai: b?.ai === true, period, lang, currency: lang === 'pt' ? 'brl' : 'usd' }
 }
 
-// The session's form fields: the base (5 people), the people beyond 5, and the AI for everyone when asked.
+// The session's form fields: the base, the people beyond the ones it covers, and the AI for everyone when asked.
 export function sessionFields(o, prices, origin) {
   const f = new URLSearchParams()
   const lines = [[prices.base, 1]]
-  if (o.seats > BASE_SEATS) lines.push([prices.seat, o.seats - BASE_SEATS])
+  const extra = o.seats - baseSeats(o.ai)
+  if (extra > 0) lines.push([prices.seat, extra])
   if (o.ai) lines.push([prices.ai, o.seats])
   lines.forEach(([price, quantity], i) => {
     f.set(`line_items[${i}][price]`, price)
@@ -72,7 +74,7 @@ export async function empresaCheckout(request, env) {
     const pr = await fetch(`${API}/prices?${q}`, { headers: auth, signal: AbortSignal.timeout(10_000) })
     const found = Object.fromEntries(((await pr.json()).data ?? []).filter((p) => p.active).map((p) => [p.lookup_key, p.id]))
     const prices = { base: found[key('base')], seat: found[key('seat')], ai: found[key('ai')] }
-    if (!prices.base || (o.seats > BASE_SEATS && !prices.seat) || (o.ai && !prices.ai)) return json(502, { error: 'prices_missing' })
+    if (!prices.base || (o.seats > baseSeats(o.ai) && !prices.seat) || (o.ai && !prices.ai)) return json(502, { error: 'prices_missing' })
     const r = await fetch(`${API}/checkout/sessions`, {
       method: 'POST',
       headers: { ...auth, 'content-type': 'application/x-www-form-urlencoded' },

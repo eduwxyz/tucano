@@ -4,14 +4,14 @@
 // database. This driver owns one run of that program: it turns the program's events into the
 // number's status and into messages, and it sends one message at a time, at a person's pace.
 // Nothing the program says may throw out of here: every handler is wrapped, and a bad moment
-// becomes a status the screen can read. Group ids never reach this side; any that did are dropped.
+// becomes a status the screen can read.
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
-import { SEND_GAP_MS, type WhatsAppMediaKind, type WhatsAppStatus } from '../../shared/whatsapp'
+import { isGroupChat, SEND_GAP_MS, type WhatsAppAuthor, type WhatsAppMediaKind, type WhatsAppStatus } from '../../shared/whatsapp'
 import { LinkError, WhatsAppLink, type LinkChange, type LinkEvent, type LinkHooks, type LinkMessage, type LinkOptions } from './link'
 import { requestOf, typedLength, type Outgoing } from './qr-actions'
 import type { ChatPatch } from './store'
-import { cleanName, contactPatchOf, describe, downloadError, endText, keep, log, noop, quotedOf, sentenceOf, Unconfirmed } from './wire'
+import { authorOf, cleanName, contactPatchOf, describe, downloadError, endText, keep, log, noop, quotedOf, sentenceOf, Unconfirmed } from './wire'
 
 export { describe, jidPhone, Unconfirmed } from './wire'
 export type { Outgoing } from './qr-actions'
@@ -19,7 +19,7 @@ export type { Outgoing } from './qr-actions'
 // What the driver needs of the program's client (link.ts): tests hand in a fake that speaks the protocol.
 export type Link = Pick<
   WhatsAppLink,
-  'start' | 'stop' | 'connect' | 'logout' | 'sendText' | 'sendFile' | 'sendPoll' | 'react' | 'edit' | 'revoke' | 'markRead' | 'presence' | 'download' | 'requestHistory' | 'checkPhone' | 'contacts'
+  'start' | 'stop' | 'connect' | 'logout' | 'sendText' | 'sendFile' | 'sendPoll' | 'react' | 'edit' | 'revoke' | 'markRead' | 'presence' | 'download' | 'requestHistory' | 'checkPhone' | 'contacts' | 'groups'
 >
 export type LinkFactory = (opts: LinkOptions, hooks: LinkHooks) => Link
 export const realLink: LinkFactory = (opts, hooks) => new WhatsAppLink(opts, hooks)
@@ -45,6 +45,8 @@ export interface QrMessage {
   id: string
   fromMe: boolean
   ours: boolean // this app sent it (an agent), as opposed to a person answering from the phone
+  author?: WhatsAppAuthor // in a group, who wrote it (not when fromMe)
+  mentionsMe?: boolean // in a group: this number was mentioned with @
   chatName?: string // a contact's own profile name, for a conversation that has no other name
   text: string
   at: number
@@ -65,6 +67,7 @@ export interface QrChange {
   text?: string // 'edit': the new words
   emoji?: string // 'reaction': empty means the reaction was taken back
   fromMe: boolean // done from the phone (or another device) of this number
+  author?: WhatsAppAuthor // in a group, who did it (not when fromMe)
   at: number
 }
 
@@ -87,6 +90,7 @@ export class QrDriver {
   private ready = false // the program said `ready` once: a later one is a restart
   private phone?: string
   private contactsRead = false
+  private groupsRead = false
   private view: QrStatus = { status: 'disconnected' }
   private tail: Promise<unknown> = Promise.resolve()
   private lastSentAt = 0
@@ -170,6 +174,7 @@ export class QrDriver {
         case 'connected':
           this.set({ status: 'connected', qr: undefined, pairingCode: undefined, error: undefined, ...(e.phone ? { phone: e.phone } : {}) })
           this.readContacts()
+          this.readGroups()
           return
         case 'disconnected':
           // A drop the program mends on its own: the number says so and waits.
@@ -222,10 +227,33 @@ export class QrDriver {
       .catch(log)
   }
 
+  // The groups the number is in, once per run (new ones and new names come as events). One that failed is
+  // asked again on the next connection.
+  private readGroups(): void {
+    if (this.groupsRead || !this.link) return
+    this.groupsRead = true
+    void this.link
+      .groups()
+      .then((gs) => {
+        if (this.ended) return
+        for (const g of gs) {
+          const p = contactPatchOf(g)
+          if (p) this.hooks.chat(p)
+        }
+      })
+      .catch((e: unknown) => {
+        this.groupsRead = false
+        log(e)
+      })
+  }
+
   // ---------- what arrives ----------
 
   private incoming(m: LinkMessage): void {
-    if (!keep(m.chat) || !m.id) return // groups, status updates, channels and broadcasts are not conversations here
+    if (!keep(m.chat) || !m.id) return // status updates, channels and broadcasts are not conversations here
+    const group = isGroupChat(m.chat)
+    const author = group && !m.fromMe ? authorOf(m.author) : undefined
+    if (group && !m.fromMe && !author) return // nobody to answer
     const text = describe(m.content)
     if (!text?.trim()) return
     const media = m.content.media
@@ -237,7 +265,9 @@ export class QrDriver {
       id: m.id,
       fromMe: m.fromMe,
       ours: m.ours,
-      ...(!m.fromMe && m.pushName ? { chatName: m.pushName } : {}),
+      ...(author ? { author } : {}),
+      ...(group && m.mentionsMe ? { mentionsMe: true } : {}),
+      ...(!group && !m.fromMe && m.pushName ? { chatName: m.pushName } : {}),
       text,
       at: m.at || Date.now(),
       live: m.live,
@@ -254,7 +284,8 @@ export class QrDriver {
 
   private changed(c: LinkChange): void {
     if (!keep(c.chat) || !c.target) return
-    const base = { chat: c.chat, target: c.target, fromMe: c.fromMe, at: c.at || Date.now() }
+    const author = isGroupChat(c.chat) && !c.fromMe ? authorOf(c.author) : undefined
+    const base = { chat: c.chat, target: c.target, fromMe: c.fromMe, ...(author ? { author } : {}), at: c.at || Date.now() }
     if (c.kind === 'delete') this.hooks.change?.({ ...base, kind: 'delete' })
     else if (c.kind === 'reaction') this.hooks.change?.({ ...base, kind: 'reaction', emoji: c.emoji ?? '' })
     else {
@@ -351,7 +382,7 @@ export class QrDriver {
     const link = this.live()
     try {
       const found = await link.checkPhone(digits)
-      return found.exists && found.chat && keep(found.chat) ? found.chat : undefined
+      return found.exists && found.chat && keep(found.chat) && !isGroupChat(found.chat) ? found.chat : undefined
     } catch (e) {
       if (e instanceof Unconfirmed || e instanceof UserError) throw e
       log(e)

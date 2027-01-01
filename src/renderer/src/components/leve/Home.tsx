@@ -13,7 +13,7 @@ import { asksAccount, asksKey, leveArgs, leveWhat, noWayBack, verbOf } from './w
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { useDone, useNeeds, useNow, useWaiting } from './hooks'
-import { ago, clock, dayStart, firstLine, greeting, longDate, stoppedWords, type Need } from './leve-data'
+import { ago, clock, dayStart, firstLine, greeting, longDate, onIt, stoppedWords, type Need } from './leve-data'
 import { Numbers } from './Numbers'
 import { moneyOf, talkTo } from './Decide'
 import { PersonFace, firstName } from './team/bits'
@@ -546,12 +546,13 @@ const TEAM_ROWS = 6
 function TeamNow(): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
   const everyone = useStore((s) => s.agents)
-  const messages = useStore((s) => s.messages)
+  const busy = useStore((s) => onIt(s.messages))
+  // What each of those was asked: the last thing a person said there before it began.
+  const asks = useStore((s) => onIt(s.messages).map((r) => (s.messages[r.conversationId] ?? []).findLast((m) => m.author.kind === 'person' && m.at <= r.at)))
   const routines = useStore((s) => s.routines)
   const approvals = useStore((s) => s.approvals)
   const team = useStore(teamMode)
   const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
-  const all = useMemo(() => Object.values(messages).flat(), [messages])
   const now = useNow()
   if (!agents.length) return null
   const first = (id: string): string => firstName(personName(names, id))
@@ -559,8 +560,8 @@ function TeamNow(): ReactNode {
     // Studying: the reply at work is the study's (src/core/specialty.ts), and it answers no one meanwhile.
     if (a.specialty?.state === 'studying') return studyingWords(a.specialty)
     if (n.kind === 'working') {
-      // What it's on, in the words it was asked: the last thing a person said there before it began.
-      const asked = (messages[n.conversationId] ?? []).findLast((m) => m.author.kind === 'person' && m.at <= n.since)
+      // What it's on, in the words it was asked.
+      const asked = asks[busy.findIndex((m) => m.conversationId === n.conversationId && m.at === n.since)]
       if (!asked) return L('ui.leve.home.workingNow')
       if (!team || asked.author.kind !== 'person') return L('ui.leve.home.doingFirstline', { firstLine: firstLine(asked.text, 60) })
       return asked.author.id === names.you ? L('ui.leve.home.forYouFirstline', { firstLine: firstLine(asked.text, 60) }) : L('ui.leve.home.forFirstFirstline', { first: first(asked.author.id), firstLine: firstLine(asked.text, 60) })
@@ -583,7 +584,7 @@ function TeamNow(): ReactNode {
     if (next?.nextAt) return dayStart(next.nextAt) === dayStart(now) ? L('ui.leve.home.nameAtClock', { name: next.name, clock: clock(next.nextAt) }) : L('ui.leve.home.nextName', { name: next.name })
     return L('ui.leve.home.free')
   }
-  const rows = agents.map((a) => ({ a, n: agentNow(a, all) }))
+  const rows = agents.map((a) => ({ a, n: agentNow(a, busy) }))
   // With a team the card holds a few: whoever is at work or waiting first, the rest behind "Ver todo o time".
   const rank = (n: AgentNow): number => (n.kind === 'working' ? 0 : n.kind === 'waiting' ? 1 : 2)
   const shown = team ? [...rows].sort((x, y) => rank(x.n) - rank(y.n)).slice(0, TEAM_ROWS) : rows
@@ -677,9 +678,9 @@ function WaitingOthers({ pending, decided, now }: { pending: Approval[]; decided
 
 // Who asked the colleagues for something today, for whoever looks after the Tucano: only where they read.
 function AskedToday({ now }: { now: number }): ReactNode {
-  const messages = useStore((s) => s.messages)
+  const key = useStore((s) => JSON.stringify(askedToday(s.messages, now)))
   const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
-  const rows = useMemo(() => askedToday(messages, now), [messages, now])
+  const rows = JSON.parse(key) as ReturnType<typeof askedToday>
   const count = names.people.length
   return (
     <section className="lv-sec" aria-labelledby="lvt-h-asked-today">

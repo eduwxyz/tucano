@@ -51,6 +51,8 @@ export interface HttpStream {
   read(): Promise<string | null>
   /** Done with it: the connection closes. */
   close(): void
+  /** How much of the body the platform still holds, in characters: React Native keeps all that came. Absent when it keeps none. */
+  held?(): number
 }
 
 export interface Http {
@@ -122,6 +124,7 @@ class Pieces implements HttpStream {
   constructor(
     readonly status: number,
     private readonly closer: () => void,
+    readonly held?: () => number,
   ) {}
 
   push(s: string): void {
@@ -230,13 +233,11 @@ export const fetchHttp: Http = {
   },
 }
 
-/** The most a stream's text grows to in React Native before it's ended and opened again (it only grows). */
-const STREAM_LIMIT = 8 * 1024 * 1024
-
 /**
  * React Native: XMLHttpRequest, which RN's networking (OkHttp on Android) carries. A stream reads
  * the growing `responseText` on each progress: the listeners must be set before send(), which is
- * when RN decides to report the body as it comes.
+ * when RN decides to report the body as it comes. RN keeps all of it, so the stream says how much
+ * (`held`): whoever reads it knows where it can end and be opened again (Link.HELD).
  */
 export const xhrHttp: Http = {
   request(req) {
@@ -291,7 +292,7 @@ export const xhrHttp: Http = {
       const opened = () => {
         if (settled) return
         settled = true
-        pieces = new Pieces(x.status, () => x.abort())
+        pieces = new Pieces(x.status, () => x.abort(), () => seen)
         resolve(pieces)
       }
       const pump = () => {
@@ -301,12 +302,6 @@ export const xhrHttp: Http = {
           if (text.length > seen) {
             pieces.push(text.slice(seen))
             seen = text.length
-          }
-          // RN keeps all of it: past the limit, the line ends (cleanly) and the link opens another.
-          if (seen > STREAM_LIMIT) {
-            req.signal?.removeEventListener('abort', onAbort)
-            pieces.end(null)
-            x.abort()
           }
         }
       }

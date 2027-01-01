@@ -12,9 +12,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { questionHeadline, questionsOf, type Answer, type Decision } from '../shared/questions'
 import { L } from '../shared/lang'
+import { cardText } from '../shared/result'
 import { levelAllows, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 import type { Method, Params, Result, Snapshot } from '../shared/rpc'
 import { channelName, MAX_AGENT_ROUTINES, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
+import { FELT_LOOK } from '../shared/felt'
 
 export interface McpCaller {
   person: { id: string; name: string; role: string }
@@ -362,6 +364,7 @@ export class McpDoor {
       agent: m.author.kind === 'agent' ? agentName(snap, m.author.id) : '',
       status: state(m.run?.status),
       ...(m.text.trim() ? { text: m.text } : {}),
+      ...(m.run?.result ? { result_card: cardText(m.run.result) } : {}),
       ...(m.run?.question ? { question: m.run.question } : {}),
       ...(m.run?.error ? { error: m.run.error } : {})
     }))
@@ -511,6 +514,7 @@ export class McpDoor {
               author: m.author.kind === 'person' ? personName(snap, m.author.id) : m.author.kind === 'agent' ? agentName(snap, m.author.id) : m.author.kind === 'routine' ? `routine ${m.routine?.name ?? ''}`.trim() : 'Tucano',
               ...(m.threadId ? { thread: m.threadId } : {}),
               text: m.text,
+              ...(m.run?.result ? { result_card: cardText(m.run.result) } : {}),
               ...(m.run && m.run.status !== 'done' ? { status: m.run.status } : {}),
               ...(m.run?.status === 'waiting_input' && questionsOf(m.run).length
                 ? { question: questionHeadline(questionsOf(m.run)), questions: questionsOf(m.run), ...(m.run.answers ? { answers: m.run.answers } : {}) }
@@ -684,6 +688,7 @@ export class McpDoor {
                 handle: d.freeHandle(name, snap.agents.map((x) => x.handle)),
                 role: str(a, 'role', 300) ?? '',
                 color: color && COLORS.includes(color) ? color : COLORS[snap.agents.length % COLORS.length]!,
+                ...FELT_LOOK,
                 instructions: need(a, 'instructions', 50_000),
                 modelId: str(a, 'model', 100) || defaults.modelId,
                 effort: effort && EFFORTS.includes(effort) ? effort : 'medium',

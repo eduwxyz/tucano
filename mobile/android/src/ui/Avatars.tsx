@@ -5,7 +5,9 @@ import { WebView as RNWebView, type WebViewMessageEvent, type WebViewProps } fro
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import type { Agent, JSON as Json } from '../core/Models';
+import { avatarIdOf, hasPlush, type AvatarFinish } from '../core/Plush';
 import { avatarScript } from '../generated/avatar';
+import { plushBodies, plushEye, plushScript } from '../generated/plush';
 import { agentHex } from './Components';
 
 /** What the views here ask of a WebView. */
@@ -30,20 +32,23 @@ export const AvatarArt = {
   },
 
   /** The picture (its address: a file on disk, or a data: URL), if drawn; otherwise it gets drawn and the views that asked redraw. */
-  image(definition: Json, color: string): string | null {
+  image(definition: Json, color: string, finish: AvatarFinish | null = null): string | null {
     const source = AvatarArt.source(definition);
-    const known = keys.get(source + color);
+    const id = avatarIdOf(definition);
+    const plushId = finish === 'felt' && hasPlush(id) ? id : null;
+    const tag = plushId != null ? '|felt' : '';
+    const want = source + color + tag;
+    const known = keys.get(want);
     if (known != null) {
       const img = images.get(known);
       if (img != null) return img;
     }
-    const want = source + color;
     if (!pending.has(want)) {
       pending.add(want);
       void (async () => {
-        const key = known ?? (await keyOf(source, color));
+        const key = known ?? (await keyOf(source, color + tag));
         keys.set(want, key);
-        const ok = await draw(source, color, key);
+        const ok = await draw(source, color, key, plushId);
         if (!ok) pending.delete(want);
       })();
     }
@@ -118,7 +123,7 @@ function folder(): Directory | null {
   }
 }
 
-async function draw(source: string, color: string, key: string): Promise<boolean> {
+async function draw(source: string, color: string, key: string, plushId: string | null): Promise<boolean> {
   const dir = folder();
   const file = dir ? new File(dir, `${key}.png`) : null;
   try {
@@ -130,7 +135,16 @@ async function draw(source: string, color: string, key: string): Promise<boolean
   const w = host;
   if (!w) return false;
   const side = AvatarArt.SIDE;
-  const js = `
+  const bodyUrl = plushId != null ? plushBodies[plushId] ?? null : null;
+  const js = bodyUrl != null
+    ? `
+    (async () => {
+      const url = await TUCANO_PLUSH.renderStill(JSON.parse(${JSON.stringify(source)}), ${JSON.stringify(AvatarArt.safeColor(color))}, ${side}, ${JSON.stringify(bodyUrl)}, ${JSON.stringify(plushEye)});
+      window.__done(${JSON.stringify(key)}, url);
+    })().catch(() => window.__done(${JSON.stringify(key)}, null));
+    true;
+  `
+    : `
     (async () => {
       const svg = OBA.renderAvatarSvg(JSON.parse(${JSON.stringify(source)}), { color: ${JSON.stringify(AvatarArt.safeColor(color))}, size: ${side} });
       const img = new Image();
@@ -158,7 +172,7 @@ async function draw(source: string, color: string, key: string): Promise<boolean
   return true;
 }
 
-const hostPage = `<!doctype html><meta charset=utf-8><script>${avatarScript.replace(/<\/script/gi, '<\\/script')}</script><script>window.__done=(k,u)=>window.ReactNativeWebView.postMessage(JSON.stringify({k:k,u:u}))</script>`;
+const hostPage = `<!doctype html><meta charset=utf-8><script>${avatarScript.replace(/<\/script/gi, '<\\/script')}</script><script>${plushScript.replace(/<\/script/gi, '<\\/script')}</script><script>window.__done=(k,u)=>window.ReactNativeWebView.postMessage(JSON.stringify({k:k,u:u}))</script>`;
 
 /** The off-screen page the stills are drawn in: mount it once, anywhere (App.tsx). */
 export function AvatarArtHost() {
@@ -199,17 +213,51 @@ const MOODS = ['idle', 'thinking', 'happy'];
 
 /**
  * A character that's alive: it blinks, its eyes wander, it reads while thinking, it squints happy
- * when touched. `follow`: its eyes follow the finger.
+ * when touched. Plush characters (`finish === 'felt'`) run the dyed-fur animator instead.
+ * `follow`: its eyes follow the finger.
  */
-export function LiveAvatar({ definition, color, mood = 'idle', follow = false, style }: { definition: Json; color: string; mood?: string; follow?: boolean; style?: StyleProp<ViewStyle> }) {
+export function LiveAvatar({ definition, color, finish = null, mood = 'idle', asks = false, follow = false, style }: { definition: Json; color: string; finish?: AvatarFinish | null; mood?: string; asks?: boolean; follow?: boolean; style?: StyleProp<ViewStyle> }) {
   const ref = useRef<WebHandle>(null);
   const source = AvatarArt.source(definition);
+  const id = avatarIdOf(definition);
+  const plushId = finish === 'felt' && hasPlush(id) ? id : null;
   const firstMood = useRef(mood);
+  const firstAsks = useRef(asks);
   const shown = useRef(mood);
+  const shownAsks = useRef(asks);
   const page = useMemo(() => {
     const def = source.replace(/<\//g, '<\\/');
     const m = MOODS.includes(firstMood.current) ? firstMood.current : 'idle';
+    const a = firstAsks.current;
     shown.current = m;
+    shownAsks.current = a;
+    if (plushId != null) {
+      const bodyUrl = plushBodies[plushId] ?? '';
+      return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
+<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}#a{position:absolute;inset:0}</style>
+<div id=a></div><script>${plushScript.replace(/<\/script/gi, '<\\/script')}</script>
+<script>
+let mood = '${m}', asks = ${a}, av = null;
+function mount() {
+  if (av) return;
+  if (innerWidth < 8 || innerHeight < 8) { requestAnimationFrame(mount); return; }
+  av = TUCANO_PLUSH.mountLive(document.getElementById('a'), {
+    definition: ${def},
+    color: '${AvatarArt.safeColor(color)}',
+    bodyUrl: ${JSON.stringify(bodyUrl)},
+    eyeUrl: ${JSON.stringify(plushEye)},
+    mood,
+    asks,
+    follow: ${follow},
+    size: Math.min(innerWidth, innerHeight)
+  });
+}
+addEventListener('resize', mount);
+mount();
+window.setMood = m => { mood = m; if (av) av.update({ mood: m }) };
+window.setAsks = v => { asks = !!v; if (av) av.update({ asks: !!v }) };
+</script>`;
+    }
     return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
 <style>html,body{margin:0;height:100%;background:transparent;overflow:hidden;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}#a{position:absolute;inset:0}</style>
 <div id=a></div><script>${avatarScript.replace(/<\/script/gi, '<\\/script')}</script>
@@ -225,15 +273,22 @@ function mount() {
 addEventListener('resize', mount);
 mount();
 window.setMood = m => { mood = m; if (av && !joy) av.update({ mood: m }) };
+window.setAsks = () => {};
 document.addEventListener('pointerdown', () => { if (!av) return; clearTimeout(joy); av.update({ mood: 'happy' }); joy = setTimeout(() => { joy = 0; av.update({ mood }) }, 1100) });
 </script>`;
-  }, [source, color, follow]);
+  }, [source, color, plushId, follow]);
 
   useEffect(() => {
     if (shown.current === mood || !MOODS.includes(mood)) return;
     shown.current = mood;
     ref.current?.injectJavaScript(`window.setMood && setMood('${mood}'); true;`);
   }, [mood]);
+
+  useEffect(() => {
+    if (shownAsks.current === asks) return;
+    shownAsks.current = asks;
+    ref.current?.injectJavaScript(`window.setAsks && setAsks(${asks ? 'true' : 'false'}); true;`);
+  }, [asks]);
 
   return (
     <View style={style} pointerEvents={follow ? 'auto' : 'none'} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -257,12 +312,12 @@ document.addEventListener('pointerdown', () => { if (!av) return; clearTimeout(j
 }
 
 /** An agent's drawn character with nothing around it: still, or alive when `live`. */
-export function DrawnAgent({ agent, live = false, mood = 'idle', follow = false, style }: { agent: Agent; live?: boolean; mood?: string; follow?: boolean; style?: StyleProp<ViewStyle> }) {
+export function DrawnAgent({ agent, live = false, mood = 'idle', asks = false, follow = false, style }: { agent: Agent; live?: boolean; mood?: string; asks?: boolean; follow?: boolean; style?: StyleProp<ViewStyle> }) {
   useArtVersion();
   const def = agent.avatar;
   if (def == null) return null;
-  if (live) return <LiveAvatar definition={def} color={agentHex(agent)} mood={mood} follow={follow} style={style} />;
-  const img = AvatarArt.image(def, agentHex(agent));
+  if (live) return <LiveAvatar definition={def} color={agentHex(agent)} finish={agent.avatarFinish ?? null} mood={mood} asks={asks} follow={follow} style={style} />;
+  const img = AvatarArt.image(def, agentHex(agent), agent.avatarFinish ?? null);
   if (img != null) return <View style={style}><Image source={{ uri: img }} contentFit="contain" style={{ flex: 1 }} /></View>;
   return <View style={style} />;
 }

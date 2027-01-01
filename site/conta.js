@@ -13,6 +13,7 @@
 //   POST /api/conta/desvincular  (signed in) { id }                     takes a Tucano out of the account (signs it out)
 //   POST /api/conta/perfil       (signed in) { name?, links? }          the name and the handles shown on what they publish
 //   POST /api/conta/bilhete      (signed in) { aud, estado? }           → { ticket }: proof of the email for one Tucano server
+//   GET  /api/conta/tucanos      (signed in)                            → the hosted Tucanos this email is in (tucanos.js)
 //
 // Signing in to a Tucano server: the server sends the browser to tucano.sh/entrar/ (entrar.html), which
 // signs in here with `web: true` (the session goes in a cookie of tucano.sh, never in the page), asks
@@ -29,6 +30,8 @@
 //
 // Secrets: SUPABASE_SECRET_KEY, RESEND_API_KEY (sends as contato@tucano.sh), LOJA_ADMINS (the emails
 // that review the Loja, comma-separated), CONTA_TICKET_KEY (the tickets' Ed25519 private key, PKCS8 PEM).
+
+import { addPlace, myTucanos } from './tucanos.js'
 
 const CODE_MINUTES = 10
 const CODE_ATTEMPTS = 5
@@ -321,7 +324,10 @@ async function ticket(request, env) {
   if (!aud) return json(400, { error: 'aud' })
   const st = typeof b?.estado === 'string' && /^[\w-]{20,200}$/.test(b.estado) ? b.estado : undefined
   if (!(await allowed(env.LOJA_LIMIT, request, ':ticket'))) return json(429, { error: 'wait' })
-  return json(200, { ticket: await makeTicket(env, { email: me.email, aud, name: me.name, st }) })
+  const made = await makeTicket(env, { email: me.email, aud, name: me.name, st })
+  // Somewhere to ask later ("Your Tucanos"): that Tucano says then whether this email is in it.
+  await addPlace(env, me.email, aud)
+  return json(200, { ticket: made })
 }
 
 async function whoami(request, env) {
@@ -354,7 +360,7 @@ async function profile(request, env) {
   return json(200, { account: pub({ ...saved, admin: me.admin }) })
 }
 
-const ROUTES = { codigo: code, entrar: enter, sair: leave, eu: whoami, desvincular: unlink, perfil: profile, bilhete: ticket }
+const ROUTES = { codigo: code, entrar: enter, sair: leave, eu: whoami, desvincular: unlink, perfil: profile, bilhete: ticket, tucanos: myTucanos }
 
 export async function conta(request, env) {
   const name = new URL(request.url).pathname.slice('/api/conta/'.length)

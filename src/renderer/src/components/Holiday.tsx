@@ -1,5 +1,5 @@
-// Christmas (shared/holiday.ts): the lights over the conversation and the snow over the whole
-// window. The hat and the red are CSS, under :root[data-holiday] (App.tsx sets it).
+// Christmas (shared/holiday.ts): the snow over the whole window. The hat, and the red of what has no look
+// of its own (skins.css), are CSS, under :root[data-holiday] (App.tsx sets it).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { dayKey, holidayOn, isChristmasDay, shouldSnowForCleared, shouldSnowForDay } from '../../../shared/holiday'
 import { docsWaitingCount, inboxCount, pendingApprovals, teamMode, useStore } from '../store'
@@ -131,34 +131,6 @@ export function Snowfall(): ReactNode {
     <div className="snow" aria-hidden>
       {steady && <Flakes list={STEADY} steady />}
       {shown > 0 && <Flakes key={shown} list={BURST} />}
-    </div>
-  )
-}
-
-// The lights across the top of the page: three bulbs to each dip of the wire, wide enough for a
-// big screen, cut on the right where the page ends.
-const DIP = 192
-const DIPS = 14
-const COLORS = ['#e5484d', '#f2b632', '#2f9e5b', '#3b82f6']
-const WIRE = `M0 1 ${Array.from({ length: DIPS }, (_, i) => `Q${i * DIP + DIP / 2} 13 ${(i + 1) * DIP} 1`).join(' ')}`
-const BULBS = Array.from({ length: DIPS * 3 }, (_, i) => {
-  const k = i % 3
-  return { x: Math.floor(i / 3) * DIP + (DIP / 4) * (k + 1), y: k === 1 ? 7 : 5.5, color: COLORS[i % COLORS.length]!, beat: i % 3 }
-})
-
-export function HolidayLights(): ReactNode {
-  if (!useHoliday()) return null
-  return (
-    <div className="holiday-lights" aria-hidden>
-      <svg height="18" viewBox={`0 0 ${DIP * DIPS} 18`} preserveAspectRatio="xMinYMin slice">
-        <path className="holiday-lights__wire" d={WIRE} />
-        {BULBS.map((b, i) => (
-          <g key={i} className={`holiday-lights__bulb is-beat-${b.beat}`}>
-            <rect className="holiday-lights__cap" x={b.x - 1.6} y={b.y} width="3.2" height="2.4" />
-            <ellipse cx={b.x} cy={b.y + 5.5} rx="2.6" ry="3.6" fill={b.color} />
-          </g>
-        ))}
-      </svg>
     </div>
   )
 }

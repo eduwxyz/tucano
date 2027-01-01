@@ -8,24 +8,34 @@ struct AgentFace: View {
     let agent: Agent?
     var size: CGFloat = 36
     var working = false
+    var asks = false
 
     var body: some View {
-        ZStack {
-            if agent?.kind == "tuca" {
-                Image("Toucan").resizable().scaledToFill().scaleEffect(1.24)
-            } else if let image = picture {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else if let a = agent, a.avatar != nil {
-                LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                DrawnAgent(agent: a, live: working && size >= 28, mood: working ? "thinking" : "idle").padding(size * 0.09)
+        Group {
+            if let a = agent, a.inPlush {
+                DrawnAgent(agent: a, live: (working || asks) && size >= 28, mood: working ? "thinking" : "idle", asks: asks)
+                    .padding(-size * 0.09)
+                    .frame(width: size, height: size)
+                    .overlay { if working { WorkingRing(color: tint, corner: size * 0.36).padding(-4) } }
             } else {
-                LinearGradient(colors: [tint, tint.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                HStack(spacing: size * 0.16) { eye; eye }.offset(y: -size * 0.04)
+                ZStack {
+                    if agent?.kind == "tuca" {
+                        Image("Toucan").resizable().scaledToFill().scaleEffect(1.24)
+                    } else if let image = picture {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else if let a = agent, a.isDrawn {
+                        LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        DrawnAgent(agent: a, live: working && size >= 28, mood: working ? "thinking" : "idle").padding(size * 0.09)
+                    } else {
+                        LinearGradient(colors: [tint, tint.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        HStack(spacing: size * 0.16) { eye; eye }.offset(y: -size * 0.04)
+                    }
+                }
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+                .overlay { if working { WorkingRing(color: tint, corner: size * 0.36).padding(-4) } }
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-        .overlay { if working { WorkingRing(color: tint, corner: size * 0.36).padding(-4) } }
         .accessibilityLabel(agent?.name ?? String(localized: "Agente"))
     }
 
@@ -66,7 +76,7 @@ struct FaceStack: View {
         HStack(spacing: -size * 0.38) {
             ForEach(agents.prefix(max)) { a in
                 AgentFace(agent: a, size: size)
-                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(ring, lineWidth: 2).padding(-1))
+                    .overlay { if !a.inPlush { RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(ring, lineWidth: 2).padding(-1) } } // plush has no straight edge to cut
             }
             if agents.count > max {
                 Text("+\(agents.count - max)").font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Theme.text2)
@@ -233,7 +243,7 @@ struct HoldToApprove: View {
 
 /// An agent asking to do something, small: who wants what, and a tap opens the decision
 /// (ApprovalSheet). In a conversation's reply, and in the list of what needs you.
-struct ApprovalCard: View {
+struct CallApprovalCard: View {
     let approval: Approval
     @Environment(Store.self) private var store
     @State private var deciding = false
