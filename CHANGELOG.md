@@ -119,6 +119,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **1Password Environments in the connector store.** Runs the 1Password desktop app's MCP server on the machine running the connector, in Development. The agent can list Environments and secret names (never values) after authorizing in 1Password; writes and local .env mounts start off until turned on.
 - **Archive several skills at once.** In Knowledge › Skills, an owner or admin ticks the ones to go, or all of them and unticks the ones to keep, and confirms once. Any that was refused stays ticked, and each can be brought back from Archived.
 - **Monid in the connector store.** TikTok, YouTube and Reddit data and research endpoints, in Research. It signs in through the browser with OAuth. Monid is a paid gateway: some queries cost money from your prepaid Monid wallet, and the store says so before connecting.
+- **Depot in the connector store.** CI runs, container builds and logs from [Depot](https://depot.dev)'s official MCP server, in Development. It signs in through the browser with dynamic registration, so there is no app to set up first.
 
 ### Changed
 
