@@ -1,0 +1,606 @@
+{
+  "agents": [
+    {
+      "id": "nina",
+      "name": "Nina Silva",
+      "handle": "nina",
+      "role": "Redatora",
+      "sectorName": "Marketing",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "tuca",
+      "name": "Tuca",
+      "handle": "tuca",
+      "role": "Construtor",
+      "kind": "tuca",
+      "entry": true,
+      "archived": false
+    },
+    {
+      "id": "rafa",
+      "name": "Rafa",
+      "handle": "rafa",
+      "role": "Engenharia",
+      "sectorName": "Produto",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "felipe",
+      "name": "Felipe",
+      "handle": "felipe",
+      "role": "DevOps",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "rafael",
+      "name": "Rafael",
+      "handle": "rafael",
+      "role": "SRE",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "lia",
+      "name": "Lia",
+      "handle": "lia",
+      "role": "Operações",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "joao",
+      "name": "João Pedro",
+      "handle": "joao-pedro",
+      "role": "Financeiro",
+      "sectorName": "Financeiro",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "lucia",
+      "name": "Lúcia",
+      "handle": "lucia",
+      "role": "Jurídico",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "andre",
+      "name": "André",
+      "handle": "andre",
+      "role": "Design",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "ana-paula",
+      "name": "Ana Paula",
+      "handle": "ana-paula",
+      "role": "Atendimento",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "ana-clara",
+      "name": "Ana Clara",
+      "handle": "ana-clara",
+      "role": "Vendas",
+      "entry": false,
+      "archived": false
+    },
+    {
+      "id": "bruno-old",
+      "name": "Bruno",
+      "handle": "bruno",
+      "role": "Arquivo",
+      "sectorName": "Legado",
+      "entry": false,
+      "archived": true
+    }
+  ],
+  "cases": [
+    {
+      "id": "vocative-initial-comma",
+      "transcript": "Nina, escreve o post de sexta",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escreve o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-initial-no-comma",
+      "transcript": "Nina escreve o post de sexta",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escreve o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-initial-colon",
+      "transcript": "Nina: revisa o rascunho de amanhã",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Revisa o rascunho de amanhã",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-initial-dash",
+      "transcript": "Nina - manda o resumo da semana",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Manda o resumo da semana",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-greeting-oi",
+      "transcript": "Oi Nina, escreve o post de sexta",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escreve o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-greeting-ei-comma",
+      "transcript": "Ei, Nina: prepara a pauta",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Prepara a pauta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-greeting-ola",
+      "transcript": "Olá Rafa, revisa o contrato",
+      "expectedAgentId": "rafa",
+      "expectedKind": "exact",
+      "expectedPrompt": "Revisa o contrato",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-greeting-hey-en",
+      "transcript": "Hey Nina, draft Friday's post",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Draft Friday's post",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-greeting-hi-en",
+      "transcript": "Hi Rafa: check the deploy",
+      "expectedAgentId": "rafa",
+      "expectedKind": "exact",
+      "expectedPrompt": "Check the deploy",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-full-name",
+      "transcript": "Nina Silva, publica o texto",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Publica o texto",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-compound-full-name",
+      "transcript": "João Pedro, fecha o balanço",
+      "expectedAgentId": "joao",
+      "expectedKind": "exact",
+      "expectedPrompt": "Fecha o balanço",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-compound-first-name",
+      "transcript": "João, fecha o balanço",
+      "expectedAgentId": "joao",
+      "expectedKind": "prefix",
+      "expectedPrompt": "Fecha o balanço",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-handle-at",
+      "transcript": "@nina escreve o resumo executivo",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escreve o resumo executivo",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-handle-compound",
+      "transcript": "@joao-pedro, confere as notas",
+      "expectedAgentId": "joao",
+      "expectedKind": "exact",
+      "expectedPrompt": "Confere as notas",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-handle-disambiguates",
+      "transcript": "@ana-clara prepara a proposta",
+      "expectedAgentId": "ana-clara",
+      "expectedKind": "exact",
+      "expectedPrompt": "Prepara a proposta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-initial-pede-pra",
+      "transcript": "Pede pra Nina escrever o post de sexta",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escrever o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-initial-manda-pro",
+      "transcript": "Manda pro Tuca revisar isso",
+      "expectedAgentId": "tuca",
+      "expectedKind": "exact",
+      "expectedPrompt": "Revisar isso",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-initial-fala-para-a",
+      "transcript": "Fala para a Nina mandar o resumo",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Mandar o resumo",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-initial-peca-para-o",
+      "transcript": "Peça para o André atualizar o layout",
+      "expectedAgentId": "andre",
+      "expectedKind": "exact",
+      "expectedPrompt": "Atualizar o layout",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-initial-short-pra",
+      "transcript": "Pra Lúcia: analisa o termo",
+      "expectedAgentId": "lucia",
+      "expectedKind": "exact",
+      "expectedPrompt": "Analisa o termo",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-initial-ask-en",
+      "transcript": "Ask Nina to write Friday's post",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Write Friday's post",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-initial-tell-en",
+      "transcript": "Tell Rafa to open the incident report",
+      "expectedAgentId": "rafa",
+      "expectedKind": "exact",
+      "expectedPrompt": "Open the incident report",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-final-pra",
+      "transcript": "Escreve o post de sexta pra Nina",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escreve o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-final-para-o",
+      "transcript": "Escreve o post de sexta para o Rafa",
+      "expectedAgentId": "rafa",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escreve o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-final-pro",
+      "transcript": "Manda esse resumo pro Tuca.",
+      "expectedAgentId": "tuca",
+      "expectedKind": "exact",
+      "expectedPrompt": "Manda esse resumo",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "prep-final-send-to-en",
+      "transcript": "Send this to Rafa",
+      "expectedAgentId": "rafa",
+      "expectedKind": "exact",
+      "expectedPrompt": "Send this",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-final-pt",
+      "transcript": "Escreve o post de sexta, Nina",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Escreve o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-final-en",
+      "transcript": "Write Friday's post, Nina",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "Write Friday's post",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "vocative-final-exclamation",
+      "transcript": "Revisa o PR agora, Felipe!",
+      "expectedAgentId": "felipe",
+      "expectedKind": "exact",
+      "expectedPrompt": "Revisa o PR agora",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "subordinate-fala-pro-rafa-nina",
+      "transcript": "Fala pro Rafa que a Nina já aprovou o post",
+      "expectedAgentId": "rafa",
+      "expectedKind": "exact",
+      "expectedPrompt": "Que a Nina já aprovou o post",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "subordinate-manda-pro-tuca-nina",
+      "transcript": "Manda pro Tuca o relatório que a Nina fez",
+      "expectedAgentId": "tuca",
+      "expectedKind": "exact",
+      "expectedPrompt": "O relatório que a Nina fez",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "subordinate-no-direction-mention",
+      "transcript": "Eu conversei com a Nina ontem sobre o orçamento",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "Eu conversei com a Nina ontem sobre o orçamento",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "phonetic-nena-to-nina",
+      "transcript": "Nena, escreve o post de sexta",
+      "expectedAgentId": "nina",
+      "expectedKind": "fuzzy",
+      "expectedPrompt": "Escreve o post de sexta",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "phonetic-mina-to-nina",
+      "transcript": "Mina, escreve o post",
+      "expectedAgentId": "nina",
+      "expectedKind": "fuzzy",
+      "expectedPrompt": "Escreve o post",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "phonetic-philipe-to-felipe",
+      "transcript": "Philipe, abre o PR",
+      "expectedAgentId": "felipe",
+      "expectedKind": "phonetic",
+      "expectedPrompt": "Abre o PR",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "phonetic-rafaeu-to-rafael",
+      "transcript": "Rafaeu, checa os logs",
+      "expectedAgentId": "rafael",
+      "expectedKind": "phonetic",
+      "expectedPrompt": "Checa os logs",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "anti-fp-menina-initial",
+      "transcript": "menina, escreve isso",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "menina, escreve isso",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "anti-fp-a-menina-mid",
+      "transcript": "a menina falou ontem sobre a reunião",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "a menina falou ontem sobre a reunião",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "anti-fp-toca-musica",
+      "transcript": "toca uma música relaxante",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "toca uma música relaxante",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "anti-fp-troca-cor",
+      "transcript": "troca a cor do botão para azul",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "troca a cor do botão para azul",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "anti-fp-eu-lia",
+      "transcript": "eu lia o relatório todo dia",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "eu lia o relatório todo dia",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "anti-fp-ana-lisa-hyphen",
+      "transcript": "ana-lisa os dados de vendas",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "ana-lisa os dados de vendas",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "anti-fp-analisa-dados",
+      "transcript": "analisa os dados de vendas",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "analisa os dados de vendas",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "accent-joao-folded",
+      "transcript": "Joao, atualiza a planilha",
+      "expectedAgentId": "joao",
+      "expectedKind": "prefix",
+      "expectedPrompt": "Atualiza a planilha",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "accent-lucia-folded",
+      "transcript": "Lucia, revisa a cláusula",
+      "expectedAgentId": "lucia",
+      "expectedKind": "exact",
+      "expectedPrompt": "Revisa a cláusula",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "accent-andre-exact",
+      "transcript": "André, sobe o protótipo",
+      "expectedAgentId": "andre",
+      "expectedKind": "exact",
+      "expectedPrompt": "Sobe o protótipo",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "ambiguity-ana-no-context",
+      "transcript": "Ana, escreve o roteiro da demo",
+      "expectedAgentId": "ana-clara",
+      "expectedKind": "prefix",
+      "expectedPrompt": "Escreve o roteiro da demo",
+      "expectedAmbiguous": true,
+      "expectedTopCandidates": ["ana-clara", "ana-paula"]
+    },
+    {
+      "id": "tiebreak-ana-pinned",
+      "transcript": "Ana, escreve o roteiro da demo",
+      "context": {
+        "pinnedIds": ["ana-paula"]
+      },
+      "expectedAgentId": "ana-paula",
+      "expectedKind": "prefix",
+      "expectedPrompt": "Escreve o roteiro da demo",
+      "expectedAmbiguous": false,
+      "expectedTopCandidates": ["ana-paula", "ana-clara"]
+    },
+    {
+      "id": "tiebreak-ana-recent",
+      "transcript": "Ana, escreve o roteiro da demo",
+      "context": {
+        "recentAgentIds": ["ana-paula", "ana-clara"]
+      },
+      "expectedAgentId": "ana-paula",
+      "expectedKind": "prefix",
+      "expectedPrompt": "Escreve o roteiro da demo",
+      "expectedAmbiguous": false,
+      "expectedTopCandidates": ["ana-paula", "ana-clara"]
+    },
+    {
+      "id": "tiebreak-fallback-default",
+      "transcript": "resume as novidades da semana",
+      "context": {
+        "defaultAgentId": "rafa"
+      },
+      "expectedAgentId": "rafa",
+      "expectedKind": "fallback",
+      "expectedPrompt": "resume as novidades da semana",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "tiebreak-fallback-pin",
+      "transcript": "resume as novidades da semana",
+      "context": {
+        "pinnedIds": ["lucia"]
+      },
+      "expectedAgentId": "lucia",
+      "expectedKind": "fallback",
+      "expectedPrompt": "resume as novidades da semana",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "alias-nickname",
+      "transcript": "Nininha, revisa o post",
+      "context": {
+        "aliases": {
+          "nina": ["Nininha"]
+        }
+      },
+      "expectedAgentId": "nina",
+      "expectedKind": "prefix",
+      "expectedPrompt": "Revisa o post",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "archived-agent-ignored",
+      "transcript": "Bruno, envia o relatório",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "Bruno, envia o relatório",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "only-vocative-empty-prompt",
+      "transcript": "Nina",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "only-greeting-vocative-punctuation",
+      "transcript": "Oi, Nina!",
+      "expectedAgentId": "nina",
+      "expectedKind": "exact",
+      "expectedPrompt": "",
+      "expectedAmbiguous": false
+    },
+    {
+      "id": "empty-transcript-fallback",
+      "transcript": "   ",
+      "expectedAgentId": "tuca",
+      "expectedKind": "fallback",
+      "expectedPrompt": "",
+      "expectedAmbiguous": false
+    }
+  ],
+  "contextualStrings": {
+    "extraAliases": {
+      "nina": ["Nininha"],
+      "bruno-old": ["Bruninho"]
+    },
+    "mustInclude": [
+      "Nina Silva",
+      "Nina",
+      "@nina",
+      "Nininha",
+      "Marketing",
+      "João Pedro",
+      "João",
+      "@joao-pedro",
+      "joao-pedro",
+      "Financeiro",
+      "Lúcia",
+      "André",
+      "Ana Paula",
+      "Ana Clara",
+      "Ana",
+      "Tuca"
+    ],
+    "mustExclude": [
+      "Bruno",
+      "@bruno",
+      "bruno",
+      "Bruninho",
+      "Legado"
+    ]
+  }
+}
