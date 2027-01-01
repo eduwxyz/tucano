@@ -14,7 +14,7 @@
 - **Parei este trabalho**: **Continuar**, ou diga o que mudar.
 - Pausou no teto da resposta: **Continuar**, ou suba o **Limite por resposta**.
 - Cortada por loop ou por ficar travada: reformule o pedido em partes menores.
-- A assinatura acabou (Claude, ChatGPT…): ela tenta de novo sozinha; ou dê ao agente um **Modelo reserva**.
+- A assinatura acabou ou o login caiu: com um **Modelo reserva**, a resposta segue nele. Sem ele, só a do limite tenta de novo sozinha.
 
 ## Conector
 - **precisa autorizar**: **Autorizar no navegador** na página do conector.

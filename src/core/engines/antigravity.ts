@@ -82,6 +82,8 @@ export const antigravityEmptyResponse = (message: string): boolean => message ==
 
 const SIGN_IN = /sign in|authentication required|authentication failed/i
 const AUTH_PROMPT = /authentication required/i
+// The CLI's words under ours: what the app knows a signed-out harness by (shared/errors), in any language.
+const signedOut = (): string => `${L('core.engines.antigravity.antigravityIsntSignedInOpen')}\nauthentication required`
 
 export interface AntigravityParser extends Parser {
   // The turn the CLI cut short over a permission nobody can give, to go on with (see antigravityEngine).
@@ -145,7 +147,7 @@ export function antigravityParser(): AntigravityParser {
           out.push({
             type: 'error',
             message: SIGN_IN.test(why)
-              ? L('core.engines.antigravity.antigravityIsntSignedInOpen')
+              ? signedOut()
               : why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status })
           })
           return out
@@ -183,7 +185,7 @@ export function antigravityParser(): AntigravityParser {
     stderr(line) {
       // Signed out in print mode, agy prints "Authentication required..." and waits 60s for
       // interactive OAuth instead of exiting; stop it right away with the sign-in message.
-      return AUTH_PROMPT.test(line) ? { message: L('core.engines.antigravity.antigravityIsntSignedInOpen'), waitMs: 0 } : undefined
+      return AUTH_PROMPT.test(line) ? { message: signedOut(), waitMs: 0 } : undefined
     },
     end(code, stderr) {
       if (finished) return []
@@ -193,7 +195,7 @@ export function antigravityParser(): AntigravityParser {
         {
           type: 'error',
           message: signIn
-            ? L('core.engines.antigravity.antigravityIsntSignedInOpen')
+            ? signedOut()
             : L('core.engines.antigravity.antigravityExitedWithout', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '')
         }
       ]
