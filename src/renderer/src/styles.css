@@ -16873,7 +16873,15 @@ button.agent-card__now:hover {
 .bd-top { padding: 22px max(16px, 2.2vw) 0; }
 .bd-head { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; padding: 0 8px; }
 .bd-head h1 { margin: 0; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -0.035em; }
-.bd-date { margin-top: 8px; color: var(--text-3); font-size: 13px; }
+.bd-date { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--text-3); font-size: 13px; }
+.bd-date.past { color: var(--text); }
+/* The arrows and "Today" are taller than the line of text: they overhang it, so the head keeps its height. */
+.bd-days { display: inline-flex; gap: 2px; margin: -5px 0 -5px -5px; }
+.bd .bd-days button { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); transition: color var(--duration-quick) var(--ease-out), background var(--dur-hover-out) var(--ease-out); }
+.bd .bd-days button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.bd .bd-days button:disabled { opacity: 0.35; cursor: default; }
+.bd .bd-day-today { height: 24px; margin: -5px 0; padding: 0 9px; border-radius: 8px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line); color: var(--text-2); font-size: 12.5px; font-weight: 500; }
+.bd .bd-day-today:hover { box-shadow: inset 0 0 0 1px var(--bd-line2); color: var(--text); }
 .bd-grow { flex: 1; }
 .bd-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bd-seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--bd-bg2); box-shadow: inset 0 0 0 1px var(--bd-line); }

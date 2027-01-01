@@ -8,7 +8,7 @@ import { L, locale } from '../../../shared/lang'
 import { CONNECT_ACCOUNT, MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { canContinue } from '../../../shared/run-progress'
-import { boardCards, costOf, dayStart, liveStep, sameForCards, stepsOf, storyOf, tasksOf, type BoardCard, type BoardTask, type CrewMember } from '../board'
+import { boardCards, costOf, dayStart, liveStep, sameForCards, shiftDay, stepsOf, storyOf, tasksOf, type BoardCard, type BoardTask, type CrewMember } from '../board'
 import { call } from '../rpc'
 import { answerDecision, cancelQuestion, continueRun, isTeam, loadTasks, navigate, openThread, personName, retryRun, sendMessage, stopRun, submitDecisions, toast, useStore, useWholeSteps, type Agent, type Conversation, type State } from '../store'
 import { ApprovalCard, QuestionCard, ReplyText, StepsLoading } from './Conversation'
@@ -44,6 +44,7 @@ const Clock = (): ReactNode => <svg width="12" height="12" viewBox="0 0 16 16" a
 const Typing = (): ReactNode => <span className="bd-typing" aria-hidden="true"><i /><i /><i /></span>
 const Send = (): ReactNode => <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
 const Search = (): ReactNode => <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M16 16l4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+const Chevron = ({ back }: { back?: boolean }): ReactNode => <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d={back ? 'M10 3.5L5.5 8l4.5 4.5' : 'M6 3.5L10.5 8 6 12.5'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
 
 function Face({ agent, size = 22, busy }: { agent: Agent | undefined; size?: number; busy?: boolean }): ReactNode {
   return agent ? <span className="bd-av"><AgentAvatar agent={agent} size={size} busy={busy} /></span> : <span className={`bd-none ${size > 24 ? 'md' : ''}`} />
@@ -129,10 +130,17 @@ export function BoardPage(): ReactNode {
   const team = useMemo(() => agentsAll.filter(isTeam).sort((a, b) => a.name.localeCompare(b.name, locale())), [agentsAll])
   const agents = useMemo(() => new Map(agentsAll.map((a) => [a.id, a])), [agentsAll])
   const convs = useMemo(() => new Map(conversations.map((c) => [c.id, c])), [conversations])
-  const cards = useMemo(
-    () => boardCards({ you, agents: agentsAll, messages, delegations, inbox: inboxRaw, name: (id) => personName({ you, people, me, former }, id) }, minute * 60_000),
-    [you, agentsAll, messages, delegations, inboxRaw, people, me, former, minute]
-  )
+  // The day on screen: today, or one gone by that the arrows went back to (its start). Only what came to rest
+  // belongs to a day: what's open shows on any of them, as it is now.
+  const [day, setDay] = useState<number | null>(null)
+  const now = minute * 60_000
+  const today = dayStart(now)
+  const shown = day !== null && day < today ? day : today
+  const past = shown < today
+  const input = useMemo(() => ({ you, agents: agentsAll, messages, delegations, inbox: inboxRaw, name: (id: string) => personName({ you, people, me, former }, id) }), [you, agentsAll, messages, delegations, inboxRaw, people, me, former])
+  const cards = useMemo(() => boardCards(input, now, shown, past ? shiftDay(shown, 1) : Infinity), [input, now, shown, past])
+  // As far back as the arrows go: the day the oldest card at rest, of the ones here, ended.
+  const oldest = useMemo(() => boardCards(input, 0, 0).reduce((at, c) => Math.min(at, c.endedAt ?? at), Infinity), [input])
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   // One task, one card: a request split among agents shows once, in every view.
   const tasksAll = useMemo(() => tasksOf(cards), [cards])
@@ -160,8 +168,7 @@ export function BoardPage(): ReactNode {
     const list = tasks.map((t) => (t.id in moved ? { ...t, position: moved[t.id]! } : t)).sort((a, b) => a.position - b.position || a.createdAt - b.createdAt)
     return preview ? preview.map((id) => list.find((t) => t.id === id)!).filter(Boolean) : list
   }, [tasks, moved, preview])
-  const now = minute * 60_000
-  const end = dayStart(now) + 86_400_000
+  const end = today + 86_400_000
   const todayRoutines = useMemo(() => routines.filter((r) => r.enabled && r.nextAt && r.nextAt <= end && agents.has(r.agentId)).sort((a, b) => a.nextAt! - b.nextAt!), [routines, end, agents])
 
   // Fresh in Feito: the check draws itself once.
@@ -519,11 +526,11 @@ export function BoardPage(): ReactNode {
           )
         })}
         {list.map(renderCard)}
-        {all.length > list.length && <button className="bd-more-done" onClick={() => setAllDone(true)}>{L('ui.board.seeAllAllcountFromToday', { allCount: all.length })} ›</button>}
+        {all.length > list.length && <button className="bd-more-done" onClick={() => setAllDone(true)}>{past ? L('ui.board.seeAllAllcount', { allCount: all.length }) : L('ui.board.seeAllAllcountFromToday', { allCount: all.length })} ›</button>}
         {col === 'done' && allDone && group === 'none' && all.length > DONE_SHOWN && <button className="bd-more-done" onClick={() => setAllDone(false)}>{L('ui.board.showFewer')}</button>}
         {empty && col !== 'todo' && group === 'none' && (
           <div className="bd-empty">
-            {col === 'you' ? <><Glyph col="done" />{L('ui.board.nothingWaitingForYou')}</> : col === 'doing' ? (over === 'doing' ? L('ui.board.dropHereToStart') : L('ui.board.nobodyWorkingRightNow')) : L('ui.board.nothingYetToday')}
+            {col === 'you' ? <><Glyph col="done" />{L('ui.board.nothingWaitingForYou')}</> : col === 'doing' ? (over === 'doing' ? L('ui.board.dropHereToStart') : L('ui.board.nobodyWorkingRightNow')) : past ? L('ui.board.nothingDoneThatDay') : L('ui.board.nothingYetToday')}
           </div>
         )}
       </div>
@@ -543,7 +550,16 @@ export function BoardPage(): ReactNode {
         <header className="bd-head">
           <div>
             <h1>{L('ui.board.board')}</h1>
-            <div className="bd-date">{new Date(now).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+            <div className={`bd-date ${past ? 'past' : ''}`}>
+              {(past || oldest < today) && (
+                <span className="bd-days" role="group" aria-label={L('ui.board.day')}>
+                  <button aria-label={L('ui.board.previousDay')} title={L('ui.board.previousDay')} disabled={oldest >= shown} onClick={() => setDay(shiftDay(shown, -1))}><Chevron back /></button>
+                  <button aria-label={L('ui.board.nextDay')} title={L('ui.board.nextDay')} disabled={!past} onClick={() => setDay(shiftDay(shown, 1))}><Chevron /></button>
+                </span>
+              )}
+              <span>{new Date(shown).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+              {past && <button className="bd-day-today" onClick={() => setDay(null)}>{L('ui.board.today2')}</button>}
+            </div>
           </div>
           <div className="bd-grow" />
           <div className="bd-tools">
@@ -612,7 +628,7 @@ export function BoardPage(): ReactNode {
             const n = col.id === 'todo' ? shownTasks.length + shownRoutines.length : shownCards.filter((c) => c.column === col.id).length
             return (
               <div key={`h:${col.id}`} className={`bd-ch ${col.id === 'you' && n ? 'wait' : ''}`}>
-                <Glyph col={col.id} /><h2>{col.name()}</h2><span className="n">{n}</span>{col.hint && <span className="hint">{col.hint()}</span>}
+                <Glyph col={col.id} /><h2>{col.name()}</h2><span className="n">{n}</span>{col.hint && <span className="hint">{col.id === 'done' && past ? new Date(shown).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : col.hint()}</span>}
               </div>
             )
           })}
