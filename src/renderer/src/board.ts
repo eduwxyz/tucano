@@ -238,9 +238,14 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
   return out.sort(order)
 }
 
+// Cards of different columns go by the column alone: each has a time of its own, and one at work has no end. Which column
+// comes first shows nowhere: the board takes one at a time.
+const PLACE: Record<BoardCard['column'], number> = { doing: 0, you: 1, done: 2, stuck: 3 }
+
 // Within a column: what waits on me, oldest first (it waited longest); the rest, newest first.
 function order(a: BoardCard, b: BoardCard): number {
-  if (a.column === 'you' && b.column === 'you') return a.at - b.at
+  if (a.column !== b.column) return PLACE[a.column] - PLACE[b.column]
+  if (a.column === 'you') return a.at - b.at
   if (a.column === 'done' || a.column === 'stuck') return (b.endedAt ?? 0) - (a.endedAt ?? 0)
   return b.at - a.at
 }
@@ -350,7 +355,8 @@ export function tasksOf(cards: BoardCard[]): BoardTask[] {
       && family.some((part) => part.delegation?.state === 'cancelled')
     out.push({ ...top, column, state: stopped ? 'stopped' : top.state, crew, family, ...(asking ? { asking } : {}) })
   }
-  return out
+  // Again: a part of it that asks me something may have put a task in "Precisa de você", after the cards were in order.
+  return out.sort(order)
 }
 
 // A task's story, in the order it happened: who asked whom, who split it, what each part did.

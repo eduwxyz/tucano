@@ -82,16 +82,16 @@ function Looks(): ReactNode {
               </div>
             </li>
             <li>
-              <span><Icon name="user" size={19} /></span>
+              <span><Icon name="gear" size={19} /></span>
               <div>
-                <strong>{L('ui.settingsStructure.you')}</strong>
+                <strong>{L('ui.settingsStructure.general')}</strong>
                 <small>{L('ui.looks.theFirstTab')}</small>
               </div>
             </li>
             <li>
               <span><Icon name="sun" size={19} /></span>
               <div>
-                <strong>{L('ui.settingsStructure.appearance')}</strong>
+                <strong>{L('ui.set.colorAndLandscape')}</strong>
                 <small>{L('ui.looks.looksLightDarkAndTheSidebar')}</small>
               </div>
             </li>

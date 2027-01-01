@@ -5,8 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { agentById, amAdmin, amOwner, canSaveArtifact, getState, isLeve, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
 import { openImageMenu } from '../image-menu'
+import { closeBeside } from '../keep-keyboard'
 import { call } from '../rpc'
 import { Icon, ownColor, type IconName } from './ui'
+import { Picture } from './Picture'
 import { PanelResize } from './SidebarResize'
 import { bytes, FileViewer, parseCsv } from './FileViewer'
 import { SaveToDocs } from './docs/SaveToDocs'
@@ -66,17 +68,22 @@ export function ArtifactCard({ id, plain = false }: { id: string; plain?: boolea
   if (a.kind === 'image')
     return (
       <div className="artifact-image">
-        <button
-          className="artifact-image__show"
-          onClick={() => showImages(a)}
-          title={a.title}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
-          }}
-        >
-          <img src={artifactUrl(a)} alt={a.title} />
-        </button>
+        <Picture title={a.title} url={artifactUrl(a)}>
+          {({ attempt, frame, img }) => (
+            <button
+              {...frame}
+              className="artifact-image__show"
+              onClick={() => showImages(a)}
+              title={a.title}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
+              }}
+            >
+              <img key={attempt} {...img} alt={a.title} />
+            </button>
+          )}
+        </Picture>
         <span className="artifact-image__caption">
           <span className="grow">{a.title}</span>
           {save}
@@ -138,26 +145,40 @@ export function ArtifactGallery({ ids }: { ids: string[] }): ReactNode {
         <div className="artifacts-gallery" role="group" aria-label={L('ui.panel.imagesInThisReply')}>
           {cells.map((c) => {
             const a = images[c.index]!
+            const cell = `gallery__cell${c.hero ? ' gallery__cell--hero' : ''}`
+            const name = c.more ? L('ui.panel.titleAndMoreMore', { title: a.title, more: c.more }) : a.title
             return (
-              <button
+              <Picture
                 key={a.id}
-                className={`artifact-image gallery__cell${c.hero ? ' gallery__cell--hero' : ''}`}
+                className={cell}
                 style={{ gridRow: `span ${c.rowSpan}` }}
-                onClick={() => showImages(a)}
-                title={c.more ? L('ui.panel.titleAndMoreMore', { title: a.title, more: c.more }) : a.title}
-                aria-label={c.more ? L('ui.panel.titleAndMoreMore', { title: a.title, more: c.more }) : a.title}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
-                }}
+                title={a.title}
+                url={artifactUrl(a)}
+                // The others are only behind this cell.
+                extra={c.more ? <button type="button" className="text-btn" onClick={() => { showImages(a) }} title={name} aria-label={name}>+{c.more}</button> : null}
               >
-                <img src={artifactUrl(a)} alt={a.title} />
-                {c.more ? (
-                  <span className="gallery__more" aria-hidden="true">
-                    +{c.more}
-                  </span>
-                ) : null}
-              </button>
+                {({ attempt, frame, img }) => (
+                  <button
+                    {...frame}
+                    className={`artifact-image ${cell}`}
+                    style={{ gridRow: `span ${c.rowSpan}` }}
+                    onClick={() => showImages(a)}
+                    title={name}
+                    aria-label={name}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
+                    }}
+                  >
+                    <img key={attempt} {...img} alt={a.title} />
+                    {c.more ? (
+                      <span className="gallery__more" aria-hidden="true">
+                        +{c.more}
+                      </span>
+                    ) : null}
+                  </button>
+                )}
+              </Picture>
             )
           })}
         </div>
@@ -709,7 +730,7 @@ export function SidePanel(): ReactNode {
           </button>
         )}
         <WidenButton />
-        <button className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={closePanel}>
+        <button className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={(e) => closeBeside(closePanel, e)}>
           <Icon name="x" size={14} />
         </button>
       </header>

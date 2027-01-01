@@ -1,6 +1,6 @@
 // The board's cards (src/renderer/src/board.ts): one per request, read off the messages as they are.
 import { describe, expect, it } from 'vitest'
-import { boardCards, familyOf, sameForCards, storyOf, tasksOf, titleOf, type BoardInput } from '../src/renderer/src/board'
+import { boardCards, familyOf, sameForCards, storyOf, tasksOf, titleOf, type BoardCard, type BoardInput } from '../src/renderer/src/board'
 import { cleanTitle, shortTitle, titledAlready } from '../src/shared/titles'
 import type { Agent, Delegation, Inbox, Message, Run } from '../src/shared/types'
 
@@ -186,6 +186,75 @@ describe('one task, one card', () => {
     const [task] = tasksOf(boardCards(input(msgs, { delegations: [d('d1', 'theo', 'cancelled'), d('d2', 'nina', 'done')] }), NOW))
     expect(task).toMatchObject({ column: 'done', state: 'stopped' })
     expect(storyOf(task!).some((b) => b.kind === 'delivered')).toBe(false)
+  })
+})
+
+// Every column, from top to bottom, with cards in the others too.
+describe('the order within each column', () => {
+  type Column = BoardCard['column']
+  // A request in a conversation of its own, in minutes. `ended`: when it was done or failed.
+  interface Work { id: string; column: Column; asked: number; ended: number }
+  const START = NOW - 120 * MIN
+  const at = (minute: number): number => START + minute * MIN
+  const messagesOf = (w: Work): Message[] => {
+    const status = { doing: 'working', you: 'waiting_approval', done: 'done', stuck: 'failed' } as const
+    const ask = { ...me(`c-${w.id}`, `Do ${w.id}`, at(w.asked)), id: w.id }
+    const run = { replyTo: w.id, status: status[w.column], approvalId: w.id, endedAt: w.column === 'doing' || w.column === 'you' ? undefined : at(w.ended) }
+    return [ask, reply(ask.conversationId, 'lia', at(w.asked), run, { text: 'Ok.' })]
+  }
+  const board = (work: Work[]): BoardCard[] => {
+    const approvals = work.filter((w) => w.column === 'you').map((w) => ({ id: w.id }) as Inbox['approvals'][number])
+    return boardCards(input(work.flatMap(messagesOf), { inbox: { approvals, questions: [] } }), NOW)
+  }
+  const shown = (cards: BoardCard[], column: Column): string[] => cards.filter((c) => c.column === column).map((c) => c.requestId!)
+
+  const done: Work[] = [108, 89, 70, 56, 48, 21, 16].map((ended) => ({ id: `ended at ${ended}`, column: 'done', asked: 10, ended }))
+  const doing: Work[] = [50, 30, 12].map((asked) => ({ id: `at work since ${asked}`, column: 'doing', asked, ended: 0 }))
+  // The same ten, started from each of them in turn, both ways round.
+  const boards = [[...done, ...doing], [...done, ...doing].toReversed()].flatMap((all) => all.map((_, i) => board([...all.slice(i), ...all.slice(0, i)])))
+
+  it.each([['done', done], ['doing', doing]] as const)('is newest first in "%s", with cards of the other column among them', (column, right) => {
+    for (const cards of boards) expect(shown(cards, column)).toEqual(right.map((w) => w.id))
+  })
+
+  it('has a task that waits on me through one of its parts in its place among the others that wait', () => {
+    const waiting = (id: string, asked: number): Work => ({ id, column: 'you', asked, ended: 0 })
+    const ask = { ...me('eng', 'Prepare the launch', at(20)), id: 'split' }
+    const split = reply('eng', 'lia', at(21), { replyTo: 'split', delegations: [{ id: 'd1', to: 'theo', conversationId: 'dados', rootId: 'root' }] })
+    const root = reply('dados', 'lia', at(21), { delegation: { id: 'd1', to: 'theo', conversationId: 'dados', rootId: 'root' } }, { id: 'root', text: '@theo The numbers' })
+    const part = reply('dados', 'theo', at(22), { status: 'waiting_approval', handed: 'd1', approvalId: 'part' }, { threadId: 'root' })
+    const delegations = [{ id: 'd1', from: 'lia', to: 'theo', conversationId: 'dados', rootId: 'root', originConversationId: 'eng', originMessageId: split.id, requestedBy: 'ana', text: 'The numbers', state: 'open', createdAt: at(21) } as Delegation]
+    const work = [waiting('oldest', 10), waiting('newest', 30)]
+    const messages = [...work.flatMap(messagesOf), ask, split, root, part]
+    const approvals = ['oldest', 'newest', 'part'].map((id) => ({ id }) as Inbox['approvals'][number])
+    expect(shown(tasksOf(boardCards(input(messages, { delegations, inbox: { approvals, questions: [] } }), NOW)), 'you')).toEqual(['oldest', 'split', 'newest'])
+  })
+
+  it('is right in every column of any board, and two of the same time stay as they came', () => {
+    // The same boards on every run: each number follows from the one before.
+    let last = 1104
+    const draw = (below: number): number => {
+      last = (last * 48_271) % 2_147_483_647
+      return last % below
+    }
+    const columns: Column[] = ['doing', 'you', 'done', 'stuck']
+    const first: Record<Column, (x: Work, y: Work) => number> = {
+      doing: (x, y) => y.asked - x.asked,
+      you: (x, y) => x.asked - y.asked,
+      done: (x, y) => y.ended - x.ended,
+      stuck: (x, y) => y.ended - x.ended
+    }
+    for (let i = 0; i < 300; i += 1) {
+      const work = Array.from({ length: 2 + draw(11) }, (_, k): Work => {
+        const asked = draw(40)
+        return { id: `${i}-${k}`, column: columns[draw(4)]!, asked, ended: asked + 1 + draw(40) }
+      })
+      const cards = board(work)
+      for (const column of columns) {
+        const right = work.filter((w) => w.column === column).toSorted(first[column])
+        expect({ work, column, shown: shown(cards, column) }).toEqual({ work, column, shown: right.map((w) => w.id) })
+      }
+    }
   })
 })
 

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import type { Agent, EngineId, Settings } from '../src/shared/types'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { artifactKind, checkFolder, clipOutput, Computers, containerPath, folderName, formatExec, HARDENING, hostUrl, lentProblem, lentWhereTheyAre, listening, MAX_EDIT_BYTES, mountArgs } from '../src/core/computer'
+import { artifactKind, checkFolder, clipOutput, Computers, containerCpus, containerPath, folderName, formatExec, HARDENING, hostUrl, lentProblem, lentWhereTheyAre, listening, MAX_EDIT_BYTES, mountArgs } from '../src/core/computer'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine } from '../src/core/engines/types'
@@ -55,6 +55,16 @@ describe('helpers', () => {
     expect(artifactKind('relatorio.md')).toBe('markdown')
     expect(artifactKind('vendas.csv')).toBe('csv')
     expect(artifactKind('app.zip')).toBe('file')
+  })
+
+  it('caps container CPUs to the host parallelism so 1-vCPU hosts do not fail docker run', () => {
+    expect(containerCpus(1)).toBe('1')
+    expect(containerCpus(2)).toBe('2')
+    expect(containerCpus(8)).toBe('2')
+    expect(containerCpus(0)).toBe('1')
+    const current = Number(containerCpus())
+    expect(current).toBeGreaterThanOrEqual(1)
+    expect(current).toBeLessThanOrEqual(2)
   })
 })
 
@@ -140,6 +150,20 @@ describe('lent folders', () => {
     expect(HARDENING).toContain('no-new-privileges')
     expect(HARDENING).toContain('--pids-limit')
     for (const cap of ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETUID', 'SETGID', 'ALL']) expect(HARDENING).not.toContain(cap)
+  })
+
+  it('hostUrl blocks alternate loopback, IPv4-mapped IPv6, trailing-dot, and metadata addresses', () => {
+    const ports = { 3000: 49152 }
+    expect(hostUrl('http://localhost:3000/app', ports)).toBe('http://127.0.0.1:49152/app')
+    for (const url of [
+      'http://[::1]:8080/internal',
+      'http://127.0.0.2:8080/internal',
+      'http://[::ffff:127.0.0.1]:8080/internal',
+      'http://localhost.:8080/internal',
+      'http://169.254.169.254/latest/meta-data/'
+    ]) {
+      expect(hostUrl(url, ports)).toHaveProperty('error')
+    }
   })
 })
 

@@ -17,7 +17,7 @@ import { workplaceOf } from '../shared/workplace'
 import type { CoreEvent } from '../shared/rpc'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Reach, type ReachWaiting, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
+import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONNECT_SERVICE, serviceAsked, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Reach, type ReachWaiting, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { saysNothing, type Brought } from './reach'
@@ -68,6 +68,7 @@ import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } fro
 import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, sharedPerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
 import { UserError } from '../shared/errors'
+import { entryOf, serviceNamed } from '../shared/connector-catalog'
 import { agentsFor, pairAgents } from './access-policy'
 import { covers, restricted } from '../shared/access'
 import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, nothingAsks, policyOf, shellActions, shellVerdict, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
@@ -3085,16 +3086,20 @@ export class Runner {
     const github = githubAccess(this.deps.connectors?.list() ?? [], agent, exposed, policy)
     // request_access: the connectors this agent could get more of; I decide, like any approval.
     const lacking = (this.deps.connectors?.list() ?? []).filter((c) => agent.grants[c.id] !== 'read_write' && !notYours(c))
+    // …and a service of the store that isn't here yet, by name: a card connects it. Not in Leve, whose own pages do that.
+    const mayConnect = !!this.deps.connectors && db.viewModeOf(requester.id ?? db.ownerId() ?? '') !== 'leve'
     // Not the Tuca: what he uses himself he asks leave for (do_it_myself), and it is the person's to take back.
     const accessTool: ToolDef | undefined =
-      this.deps.gateway && lacking.length && !helps
+      this.deps.gateway && (lacking.length || mayConnect) && !helps
         ? {
             name: ACCESS_REQUEST,
             description: L('core.runs.asksWorkspacenameForAccess', { workspaceName: settings.workspaceName }),
             inputSchema: {
               type: 'object',
               properties: {
-                connector: { type: 'string', enum: [...new Set(lacking.map((c) => c.name))] },
+                connector: mayConnect
+                  ? { type: 'string', description: L('core.runs.connectorOrServiceByName', { hasNames: lacking.length > 0, names: [...new Set(lacking.map((c) => c.name))].join(', ') }) }
+                  : { type: 'string', enum: [...new Set(lacking.map((c) => c.name))] },
                 level: { type: 'string', enum: ['read', 'read_write'], description: L('core.runs.readOnlyReadReadWriteRead') },
                 reason: { type: 'string', description: L('core.runs.whatForInOneSentence') }
               },
@@ -3236,9 +3241,10 @@ ${note}`,
     const unused = new Set([...(attached.length ? [] : [VIEW_IMAGE.name]), ...(filed.length ? [] : [READ_ATTACHMENT.name])]) // nothing to use them on yet
     // The app's own web tools, for an agent with Web on. On an endpoint there's no harness to search the web: the
     // search and the page read. On Antigravity the page read alone: the CLI searches by itself, and hands the model
-    // nothing that reads a page (engines/antigravity.ts).
+    // nothing that reads a page (engines/antigravity.ts). On Pi too, which has no web tools: the app's read keeps to
+    // the internet, never this computer's own network (safe-fetch.ts).
     const ownSearch = !!this.deps.gateway && !!agent.web && engineId === 'endpoint'
-    const ownRead = ownSearch || (!!this.deps.gateway && agent.web !== false && engineId === 'antigravity')
+    const ownRead = ownSearch || (!!this.deps.gateway && agent.web !== false && (engineId === 'antigravity' || engineId === 'pi'))
     const pagesRead = new Map<string, string>() // by address: the next part of a long page comes from what this reply read
     // The app's own tools stay in the prompt; the connectors' wait behind tool search (ALWAYS_LOAD).
     const others = db.people()
@@ -4153,7 +4159,7 @@ ${note}`,
             // he read someone's service in this reply, waits for an ok whatever it does, unless he acts with no guardrails.
             const p = await policyNow()
             const kinds = await this.judgedKinds(command, p, msg)
-            const tucaHeld = agent.kind === 'tuca' && readPrivate && name === 'bash' && !(nothingAsks(p) && p.guard === false)
+            const tucaHeld = agent.kind === 'tuca' && readPrivate && (name === 'bash' || name === 'start_service') && !(nothingAsks(p) && p.guard === false)
             const rules: Verdict = kinds.length ? shellVerdict({ kinds, p, outside, allowed: commandsAllowed(COMPUTADOR, db.agent(agent.id)?.autoApprove) }) : tucaHeld ? { run: false, why: 'guard', kinds: [] } : { run: true, why: 'class', kinds: [] }
             const words = (rules.kinds.length ? rules.kinds : kinds).map((k) => kindLabel(k).toLowerCase()).join(', ') || L('core.runs.runACommandAfterReadingA')
             if (rules.off) {
@@ -4579,6 +4585,43 @@ ${note}`,
           const named = lacking.filter((x) => x.name === args['connector'])
           const c = named.find((x) => this.deps.connectors?.list().find((n) => n.id === x.id)?.status === 'connected') ?? named[0]
           const level = args['level'] === 'read_write' ? 'read_write' : 'read'
+          // One it has in full already: nothing to ask for.
+          const mine = !c && this.deps.connectors?.list().find((x) => x.name === args['connector'] && agent.grants[x.id] === 'read_write')
+          if (mine) return textResult(L('core.runs.youAlreadyHaveName', { name: mine.name }), true)
+          const service = !c && mayConnect ? serviceNamed(String(args['connector'] ?? '')) : undefined
+          if (service) {
+            const why = typeof args['reason'] === 'string' ? args['reason'].trim() : ''
+            // Here already, under whatever name it was given: with full access there is nothing to ask for.
+            const here = this.serviceHere(service.id)
+            const lacks = here && lacking.some((x) => x.id === here.id)
+            if (here && !lacks) return textResult(L('core.runs.youAlreadyHaveName', { name: here.name }), true)
+            if (here) return textResult(L('core.runs.nameIsHereAskForIt', { name: here.name }), true)
+            if (questions || approval) return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
+            approval = {
+              id: randomUUID(),
+              hash: approvalHash(`service:${service.id}`, CONNECT_SERVICE, { level }),
+              agentId: agent.id,
+              conversationId: conv.id,
+              messageId: msg.id,
+              connectorId: `service:${service.id}`,
+              connectorName: service.name,
+              tool: CONNECT_SERVICE,
+              args: { service: service.id, level },
+              why,
+              highRisk: false,
+              state: 'pending',
+              createdAt: Date.now(),
+              expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
+              requestedBy: requester.id,
+              ...(behalf ? { behalf } : {})
+            }
+            db.createApproval(approval)
+            emit({ type: 'approval', approval: db.approval(approval.id)! })
+            msg.run = { ...msg.run!, approvalId: approval.id }
+            addSteps({ id: randomUUID(), label: L('core.runs.askedToConnectAService'), detail: service.name, status: 'done', work: 'look' })
+            notifyApproval(L('core.runs.nameAsksToConnectService', { name: agent.name, service: service.name }), why || L('core.runs.connectItInTheCardInTheConversation'))
+            return textResult(L('core.runs.serviceRequestSent', { me: settings.workspaceName, name: service.name }))
+          }
           if (!c) return textResult(L('core.runs.thatConnectorDoesntExist'), true)
           if (questions || approval) return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
           // An access that would give nothing is never asked for: a reading on a connector whose every tool
@@ -5413,6 +5456,8 @@ ${note}`,
     if (ap?.connectorId === WHATSAPP && decider && !isAdmin(db.person(decider) ?? { role: 'member' })) return
     // A request to connect an account (request_account) is never said yes to: only the account itself, connected, settles it.
     if (ap?.tool === CONNECT_ACCOUNT && decision === 'approved' && !(ap.account && this.accountLinked(ap.connectorId, ap.account))) return
+    // A service asked for by name: a yes counts once it is connected here, which its card does first.
+    if (ap && serviceAsked(ap) && decision === 'approved' && !this.serviceReady(serviceAsked(ap)!)) return
     if (!ap || ap.state !== 'pending' || !db.decideApproval(id, decision, reason, decider)) return
     this.decidingApprovals.add(id)
     try {
@@ -5469,7 +5514,7 @@ ${note}`,
     const decidedAt = Date.now()
     const stepId = randomUUID()
     const askedIn = (steps: Step[]): string | undefined => steps.find((s) => s.approvalId === id)?.stage
-    const makesCall = decision === 'approved' && ![ACCESS_REQUEST, CONNECT_ACCOUNT, OPEN_PR].includes(ap.tool) && ap.connectorId !== COFRE && ap.connectorId !== APPS && ap.tool !== NODE_APPROVED && !captchaAsked(ap)
+    const makesCall = decision === 'approved' && ![ACCESS_REQUEST, CONNECT_ACCOUNT, CONNECT_SERVICE, OPEN_PR].includes(ap.tool) && ap.connectorId !== COFRE && ap.connectorId !== APPS && ap.tool !== NODE_APPROVED && !captchaAsked(ap)
     if (makesCall) {
       const live = this.controllers.get(ap.messageId)?.msg
       const msg = live ?? db.message(ap.messageId)
@@ -5640,6 +5685,22 @@ ${note}`,
         outcome = decision === 'refused' ? L('core.runs.accountWasNotConnected') : expired
         task = L('core.runs.meDidNotConnectTheirConnectorname', { me, connectorName: ap.connectorName, decision, hasReason: (decision === 'refused') ? (!!reason) : undefined, reason })
       }
+    } else if (ap.tool === CONNECT_SERVICE) {
+      // Connected from its card: the agent that asked gets the access it asked for, and no one else does.
+      const here = this.serviceHere(serviceAsked(ap) ?? '')
+      const level = ap.args['level'] === 'read_write' ? 'read_write' : 'read'
+      const label = level === 'read' ? L('core.runs.read') : L('core.runs.readAndWrite')
+      if (decision === 'approved' && agent && here) {
+        const fresh = db.agent(agent.id)!
+        db.saveAgent({ ...fresh, grants: { ...fresh.grants, [here.id]: level } })
+        emit({ type: 'agent', agent: db.agent(agent.id)! })
+        ok = true
+        outcome = L('core.runs.connectedAccessLabel', { label })
+        task = L('core.runs.meConnectedServiceForYou', { me, connectorName: here.name, label })
+      } else {
+        outcome = decision === 'refused' ? L('core.runs.serviceNotConnected') : expired
+        task = L('core.runs.meDidntConnectTheService', { me, decision, connectorName: ap.connectorName, hasReason: (decision === 'refused') ? (!!reason) : undefined, reason })
+      }
     } else if (ap.tool === ACCESS_REQUEST) {
       // A grant, not a tool call: approving gives the agent that level on the connector.
       const level = ap.args['level'] === 'read_write' ? 'read_write' : 'read'
@@ -5708,7 +5769,7 @@ ${note}`,
     // or a key is just given, and an app's action is only let through here (the agent makes it on
     // its next turn), so none of those may ever read "completed".
     const letThrough = ok && (later || ap.connectorId === APPS || (ap.tool === NODE_APPROVED && ap.args['kind'] === 'apps'))
-    const noCall = ap.tool === ACCESS_REQUEST || ap.tool === CONNECT_ACCOUNT || ap.connectorId === COFRE || letThrough
+    const noCall = ap.tool === ACCESS_REQUEST || ap.tool === CONNECT_ACCOUNT || ap.tool === CONNECT_SERVICE || ap.connectorId === COFRE || letThrough
     if (!noCall) db.setApprovalResult(id, ok ? 'done' : attempted ? 'error' : 'not_run')
     db.setApprovalOutcome(id, outcome)
     emit({ type: 'approval', approval: db.approval(id)! })
@@ -5717,7 +5778,7 @@ ${note}`,
     const live = this.controllers.get(ap.messageId)?.msg
     const msg = live ?? db.message(ap.messageId)
     if (msg?.run) {
-      const connects = ap.tool === CONNECT_ACCOUNT // nothing was approved or refused: an account was connected, or not for now
+      const connects = ap.tool === CONNECT_ACCOUNT || ap.tool === CONNECT_SERVICE // nothing was approved or refused: an account or a service was connected, or not for now
       const label = decision === 'approved' ? (connects ? L('core.runs.accountConnected2') : L('core.runs.approved')) : decision === 'refused' ? (connects ? L('core.runs.notNow') : L('core.runs.refused')) : L('core.runs.expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
       const stage = askedIn(msg.run.steps)
@@ -5759,6 +5820,19 @@ ${note}`,
   private reachOf(msg: Message): ReachWaiting[] {
     for (let m: Message | undefined = msg, n = 0; m && n < 50; m = m.run?.continues ? this.deps.db.message(m.run.continues) : undefined, n++) if (m.run?.reach) return m.run.reach.sources.flatMap((s) => s.waiting ?? [])
     return []
+  }
+
+  // The connector a service of the store has here, if any: one that works before one that doesn't.
+  private serviceHere(service: string): Connector | undefined {
+    const all = (this.deps.connectors?.list() ?? []).filter((c) => entryOf(c)?.id === service)
+    return all.find((c) => c.status === 'connected') ?? all[0]
+  }
+
+  // Whether an agent given it now could use it: the team's has to be connected. One that is each person's is, as soon as
+  // it is here: each one connects their own when the agent asks.
+  serviceReady(service: string): boolean {
+    const c = this.serviceHere(service)
+    return !!c && (c.scope === 'person' || c.status === 'connected')
   }
 
   // A person's own account on a connector that is each person's, connected right now.

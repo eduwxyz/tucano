@@ -5,7 +5,7 @@
 // A page changed outside Tucano (Obsidian, git, any editor) is picked up and indexed again;
 // a save made from an older copy of a page is refused instead of overwriting the newer one.
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -134,9 +134,10 @@ function walk(root: string, keep: (rel: string) => boolean = () => true): string
     for (const e of readdirSync(rel ? join(root, rel) : root, { withFileTypes: true })) {
       if (e.name.startsWith('.') || SKIP.has(e.name)) continue
       const r = rel ? `${rel}/${e.name}` : e.name
+      if (e.isSymbolicLink()) continue
       if (e.isDirectory()) {
         if (keep(`${r}/`)) go(r)
-      } else if (keep(r)) out.push(r)
+      } else if (e.isFile() && keep(r)) out.push(r)
     }
   }
   if (existsSync(root)) go('')
@@ -156,9 +157,10 @@ async function walkTimes(root: string, keep: (rel: string) => boolean): Promise<
       entries.map(async (e) => {
         if (e.name.startsWith('.') || SKIP.has(e.name)) return
         const r = rel ? `${rel}/${e.name}` : e.name
+        if (e.isSymbolicLink()) return
         if (e.isDirectory()) {
           if (keep(`${r}/`)) await go(r)
-        } else if (keep(r)) {
+        } else if (e.isFile() && keep(r)) {
           const at = await stat(join(root, r)).then((st) => Math.round(st.mtimeMs), () => undefined)
           if (at !== undefined) out.push([r, at])
         }
@@ -1040,6 +1042,8 @@ export class Wiki {
     this.writable()
     const from = resolve(src)
     if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(L('core.wiki.thatFolderDoesntExist'))
+    const realFrom = realpathSync(from)
+    if (realFrom.split(sep).includes('.private')) throw new Error(L('core.wiki.thatFolderIsTheWikiItself'))
     if (from === resolve(this.dir) || resolve(this.pagesDir).startsWith(from + sep) || from.startsWith(resolve(this.dir) + sep)) throw new Error(L('core.wiki.thatFolderIsTheWikiItself'))
     const files = walk(from)
     const notes = files.filter((f) => f.endsWith('.md'))
@@ -1049,13 +1053,15 @@ export class Wiki {
     this.importing = true
     try {
       for (const f of files) {
+        const srcFile = join(from, f)
+        if (lstatSync(srcFile).isSymbolicLink() || !realpathSync(srcFile).startsWith(realFrom + sep)) continue
         const to = join(this.pagesDir, f)
         if (existsSync(to)) {
           skipped.push(f)
           continue
         }
         mkdirSync(join(to, '..'), { recursive: true })
-        copyFileSync(join(from, f), to)
+        copyFileSync(srcFile, to)
         copied.push(f)
       }
       for (const f of copied.filter((x) => x.endsWith('.md'))) {

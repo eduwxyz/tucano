@@ -1023,7 +1023,7 @@ const questions: Question[] = [
     answer: () => L('ui.pages.eraseEverythingIncludingWork'),
     says: ['computerAction', 'lia', 'erase'],
     agent: { computer: true, computerKind: 'linux' },
-    before: () => store.setTab('agent', 'ferramentas')
+    before: () => store.setTab('agent', 'computador')
   },
   {
     what: 'Deleting a source of the wiki',

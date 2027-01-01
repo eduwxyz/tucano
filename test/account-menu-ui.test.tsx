@@ -63,7 +63,7 @@ describe("the account's menu", () => {
     expect(document.querySelector('[role="menu"]')).toBeNull()
   })
 
-  it('says what is new in the other workspaces in words, with the one on screen first', async () => {
+  it('says what is new in the other workspaces in words, in the same order wherever you are', async () => {
     await open([
       ws('w2', 'Estúdio', { approvals: 2, unread: 5 }),
       ws('w1', 'Loja da Ana', { approvals: 3, unread: 1 }),
@@ -73,13 +73,15 @@ describe("the account's menu", () => {
       ws('w6', 'Zebra', { status: 'failed' })
     ])
     expect(places()).toEqual([
-      'Loja da Ana | Você está aqui',
-      'Estúdio | 2 aprovações · 5 novas',
-      'Pessoal | Pausado',
-      'Testes | 1 mensagem nova',
-      'Vazio | Nada novo',
+      'Estúdio | Neste Mac · 2 aprovações · 5 novas',
+      'Loja da Ana | Neste Mac',
+      'Pessoal | Neste Mac · Pausado',
+      'Testes | Neste Mac · 1 mensagem nova',
+      'Vazio | Neste Mac',
       'Zebra | Não abriu. Clique para tentar de novo'
     ])
+    expect(place('Loja da Ana').querySelector('.acct__here')).not.toBeNull()
+    expect(document.querySelectorAll('.acct__here')).toHaveLength(1)
     await click(place('Estúdio').querySelector('button'))
     expect(api.switch).toHaveBeenCalledWith('w2')
   })
@@ -111,19 +113,21 @@ describe("the account's menu", () => {
   it('lists the servers after the workspaces, without a pencil', async () => {
     const go = vi.fn()
     await open([ws('w1', 'Loja da Ana')], { servers: { list: async () => [{ id: 's1', name: 'casa.example.com', open: false }], onChanged: () => () => {}, open: go } })
-    expect(places()).toEqual(['Loja da Ana | Você está aqui', 'casa.example.com | Num servidor'])
+    expect(places()).toEqual(['Loja da Ana | Neste Mac', 'casa.example.com | No servidor'])
     expect(place('casa.example.com').querySelector('.acct__pencil')).toBeNull()
     await click(place('casa.example.com').querySelector('button'))
     expect(go).toHaveBeenCalledWith('s1')
   })
 
   it("on a server's page in the desktop app, goes back to this computer's workspaces", async () => {
-    const desk = { list: async () => ({ workspaces: [{ id: 'w1', name: 'Eduardo' }], servers: [{ id: 's2', name: 'casa.example.com', open: false }, { id: 's1', name: 'loja.example.com', open: true }] }), onChanged: () => () => {}, go: vi.fn(), own: vi.fn() }
+    const desk = { list: async () => ({ workspaces: [{ id: 'w1', name: 'Eduardo' }], servers: [{ id: 's2', name: 'Casa', host: 'casa.example.com', open: false }, { id: 's1', name: 'loja.example.com', open: true }] }), onChanged: () => () => {}, go: vi.fn(), own: vi.fn(), os: 'darwin' }
     Object.assign(window, { tucano: { places: desk } })
     await act(async () => root.render(<WorkspaceMenu account me={ana} />))
     await settle()
     await click(document.querySelector('.workspace-picker__button'))
-    expect(places()).toEqual(['Loja da Ana | Você está aqui · loja.example.com', 'casa.example.com | Num servidor', 'Eduardo | Neste computador'])
+    expect(places()).toEqual(['Eduardo | Neste Mac', 'Casa | No servidor', 'Loja da Ana | No servidor'])
+    expect(document.querySelector('.workspace-picker__button')!.textContent).toBe('LLoja da AnaNo servidor')
+    expect(desk.own).toHaveBeenLastCalledWith(true, 'Loja da Ana')
     await click(place('Eduardo').querySelector('button'))
     expect(desk.go).toHaveBeenCalledWith({ kind: 'workspace', id: 'w1' })
   })
@@ -134,6 +138,6 @@ describe("the account's menu", () => {
     await settle()
     await click(document.querySelector('.workspace-picker__button'))
     expect(document.querySelector('.acct__me')).toBeNull()
-    expect(places()).toEqual(['Loja da Ana | Você está aqui'])
+    expect(places()).toEqual(['Loja da Ana | Neste Mac'])
   })
 })

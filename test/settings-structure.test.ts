@@ -7,7 +7,7 @@ import { PERSONAL_SETTINGS } from '../src/core/policy-people'
 import { settingsStructure, settingsTabAliases, settingsTabStructure } from '../src/renderer/src/settings-structure'
 import { inspectSettingsPlacement } from '../scripts/lib/settings-placement.mjs'
 
-const all = { admin: true, owner: true, team: true, servers: true }
+const all = { admin: true, owner: true, team: true, servers: true, web: false }
 
 describe('settings ownership and visibility', () => {
   it('finds every declared section on the page, with one owner for each setting', () => {
@@ -21,12 +21,12 @@ describe('settings ownership and visibility', () => {
     const sections = settingsStructure(all)
     const ids = sections.map(section => section.id)
     expect(new Set(ids).size).toBe(ids.length)
-    const groups = ['geral', 'agentes', 'modelos', 'conexoes', 'workspace']
+    const groups = ['geral', 'voce', 'agentes', 'modelos', 'computador', 'celular', 'pessoas', 'dados', 'avancado']
     const listed = groups.flatMap(group => settingsTabStructure(group, sections).map(section => section.id))
     expect(new Set(listed).size).toBe(listed.length)
     for (const section of sections) expect(listed).toContain(section.id)
     for (const group of groups) for (const section of settingsTabStructure(group, sections)) expect(section.page).toBe(group)
-    expect(settingsTabStructure('modelos', sections).map(section => section.id).slice(0, 2)).toEqual(['models-agents', 'models-runtimes'])
+    expect(settingsTabStructure('modelos', sections).map(section => section.id).slice(0, 2)).toEqual(['models-ready', 'models-runtimes'])
   })
 
   it('sends a link written for an old tab to its subject', () => {
@@ -35,15 +35,15 @@ describe('settings ownership and visibility', () => {
       const section = sections.find(s => s.id === id)
       expect(section, tab).toBeDefined()
     }
-    expect(sections.find(s => s.id === settingsTabAliases.servidores)!.page).toBe('conexoes')
-    expect(sections.find(s => s.id === settingsTabAliases.pessoas)!.page).toBe('workspace')
+    expect(sections.find(s => s.id === settingsTabAliases.servidores)!.page).toBe('computador')
+    expect(sections.find(s => s.id === settingsTabAliases.conexoes)!.page).toBe('celular')
   })
 
   it('keeps a member to their own preferences, and every personal key on the backend’s list', () => {
-    const member = settingsStructure({ admin: false, owner: false, team: true, servers: true })
+    const member = settingsStructure({ admin: false, owner: false, team: true, servers: true, web: false })
     const visible = member.filter(section => section.visible)
-    // The Agents and Models groups are an admin's; MCP access and People are everyone's.
-    expect(new Set(visible.map(section => section.page))).toEqual(new Set(['geral', 'conexoes', 'workspace']))
+    // The team's rules and the models are an admin's; MCP access and People are everyone's.
+    expect(new Set(visible.map(section => section.page))).toEqual(new Set(['geral', 'pessoas', 'avancado']))
     expect(visible.map(section => section.id)).not.toContain('models-agents')
     expect(visible.map(section => section.id)).not.toContain('agents-permissions')
     for (const section of visible.filter(section => section.scope === 'personal')) {
@@ -51,14 +51,21 @@ describe('settings ownership and visibility', () => {
     }
   })
 
-  it('shows Connections › Traces to an admin only', () => {
-    const shown = (admin: boolean): boolean => settingsStructure({ admin, owner: false, team: true, servers: false }).some((s) => s.id === 'connections-traces' && s.visible)
+  it('on a server, a member also lends their own computer and pairs their own phone', () => {
+    const visible = settingsStructure({ admin: false, owner: false, team: true, servers: false, web: true }).filter((s) => s.visible).map((s) => s.id)
+    expect(visible).toContain('computer-lent')
+    expect(visible).toContain('phone-app')
+    expect(visible).not.toContain('connections-phone')
+  })
+
+  it('shows Advanced › Traces to an admin only', () => {
+    const shown = (admin: boolean): boolean => settingsStructure({ admin, owner: false, team: true, servers: false, web: false }).some((s) => s.id === 'connections-traces' && s.visible)
     expect(shown(true)).toBe(true)
     expect(shown(false)).toBe(false)
   })
 
   it('gates the phone on the owner and the servers on a capable workspace', () => {
-    const admin = settingsStructure({ admin: true, owner: false, team: true, servers: false })
+    const admin = settingsStructure({ admin: true, owner: false, team: true, servers: false, web: false })
     expect(admin.find(section => section.id === 'connections-phone')!.visible).toBe(false)
     expect(admin.find(section => section.id === 'connections-servers')!.visible).toBe(false)
     expect(admin.find(section => section.id === 'workspace-danger')!.visible).toBe(false)
@@ -82,7 +89,7 @@ describe('placement validation rejects a control without a home', () => {
       '}',
       ''
     ].join('\n'))
-    writeFileSync(join(root, 'src/renderer/src/components/Pages.tsx'), page)
+    writeFileSync(join(root, 'src/renderer/src/components/Settings.tsx'), page)
     writeFileSync(join(root, 'src/shared/types.ts'), `export interface Settings {\n  ${settings}: 'dark'\n}\n`)
     try {
       return inspectSettingsPlacement(root)
@@ -94,27 +101,27 @@ describe('placement validation rejects a control without a home', () => {
   const section = (id: string, keys: string) => `    { id: '${id}', page: 'geral', label: 'Appearance', keys: [${keys}], scope: 'personal', visible: true },`
 
   it('accepts a declared section with its card on the page', () => {
-    const result = fixture(section('app-appearance', "'theme'"), 'const a = <Card section="app-appearance" />')
+    const result = fixture(section('app-appearance', "'theme'"), 'const a = <Subject id="app-appearance" />')
     expect(result.passed).toBe(true)
   })
 
   it('rejects a section whose card never renders', () => {
     const result = fixture(section('app-appearance', "'theme'"), 'const a = <p>nothing</p>')
     expect(result.passed).toBe(false)
-    expect(result.failures).toContain('Section declares no rendered card: app-appearance')
+    expect(result.failures).toContain('Section is never drawn: app-appearance')
   })
 
   it('rejects a card that belongs to no section, and a key owned twice', () => {
-    const orphan = fixture(section('app-appearance', "'theme'"), 'const a = <Card section="app-appearance" />\nconst b = <Card section="app-typo" />')
+    const orphan = fixture(section('app-appearance', "'theme'"), 'const a = <Subject id="app-appearance" />\nconst b = <Subject id="app-typo" />')
     expect(orphan.failures).toContain('app-typo is rendered without a declared home: missing')
-    const duplicate = fixture(section('app-appearance', "'theme'") + '\n' + section('app-other', "'theme'"), 'const a = <Card section="app-appearance" />\nconst b = <Card section="app-other" />')
+    const duplicate = fixture(section('app-appearance', "'theme'") + '\n' + section('app-other', "'theme'"), 'const a = <Subject id="app-appearance" />\nconst b = <Subject id="app-other" />')
     expect(duplicate.failures).toContain('theme is owned by both app-appearance and app-other')
   })
 
   it('rejects a section the tab bar never lists, and a key Settings does not have', () => {
-    const unlisted = fixture(section('app-missing', "'theme'"), 'const a = <Card section="app-appearance" />\nconst b = <Card section="app-missing" />')
+    const unlisted = fixture(section('app-missing', "'theme'"), 'const a = <Subject id="app-appearance" />\nconst b = <Subject id="app-missing" />')
     expect(unlisted.failures).toContain('Section has no tab in tabSections: app-missing')
-    const unknown = fixture(section('app-appearance', "'breakingBad'"), 'const a = <Card section="app-appearance" />')
+    const unknown = fixture(section('app-appearance', "'breakingBad'"), 'const a = <Subject id="app-appearance" />')
     expect(unknown.failures).toContain('app-appearance owns breakingBad, which Settings does not declare')
   })
 })

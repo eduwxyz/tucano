@@ -4,6 +4,50 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Melhorado:** o texto que você digitou e não enviou agora continua no campo depois de fechar ou recarregar o Tucano. Imagens e arquivos anexados ainda precisam ser anexados de novo.
+
+### Changed
+
+- **Unsent text survives closing the app.** What you typed in a conversation or thread and didn't send is kept on your computer and is back in the field after a restart or a reload. Attached pictures and files still have to be added again.
+
+## [0.9.6] - 2027-01-01
+
+> **Em português:**
+> - **Novo:** Configurações e Conectores abrem numa janela por cima da conversa, com um menu curto e uma linha para cada coisa. Tudo o que você já tinha escolhido continua igual.
+> - **Novo:** o que vale para todos os agentes fica em Configurações, e o que é de um só fica na página dele. Agora dá para trocar o modelo ou o limite mensal de todos de uma vez; quem tem uma escolha própria aparece logo embaixo e não muda.
+> - **Melhorado:** para os agentes de um Tucano no servidor usarem o seu computador, é uma página só: Liberar, quem usa e quais pastas. Antes era preciso ir ao Tucano do computador e voltar.
+> - **Novo:** Entrar em outro computador, em Configurações › Computador, dá um link que vale uma vez.
+> - **Melhorado:** a lista de workspaces é a mesma em todo lugar, com o nome de cada um e onde ele fica, neste computador ou no servidor.
+> - **Novo:** ao conectar um serviço, o Tucano pergunta na hora quem vai usar. E um agente que precisa de um serviço que ainda não está conectado pede por ele na conversa, com o botão de conectar ali mesmo.
+> - **Segurança:** corrigidas 14 falhas encontradas numa auditoria. Recomendamos atualizar, principalmente num servidor ou com mais pessoas no time.
+> - **Corrigido:** o link de conectar um aparelho vale mesmo uma vez só.
+
+### Added
+
+- **Settings in a window.** It opens over the conversation: nine pages in a short menu, one line per thing, and a page of its own behind what needs more room. The search also finds agents by name. Nothing you had chosen changes.
+- **A model for the whole team.** Changing it in Settings › AI models changes every agent that follows the team. On the first start it is the model most of your agents already use, and no agent changes what it runs on.
+- **Open on another computer.** Settings › Computer, on a Tucano on a server, gives one link that signs in there, good once, in a browser or pasted in the app.
+- **An agent asks for a service that isn't connected yet.** A card in the conversation connects it right there. The yes counts only once it is connected, and gives the access to that agent alone. Only an admin can connect it.
+
+### Changed
+
+- **Connectors in the same kind of window.** One list with a search. Right after the sign-in it asks who will use the service, and what it may do is three lines: read, change, send and delete. Tool by tool is still there, folded.
+- **The team's monthly limit reaches every agent that follows it.** It was only for agents created later. One with a limit of its own keeps it.
+- **An agent's page is the same window.** Its model, how far it goes alone and its limit say whether they follow the team. Whoever is out of a team rule shows right under it.
+- **Lending your computer to a server, on one page.** In the desktop app, Settings › Computer on the server lends it, picks its agents, folders and internet, and takes it back. The server's page only asks: the app confirms each thing in a dialog of its own, naming the server by its address. A computer that was set up again takes its agents over in one click ([docs](docs/local-node.md)).
+- **One list of workspaces.** The same order wherever you are, each with its name and where it is. With more than one, the foot of the sidebar says which one is on screen.
+
+### Security
+
+- **Fourteen findings of an audit (#1280), each with a test.** Commands hidden behind another (`sudo`, `xargs`, `env` and others) are read for what they do; agents' page fetches can't reach this computer's network by another way of writing an address; who can see or approve what was tightened on a team, the lent computers included; and the wiki's links, `.zip` files, webhooks, Telegram pairing and the Store had gaps closed. Updating is recommended, above all on a server or with a team.
+
+### Fixed
+
+- **A link that connects a device works once.** Used at the same moment by two processes, it could work twice.
+- **Renewing a GitHub sign-in** asked for twice at the same time no longer signs it out.
+- **The limit of five lent computers** holds when several connect at once.
+
 ## [0.9.5] - 2027-01-01
 
 > **Em português:**

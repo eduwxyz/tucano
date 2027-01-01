@@ -80,7 +80,7 @@ export interface VaultDeps {
 }
 
 // Who is asking, as the Cofre needs it: their id, whether they're an admin, and whether there's a team at all.
-export type Asker = { id: string; admin: boolean; team: boolean }
+export type Asker = { id: string; admin: boolean; owner?: boolean; team: boolean }
 
 export class Vault {
   // Values already opened (an op:// reference as last read), so masking doesn't ask the keychain each time.
@@ -114,6 +114,7 @@ export class Vault {
     if (clash) throw new Error(L('core.vault.theresAlreadyANameKey', { name, hasOwner: !!owner }))
     const value = input.value?.trim()
     if (!before && !value) throw new Error(L('core.vault.pasteTheKeysValue'))
+    if (value && isOpRef(value) && who.owner === false) throw new Error(L('core.policyPeople.onlyTheTucanosOwnerCanDo'))
     const live = new Set(db.agents().filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
     const id = before?.id ?? randomUUID()
     const at = this.now()
@@ -282,6 +283,7 @@ export class Vault {
       stored = { username: typed.username || old?.username || '', password: typed.password || old?.password || '' }
       if (!stored.username || !stored.password) throw new Error(L('core.vault.usernameOrThePasswordIsMissing'))
     } else if (!before) throw new Error(L('core.vault.usernameOrThePasswordIsMissing'))
+    if ((isOpRef(stored?.username) || isOpRef(stored?.password)) && who.owner === false) throw new Error(L('core.policyPeople.onlyTheTucanosOwnerCanDo'))
     const live = new Set(db.agents().filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
     const at = this.now()
     const login: VaultLogin = {

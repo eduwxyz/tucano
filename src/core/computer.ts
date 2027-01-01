@@ -5,8 +5,10 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { isIP } from 'node:net'
+import { blockedAddress } from '../shared/net'
 import { leakedError, maskShown, type ShownKey } from './vault'
-import { homedir } from 'node:os'
+import { availableParallelism, homedir } from 'node:os'
 import { basename, dirname, extname, join, posix, sep } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
@@ -19,6 +21,9 @@ import { MacComputer, macTools } from './mac'
 import { isWin, osOf } from './platform'
 
 export const IMAGE = 'node:22-bookworm'
+export const MAX_CPUS = 2
+// Never ask Docker for more CPUs than the host has (a 1-vCPU host rejects --cpus 2).
+export const containerCpus = (hostCpus = availableParallelism()): string => String(Math.max(1, Math.min(MAX_CPUS, hostCpus)))
 // Containers of another data directory (tests, a second install) never collide.
 const prefixOf = (dataDir: string, name: string): string => `${name}-${createHash('sha1').update(dataDir).digest('hex').slice(0, 6)}`
 export const PORTS = [3000, 3001, 4173, 5000, 5173, 8000, 8080, 8501, 8888]
@@ -374,12 +379,17 @@ export function hostUrl(url: string, ports: Record<number, number>): string | { 
     return { error: L('core.computer.invalidUrlUrl', { url }) }
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return { error: L('core.computer.onlyHttpAndHttpsUrls') }
-  if (!['localhost', '127.0.0.1', '0.0.0.0'].includes(u.hostname)) return u.toString()
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '')
+  const isLoopback = host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '::' || host === '::1' || (isIP(host) === 4 && host.startsWith('127.')) || /^::ffff:(?:127\.|0\.0\.0\.0|7f)/i.test(host)
+  if (!isLoopback) {
+    if (isIP(host) && blockedAddress(host)) return { error: L('core.computer.invalidUrlUrl', { url }) }
+    return u.toString()
+  }
   const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80))
-  const host = ports[port]
-  if (!host) return { error: L('core.computer.portPortOfYourComputerIsnt', { port, ports: PORTS.join(', ') }) }
+  const mapped = ports[port]
+  if (!mapped) return { error: L('core.computer.portPortOfYourComputerIsnt', { port, ports: PORTS.join(', ') }) }
   u.hostname = '127.0.0.1'
-  u.port = String(host)
+  u.port = String(mapped)
   return u.toString()
 }
 
@@ -628,7 +638,7 @@ export class Computers {
           '--label', `tucano.mounts=${sig}`,
           '--init',
           '--memory', '3g',
-          '--cpus', '2',
+          '--cpus', containerCpus(),
           ...HARDENING,
           '-w', WORK,
           '-v', `${folder}:${WORK}`,

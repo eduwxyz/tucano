@@ -31,7 +31,7 @@ const approval = (tools: unknown[], highRisk = false): Approval => ({
 
 let root: Root
 const render = async (node: React.ReactNode, agent = lia()): Promise<void> => {
-  fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents: [agent], connectors: [], tabs: { agent: 'ferramentas' }, isolatedComputers: true }
+  fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents: [agent], connectors: [], tabs: { agent: 'autonomia' }, isolatedComputers: true }
   await act(async () => root.render(node))
 }
 const rows = (): string[] => [...document.querySelectorAll('.approval__args code')].map((c) => c.textContent ?? '')

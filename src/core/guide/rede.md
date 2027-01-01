@@ -10,7 +10,7 @@ Um proxy de empresa ou um antivírus que verifica HTTPS (Kaspersky, Avast, ESET,
 - **vencido ou ainda não vale**: confira a data e a hora do computador.
 
 ## O proxy recusou, ou pede login
-O proxy do **navegador dos agentes** é outro: **Configurações › Agentes › Navegador › Proxy próprio**, pra sites que recusam o endereço deste Tucano. Aceita HTTP, HTTPS e SOCKS5, com ou sem senha; o app testa antes de salvar. **Só quando um site recusar** ou **Sempre**.
+O proxy do **navegador dos agentes** é outro: **Configurações › Avançado › Navegador › Proxy próprio**, pra sites que recusam o endereço deste Tucano. Aceita HTTP, HTTPS e SOCKS5, com ou sem senha; o app testa antes de salvar. **Só quando um site recusar** ou **Sempre**.
 
 O Tucano usa o proxy das configurações de rede do sistema (inclusive um PAC), lido quando o app abre, ou o de `HTTPS_PROXY` / `HTTP_PROXY`, que vem primeiro. Com login: `HTTPS_PROXY=http://usuário:senha@proxy:porta`. Um proxy SOCKS não é usado. Mudou o proxy? Reabra o Tucano.
 

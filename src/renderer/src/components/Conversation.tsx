@@ -3,6 +3,7 @@ import { useVirtualRows } from '../virtual-rows'
 import { dayStarts } from '../day-dividers'
 import { DayDivider } from './DayDivider'
 import { readingPosition, rememberReading } from '../session'
+import { keepDraft, keptDraft } from '../drafts'
 import { captureThoughtLine, restoreThoughtLine, type ThoughtLine } from '../thought-reading'
 import { L, lang, locale } from '../../../shared/lang'
 import { overMonthlyLimit } from '../../../shared/limits'
@@ -35,6 +36,7 @@ import { WorkDrawer } from './WorkDrawer'
 import { HowItWasDone, WorkCard } from './WorkCard'
 import { carriesWork, isLive, useFollowed } from '../work'
 import { useDesktopLayout } from './DesktopBar'
+import { closeBeside } from '../keep-keyboard'
 import { useWho, WhoButton, WhoColumn } from './Who'
 import { FeedbackDraftCard } from './Feedback'
 import { lentComputersOf, missingComputers, worksOnMine } from '../lent'
@@ -85,12 +87,12 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   continueRun,
   continueJob,
   ACCESS_REQUEST,
+  serviceAsked,
   countedTokens,
   sendMessage,
   shortcut,
   toast,
   typing,
-  setTab,
   stopRun,
   summarizeNow,
   summarizeThreadNow,
@@ -138,7 +140,7 @@ import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScre
 import { AgentAvatar, Icon, type IconName, MeAvatar, ago, ownColor, duration, roughly, time, tokens, usd, useJustEnded } from './ui'
 import { WhatsAppBody, WhatsAppTitle } from './WhatsAppApproval'
 import { KeyRequestCard } from './Vault'
-import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
+import { ConnectAccountCard, isConnectRequest, ServiceRequestCard } from './ConnectorStore'
 import { historyStatus } from '../approval-history'
 import { COFRE } from '../../../shared/vault'
 import { PanelResize } from './SidebarResize'
@@ -630,6 +632,8 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     if (saved && !rootId && older && !restored.current) void loadOlder(conversationId, saved.id)
   }, [saved, rootId, conversationId, older])
   const [farFromBottom, setFarFromBottom] = useState(false)
+  const [fresh, setFresh] = useState(0)
+  const arrival = useRef(messages.at(-1)?.id)
   const [loading, setLoading] = useState(false)
   const before = useRef<{ height: number; top: number; row?: HTMLElement; y?: number } | null>(null) // the list as it was, while older messages come
   // In a DM, whose it is (for the empty state).
@@ -703,6 +707,14 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     const el = ref.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
   }, [last, messages.length])
+  // What arrived below while the reader is above the end: the button back down says how much.
+  useLayoutEffect(() => {
+    const was = arrival.current
+    arrival.current = last?.id
+    if (!was || !last || was === last.id || stick.current) return
+    const at = messages.findLastIndex((m) => m.id === was)
+    if (at >= 0) setFresh((n) => n + messages.length - at - 1)
+  }, [last?.id, messages.length])
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -835,6 +847,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
         const el = e.currentTarget
         const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
         stick.current = fromBottom < 60
+        if (stick.current) setFresh(0)
         setFarFromBottom(fromBottom > el.clientHeight / 2)
         windowed.track(el)
         more(el)
@@ -856,8 +869,17 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
       {windowed.bottom > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.bottom }} />}
       {farFromBottom && (
         <div className="messages__jump">
-          <button className="messages__jump-btn" title={L('ui.conversation.goToTheEnd')} aria-label={L('ui.conversation.goToTheEndOfTheConversation')} onClick={() => ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: windowed.bottom || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>
+          <button
+            className="messages__jump-btn"
+            title={fresh > 0 ? `${L('ui.conversation.freshNew', { fresh })} · ${L('ui.conversation.goToTheEnd')}` : L('ui.conversation.goToTheEnd')}
+            aria-label={fresh > 0 ? `${L('ui.conversation.freshNew', { fresh })} · ${L('ui.conversation.goToTheEndOfTheConversation')}` : L('ui.conversation.goToTheEndOfTheConversation')}
+            onClick={() => {
+              setFresh(0)
+              ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: windowed.bottom || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+            }}
+          >
             <Icon name="down" size={15} />
+            {fresh > 0 && <span className="messages__jump-count">{fresh}</span>}
           </button>
         </div>
       )}
@@ -1320,7 +1342,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </div>
         )}
         {message.run?.status === 'limit_reached' && agent && overMonthlyLimit(agent.used, agent.limit) && (
-          <button className="steps__ask-pill retry msg__hire" onClick={() => (setTab('agent', 'perfil'), navigate({ kind: 'agent', id: agent.id }))}>
+          <button className="steps__ask-pill retry msg__hire" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
             {L('ui.conversation.raiseNameSLimit', { name: agent.name })}
           </button>
         )}
@@ -2106,7 +2128,7 @@ function DecidedApproval({ approval }: { approval: Approval }): ReactNode {
   const team = useStore(teamMode)
   // The same words as the card it opens: a call that failed never reads as a green "approved".
   const status = approvalStatus(approval, false)
-  const what = approval.connectorId === COFRE ? (typeof approval.args['name'] === 'string' ? L('ui.conversation.nomeKey', { keyName: approval.args['name'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
+  const what = approval.connectorId === COFRE ? (typeof approval.args['name'] === 'string' ? L('ui.conversation.nomeKey', { keyName: approval.args['name'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : serviceAsked(approval) ? approval.connectorName : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
   return (
     <div className={`approval-line approval-line--${status.tone === 'error' ? 'refused' : status.tone === 'muted' ? 'expired' : approval.state} ${open ? 'is-open' : ''}`}>
       <button className="approval-line__head" aria-expanded={open} title={`${approval.connectorName} · ${approval.tool}`} onClick={() => setOpen(!open)}>
@@ -2326,7 +2348,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
       if (e.key !== 'Escape' || e.defaultPrevented || escTakenAbove()) return
       // Over the whole page, the first Esc brings the conversation back; the next one closes it.
       if (getState().panelWide) widenPanel(false)
-      else openPanel(null)
+      else closeBeside(() => openPanel(null))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -2376,7 +2398,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
           </button>
         )}
         <WidenButton />
-        <button className="icon-btn" title={L('ui.conversation.close')} aria-label={L('ui.conversation.closeTheThread')} onClick={() => openPanel(null)}>
+        <button className="icon-btn" title={L('ui.conversation.close')} aria-label={L('ui.conversation.closeTheThread')} onClick={(e) => closeBeside(() => openPanel(null), e)}>
           <Icon name="x" size={14} />
         </button>
       </header>
@@ -3689,6 +3711,8 @@ function approvalStatus(approval: Approval, mayDecide: boolean): { text: string;
   // A request to connect an account is neither approved nor refused: the account connected, or not for now.
   if (isConnectRequest(approval) && approval.state === 'approved') return { text: L('ui.conversation.accountConnected'), tone: 'ok' }
   if (isConnectRequest(approval) && approval.state === 'refused') return { text: L('ui.conversation.notNow'), tone: 'muted' }
+  if (serviceAsked(approval) && approval.state === 'approved') return { text: L('ui.connectorStore.connected2'), tone: 'ok' }
+  if (serviceAsked(approval) && approval.state === 'refused') return { text: L('ui.conversation.notNow'), tone: 'muted' }
   if (approval.state === 'pending') return { text: mayDecide ? L('ui.conversation.waitingForYou') : L('ui.conversation.waitingForApproval2'), tone: 'wait' }
   if (approval.state === 'refused') return { text: L('ui.conversation.refused2'), tone: 'error' }
   if (approval.state === 'expired') return { text: L('ui.conversation.expired'), tone: 'muted' }
@@ -3706,6 +3730,7 @@ export function ApprovalCard({ approval, compact }: { approval: Approval; compac
   if (approval.connectorId === COFRE) return <KeyRequestCard approval={approval} {...(compact ? { compact } : {})} />
   // A person asked to connect their own account (request_account): connected in its own card, never approved by hand.
   if (isConnectRequest(approval)) return <ConnectAccountCard approval={approval} {...(compact ? { compact } : {})} />
+  if (serviceAsked(approval)) return <ServiceRequestCard approval={approval} {...(compact ? { compact } : {})} />
   if (approval.tool === ACCESS_REQUEST && approval.state === 'pending') return <AccessRequestCard approval={approval} {...(compact ? { compact } : {})} />
   if (approval.state === 'pending' && !approval.highRisk && !approval.account) return <UseRequestCard approval={approval} {...(compact ? { compact } : {})} />
   return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
@@ -4214,25 +4239,19 @@ function ApprovalRoute({ approval, agent, requester, decider, you, account }: { 
 // The paste rule lives with the attachments now; the composer's tests still reach it from here.
 export { pastedFiles }
 
-// One draft per conversation (and per thread), kept while the app runs: leaving a
-// channel doesn't lose the message you were typing.
+// One draft per conversation (and per thread): leaving a channel doesn't lose the message you
+// were typing, and neither does closing or reloading the app (drafts.ts).
 const drafts = new Map<string, MessageDraft>()
 function draftFor(key: string): MessageDraft {
   let draft = drafts.get(key)
   if (!draft) {
-    draft = new MessageDraft()
-    drafts.set(key, draft)
+    const made = new MessageDraft()
+    made.setText(keptDraft(key))
+    made.subscribe(() => keepDraft(key, made.read().text))
+    drafts.set(key, (draft = made))
   }
   return draft
 }
-// On a server the page reloads to reconnect (src/server's bridge): the texts are kept in this
-// tab for that moment, and come back once. Images aren't: attach them again.
-const RELOAD_KEY = 'tucano-drafts'
-try {
-  const kept = JSON.parse(sessionStorage.getItem(RELOAD_KEY) ?? '{}') as Record<string, string>
-  for (const [k, text] of Object.entries(kept)) if (typeof text === 'string' && text.trim()) draftFor(k).setText(text)
-  sessionStorage.removeItem(RELOAD_KEY)
-} catch {}
 // What a conversation's field starts with next time it opens (the introduction leaves the first message there, unsent).
 export const setComposerDraft = (key: string, text: string): void => draftFor(key).setText(text)
 export function dropOnChat(id: string, files: File[]): void {
@@ -4260,14 +4279,7 @@ export function chatDrop(id: string) {
     }
   }
 }
-export const composerDraft = (key: string): string => drafts.get(key)?.read().text ?? ''
-const keepForReload = (): void => {
-  const texts: Record<string, string> = {}
-  for (const [k, d] of drafts) if (d.read().text.trim()) texts[k] = d.read().text
-  try {
-    sessionStorage.setItem(RELOAD_KEY, JSON.stringify(texts))
-  } catch {}
-}
+export const composerDraft = (key: string): string => draftFor(key).read().text
 
 type DictationState = 'idle' | 'starting' | 'recording' | 'transcribing'
 type DictationControls = { press: () => void; release: () => void; stop: () => void; cancel: () => void; startedAt: () => number }
@@ -4599,13 +4611,6 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const askInSight = useInSight(wrap, !leve && !calling && asked && !plain ? `[data-id="${asked.id}"] .ask--answer` : undefined)
   const reminding = calling && !approvalInSight
 
-  // What's typed but not sent, per conversation, so leaving a channel and coming
-  // back keeps it (like a draft). In memory: closing the app drops the drafts.
-  useEffect(() => {
-    const save = (): void => keepForReload()
-    window.addEventListener('tucano:reloading', save)
-    return () => window.removeEventListener('tucano:reloading', save)
-  }, [])
   // Opened: only a card a click answers gets the agent's process up already (src/core/runs.ts).
   useEffect(() => typing(conversationId, threadId, true), [conversationId, threadId])
   // Something to send in the field, however it got there (keys, a paste, dictation, a file, a draft left here):

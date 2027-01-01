@@ -50,7 +50,8 @@ import {
   type SetupState
 } from '../store'
 import { HarnessList } from './Harness'
-import { BackupCard, STATUS, Toggle } from './Pages'
+import { STATUS } from './Connectors'
+import { BackupCard, Toggle } from './Pages'
 import { Select } from './Select'
 import { useEngineModels } from './Harness'
 import { Splash } from './Splash'
