@@ -91,7 +91,7 @@ describe("a server's page in the desktop app", () => {
 
   it('tells the app it draws the way back once it has the places, and stops when the menu goes', async () => {
     await onServer()
-    expect(desk.own).toHaveBeenCalledWith(true)
+    expect(desk.own).toHaveBeenCalledWith(true, 'Kobi') // and what it is called, for the app's lists
     await act(async () => root.render(<div />))
     expect(desk.own).toHaveBeenLastCalledWith(false)
   })
@@ -158,7 +158,8 @@ describe("the desktop app's own menu", () => {
     expect(logo.textContent).toBe('')
     const button = logo.parentElement!
     const name = button.querySelector('.workspace__name')!
-    expect([...button.children].indexOf(logo)).toBeLessThan([...button.children].indexOf(name))
+    const order = [...button.querySelectorAll('*')]
+    expect(order.indexOf(logo)).toBeLessThan(order.indexOf(name))
 
     await act(async () => root.render(<div />))
     const plain = await withHeader()
@@ -187,7 +188,7 @@ describe("the desktop app's own menu", () => {
     Object.assign(window, { tucano: { workspaces: { list: async () => list, subscribe: () => () => {} }, servers } })
     await act(async () => root.render(<WorkspaceMenu />))
     await settle()
-    expect(document.querySelector('.workspace__where')).toBeNull()
+    expect(document.querySelector('.workspace__where')!.textContent).toBe('Neste Mac')
     await click(document.querySelector('.workspace-picker__button')!)
     expect(labels().slice(0, 2)).toEqual(['Neste computador', 'Servidores'])
   })

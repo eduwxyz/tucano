@@ -14,6 +14,7 @@ import { amAdmin, amOwner, ENGINES, getState, navigate, refreshEngines, removeCo
 import { searchSettings, settingsGroupLabel, settingsGroups, settingsStructure, settingsTabAliases, subOf, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
 import { AccountCard } from './Account'
 import { AgentModelsPanel } from './AgentModelsPanel'
+import { Computers, Elsewhere, EnterServer, HERE, LentComputer, serverTitle, ServerPage, ServersList, SRV } from './Computers'
 import { useDesktopLayout, type Density } from './DesktopBar'
 import { openFeedback } from './Feedback'
 import { AccountsCard, HarnessList, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
@@ -25,7 +26,7 @@ import { Block, Line, Pick } from './Lines'
 import { Modal } from './Modal'
 import { ActionRulesList, BackupCard, BrowserClickCard, Card, ClassifiersCard, ClassifierUsesCard, confirmNoGuardrails, lentComputers, notifyHint, PhoneCard, ServerPictureRow, TeamCard, Toggle, VoiceCard, WorkspaceDangerArea, WorkspaceTelegramNotice } from './Pages'
 import { ActivityPane, AdminOnly, OpenInAppButton, PairPhoneCard, PeoplePane } from './People'
-import { hasServers, NodeCard, ServersCard } from './Servers'
+import { hasServers, NodeCard, useServers } from './Servers'
 import { Subject } from './SettingsLayout'
 import { SkinGrid, skinName } from './SkinPicker'
 import { ExceptionList, Exceptions, Faces, levelAbout, LimitPick, ModelPick, ownTitle } from './TeamRules'
@@ -70,7 +71,7 @@ export function SettingsView({ onClose }: { onClose?: () => void }): ReactNode {
   const [landing, setLanding] = useState<SettingsSectionId | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const searching = query.trim().length > 0
-  const inSub = !searching && sub && (sub in LISTS || (sub.startsWith(PC) && page === 'computador') || structure.some((s) => subOf(s) === sub && s.page === page && s.visible)) ? sub : undefined
+  const inSub = !searching && sub && (sub in LISTS || ((sub.startsWith(PC) || sub.startsWith(SRV)) && page === 'computador') || structure.some((s) => subOf(s) === sub && s.page === page && s.visible)) ? sub : undefined
 
   const land = (section: SettingsSection): void => {
     setQuery('')
@@ -115,7 +116,8 @@ export function SettingsView({ onClose }: { onClose?: () => void }): ReactNode {
   const back = (): void => (inSub ? setTab(SUB, '') : setInside(false))
   const section = structure.find((s) => subOf(s) === inSub && s.page === page)
   const computer = useStore((s) => (inSub?.startsWith(PC) ? s.connectors.find((c) => c.id === inSub.slice(PC.length))?.name : undefined))
-  const title = searching ? L('ui.set.results') : inSub ? (inSub in LISTS ? ownTitle(LISTS[inSub as keyof typeof LISTS]) : section?.label ?? computer ?? '') : settingsGroupLabel(page)
+  const servers = useServers()
+  const title = searching ? L('ui.set.results') : inSub ? (inSub in LISTS ? ownTitle(LISTS[inSub as keyof typeof LISTS]) : section?.label ?? computer ?? (inSub === HERE ? L('ui.servers.thisComputer') : serverTitle(servers, inSub.slice(SRV.length)))) : settingsGroupLabel(page)
   const close = onClose && (
     <button type="button" className="icon-btn" aria-label={L('ui.modal.close')} title={L('ui.modal.close')} onClick={onClose}>
       <Icon name="x" size={16} />
@@ -161,7 +163,7 @@ export function SettingsView({ onClose }: { onClose?: () => void }): ReactNode {
               onPick={land}
             />
           ) : inSub ? (
-            inSub in LISTS ? <ExceptionList rule={LISTS[inSub as keyof typeof LISTS]} /> : inSub.startsWith(PC) ? <LentComputer id={inSub.slice(PC.length)} onGone={back} /> : <Behind sub={inSub} {...parts} />
+            inSub in LISTS ? <ExceptionList rule={LISTS[inSub as keyof typeof LISTS]} /> : inSub.startsWith(PC) ? <LentComputer id={inSub.slice(PC.length)} onGone={back} /> : inSub.startsWith(SRV) ? <ServerPage id={inSub.slice(SRV.length)} open={open} onGone={back} /> : <Behind sub={inSub} onBack={back} {...parts} />
           ) : (
             <>
               {page === 'geral' && <General {...parts} admin={admin} owner={owner} />}
@@ -475,68 +477,6 @@ export function OtherModel({ value, onPick, onCancel }: { value: string; onPick:
 
 // ---------- Computador, Celular, Pessoas, Seus dados ----------
 
-// On a server: the server itself, every computer lent to it with who works there, and the way to lend this one.
-function Computers({ open }: { open: (sub: string) => void }): ReactNode {
-  const lent = useStore(lentComputers)
-  const agents = useStore((s) => s.agents.filter((a) => !a.archived && a.kind !== 'tuca'))
-  const lend = window.tucano.openLending
-  return (
-    <Block>
-      <Line icon="server" name={L('ui.set.tucanosServer')} about={`${location.host} · ${L('ui.pages.alwaysOn')}`} />
-      {lent.map((c) => {
-        const users = agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none')
-        const about = [c.mine ? '' : L('ui.pages.lentByOwnername', { ownerName: c.ownerName }), lentWords(c)].filter(Boolean).join(' · ')
-        const right = users.length ? <Faces agents={users} /> : <span className="set-none-yet">{L('ui.set.noOneUses')}</span>
-        return c.mine ? (
-          <Line key={c.id} icon="laptop" name={c.name} about={about} open={() => open(`${PC}${c.id}`)}>{right}</Line>
-        ) : (
-          <Line key={c.id} icon="laptop" name={c.name} about={about}>{right}</Line>
-        )
-      })}
-      <Line icon="plus" name={lent.some((c) => c.mine) ? L('ui.set.lendAnother') : L('ui.set.lendYours')} about={lend ? L('ui.set.lendHere') : L('ui.set.lendFromTheApp')}>
-        {lend ? <button type="button" className="cx-pill" onClick={() => lend()}>{L('ui.set.lend')}</button> : <OpenInAppButton />}
-      </Line>
-    </Block>
-  )
-}
-
-// One computer I lent: which agents use it. Its folders, apps and internet are chosen in the app there.
-function LentComputer({ id, onGone }: { id: string; onGone: () => void }): ReactNode {
-  const c = useStore(lentComputers).find((x) => x.id === id)
-  const agents = useStore((s) => s.agents.filter((a) => !a.archived && a.kind !== 'tuca'))
-  const admin = useStore(amAdmin)
-  const lend = window.tucano.openLending
-  if (!c) return null
-  const on = agents.filter((a) => (a.grants[id] ?? 'none') !== 'none').map((a) => a.id)
-  const live = c.status === 'connected'
-  const forget = (): void =>
-    void confirmDialog({ title: L('ui.set.takeOffTitle', { name: c.name }), body: L('ui.set.takeOffBody'), confirm: L('ui.set.takeOff'), danger: true }).then((ok) => {
-      if (ok) (removeConnector(id), onGone())
-    })
-  return (
-    <>
-      <p className={`set-lead ${live ? 'is-ok' : ''}`}>{lentWords(c)}</p>
-      <Block title={L('ui.set.whoUsesIt')} foot={L('ui.set.onlyForYou')}>
-        {agents.map((a) => (
-          <Line key={a.id} mark={<AgentAvatar agent={a} size={30} still />} name={a.name} about={a.role}>
-            <Toggle on={on.includes(a.id)} label={L('ui.pages.nameUsesTheComputer', { name: a.name })} onChange={(v) => shareComputer(id, v ? [...on, a.id] : on.filter((x) => x !== a.id))} />
-          </Line>
-        ))}
-      </Block>
-      <Block title={L('ui.set.whatTheyReach')}>
-        <Line icon="folder" name={L('ui.set.foldersAppsInternet')} about={lend ? L('ui.set.inTheAppHere') : L('ui.set.inTheAppThere')}>
-          {lend && <button type="button" className="cx-pill" onClick={() => lend()}>{L('ui.pages.open')}</button>}
-        </Line>
-      </Block>
-      {admin && !live && (
-        <Block>
-          <Line name={L('ui.set.takeOff')} about={L('ui.set.takeOffAbout')} danger open={forget} />
-        </Block>
-      )}
-    </>
-  )
-}
-
 function Computer({ sections, open }: Parts): ReactNode {
   const settings = useStore((s) => s.settings)
   const packaged = useStore((s) => s.packaged)
@@ -546,10 +486,7 @@ function Computer({ sections, open }: Parts): ReactNode {
     <>
       <p className="set-lead">{L('ui.set.computerLead')}</p>
       <Subject id="computer-lent" sections={sections}><Computers open={open} /></Subject>
-      <Subject id="connections-servers" sections={sections}>
-        <ServersCard />
-        <NodeCard />
-      </Subject>
+      <Subject id="connections-servers" sections={sections}><ServersList open={open} /></Subject>
       <Subject id="computer-start" sections={sections}>
         <Block title={L('ui.set.theApp')} foot={main ? undefined : L('ui.pages.openingAtLoginIsAnAppSetting')}>
           <Line name={L('ui.pages.openWhenTheComputerStarts')} about={packaged ? L('ui.pages.startsTucanoSoScheduledRoutines') : L('ui.pages.onlyInTheInstalledAppRunning')}>
@@ -691,7 +628,7 @@ function Advanced({ sections, open, admin }: Parts & { admin: boolean }): ReactN
 
 // ---------- the pages behind a line ----------
 
-function Behind({ sub, sections }: { sub: string } & Parts): ReactNode {
+function Behind({ sub, sections, onBack }: { sub: string; onBack: () => void } & Parts): ReactNode {
   const settings = useStore((s) => s.settings)
   switch (sub) {
     case 'skin':
@@ -743,6 +680,12 @@ function Behind({ sub, sections }: { sub: string } & Parts): ReactNode {
       return <Subject id="connections-traces" sections={sections}><TracesPane /></Subject>
     case 'activity':
       return <Subject id="workspace-activity" sections={sections}><ActivityPane /></Subject>
+    case 'elsewhere':
+      return <Subject id="computer-elsewhere" sections={sections}><Elsewhere /></Subject>
+    case 'enter':
+      return <Subject id="servers-enter" sections={sections}><EnterServer onDone={onBack} /></Subject>
+    case 'lent':
+      return <Subject id="servers-lent" sections={sections}><NodeCard /></Subject>
     case 'iphone':
       return <Subject id="phone-app" sections={sections}>{windowless() ? <PairPhoneCard /> : <HomePhoneCard />}</Subject>
     case 'telegram':

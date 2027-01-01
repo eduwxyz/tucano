@@ -156,15 +156,15 @@ describe('Onde trabalha on a server', () => {
   it('no computer lent: how to lend it, and in the desktop app the button that goes there', async () => {
     const lending = vi.fn()
     await onServer(lia({ computer: false }), { lending })
-    expect(text()).toContain('Deixar este servidor usar este computador')
+    expect(text()).toContain('em Configurações › Computador')
     await click('Emprestar este computador')
     expect(lending).toHaveBeenCalled()
   })
 
   it('in a browser: the words, and one click opens this server in the Tucano app', async () => {
     await onServer(lia({ computer: false }))
-    expect(text()).toContain('Deixar este servidor usar este computador')
-    expect(text()).toContain('abra este servidor no app do Tucano nele')
+    expect(text()).toContain('em Configurações › Computador')
+    expect(text()).toContain('abra este Tucano no app dele')
     expect(text()).not.toContain('Emprestar este computador')
     const link = 'tucano://connect?url=https%3A%2F%2Fana.example.com&code=abcdefghijklmnop'
     const fetched = vi.fn(async () => new Response(JSON.stringify({ code: 'abcdefghijklmnop', link, browser: '', expiresAt: Date.now() + 60_000 })))
@@ -184,7 +184,7 @@ describe('Onde trabalha on a server', () => {
     expect(text()).toContain('MacBook Air de Anaemprestado por você ·  conectado')
     expect(toggle('Usa o MacBook Air de Ana').getAttribute('aria-checked')).toBe('false')
     expect(text()).toContain('Pra ele usar outro computador, empreste ele no app do Tucano de lá.')
-    expect(text()).not.toContain('Deixar este servidor usar este computador')
+    expect(text()).not.toContain('em Configurações › Computador')
     await flip('Usa o MacBook Air de Ana')
     expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', grants: { mac1: 'read_write' } }), [])
   })
@@ -238,7 +238,7 @@ describe('Onde trabalha on a server', () => {
     expect(toggle('Usa o iMac de Bia').hasAttribute('disabled')).toBe(true)
     expect(lead()).toContain('Lia trabalha no iMac de Bia (não conectado agora).')
     // None of the viewer's own is lent: how to lend it, still.
-    expect(text()).toContain('Deixar este servidor usar este computador')
+    expect(text()).toContain('em Configurações › Computador')
   })
 })
 
@@ -280,7 +280,7 @@ describe('Connectors on a server', () => {
   })
 
   it('nothing lent: how to lend it, there and not on a desktop', async () => {
-    expect(await page([lia({})], [])).toContain('abra este servidor no app do Tucano nele')
+    expect(await page([lia({})], [])).toContain('abra este Tucano no app dele')
     Object.assign(window, { __TUCANO_WEB__: undefined })
     await act(async () => root.render(<div />))
     const { ConnectorsPage } = await import('../src/renderer/src/components/Connectors')

@@ -618,3 +618,25 @@ label.set-line:focus-within {
     animation: none;
   }
 }
+/* A link on a line of its own: copied here, or pasted. */
+.set-window .set-box .set-link code,
+:root .set-window .set-box .set-link input {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  color: var(--text-2);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-link:focus-within {
+  background: var(--hover);
+}
+.set-link .btn {
+  flex: none;
+}

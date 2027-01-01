@@ -19,7 +19,7 @@ behind a line (`sub`), its name, the settings keys it owns, its scope and who ca
 | You | Your name · What they need to know · Tucano account |
 | Team rules | How far they go alone · Rules by action · Limits · Routines · Tuca |
 | AI models | Connected AIs · Accounts · Team model and reserve · Every agent's model |
-| Computer | Computers lent to this server · Servers · Opening with the computer |
+| Computer | This computer, lent or not, and the others · Opening on another computer · Tucanos on a server · Opening with the computer |
 | Phone | iPhone · WhatsApp · Telegram |
 | People | People · Who changed what |
 | Your data | Full copy · Move the team · Data and deletion |

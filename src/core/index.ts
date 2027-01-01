@@ -781,6 +781,8 @@ function notifyTo(conversationId: string | undefined, to: string[] | undefined):
 
 // Asks the main process to do what only it can: open the browser or a folder, show a notification.
 type ToMain =
+  | { type: 'node'; info: NodeInfo; device?: string } // what this computer lends, for the server's own page (src/main/lending.ts)
+  | { type: 'node-folder-result'; id: string; error?: string }
   | { type: 'theme'; theme: Settings['theme']; initial?: boolean }
   | { type: 'ready' }
   | { type: 'open'; url: string }
@@ -1246,6 +1248,19 @@ process.parentPort.on('message', (e) => {
     setUplinks(name, links.filter((l) => l.node === true))
     return setNets(name, links.filter((l) => l.net === true))
   }
+  // The main process: a folder the person picked on the page of a server this computer is lent to (src/main/lending.ts).
+  if (r?.type === 'node-folder') {
+    const m = e.data as { id?: unknown; how?: unknown; path?: unknown }
+    if (serverMode || !defaultWorkspace || typeof m.path !== 'string') return
+    let error: string | undefined
+    try {
+      if (m.how === 'add') lendNodeFolder(m.path)
+      else if (m.how === 'remove') takeNodeFolder(m.path)
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    }
+    return toMain({ type: 'node-folder-result', id: String(m.id), ...(error ? { error } : {}) })
+  }
   if (r?.type === 'browser-shown') return browser.setShown(r.agentId ?? '', r.shown === true)
   if (r?.type === 'browser-result') {
     const p = pages.get(r.id)
@@ -1557,7 +1572,23 @@ function nodeInfo(): NodeInfo {
 function lentNow(): NodeInfo {
   const info = nodeInfo()
   emit({ type: 'node', info })
+  // The app shows it on the page of the server it is lent to, as well (src/main/lending.ts).
+  if (!serverMode && defaultWorkspace) toMain({ type: 'node', info, ...(deviceId || uplinks.size || existsSync(join(installDir, 'node-device.json')) ? { device: thisNode() } : {}) })
   return info
+}
+function lendNodeFolder(path: string): NodeInfo {
+  const why = checkFolder(path, { dataDir, named: true })
+  if (why) throw new UserError(why)
+  const real = realpathSync(path)
+  const prev = settings().node ?? {}
+  const folders = prev.folders ?? []
+  if (!folders.includes(real)) db.setSettings({ node: { ...prev, folders: [...folders, real] } })
+  return lentNow()
+}
+function takeNodeFolder(path: string): NodeInfo {
+  const prev = settings().node ?? {}
+  db.setSettings({ node: { ...prev, folders: (prev.folders ?? []).filter((f) => f !== path) } })
+  return lentNow()
 }
 // The servers that use this computer's internet (core/net-link.ts), apart from the rest it lends: the same way in,
 // and nothing but connections to public websites. The sites asked for are kept in memory only, for the person to see.
@@ -1612,11 +1643,11 @@ function setUplinks(name: string, links: { serverId: string; origin: string; tok
   }
   for (const l of links) {
     if (uplinks.has(l.serverId)) continue
-    const link = new NodeUplink({ serverId: l.serverId, origin: l.origin, token: l.token, device: thisNode(), name, server: () => nodeServer.mcp(), onStatus: () => emit({ type: 'node', info: nodeInfo() }) })
+    const link = new NodeUplink({ serverId: l.serverId, origin: l.origin, token: l.token, device: thisNode(), name, server: () => nodeServer.mcp(), onStatus: () => lentNow() })
     uplinks.set(l.serverId, { origin: l.origin, token: l.token, link })
     link.start()
   }
-  emit({ type: 'node', info: nodeInfo() })
+  lentNow()
 }
 // A server's side: a computer that called in (src/server/node-link-http.ts) becomes its person's connector.
 const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', answers: (id) => connectors.nodeAnswers(id), remove: (id) => connectors.remove(id) })
@@ -4330,20 +4361,8 @@ const api: Handlers = {
     return nodeInfo()
   },
   // A folder lent to the servers' agents: inside home, not Library, a dot folder or Tucano's data (checkFolder).
-  addNodeFolder: async ({ path }) => {
-    const why = checkFolder(path, { dataDir, named: true })
-    if (why) throw new UserError(why)
-    const real = realpathSync(path)
-    const prev = settings().node ?? {}
-    const folders = prev.folders ?? []
-    if (!folders.includes(real)) db.setSettings({ node: { ...prev, folders: [...folders, real] } })
-    return lentNow()
-  },
-  removeNodeFolder: async ({ path }) => {
-    const prev = settings().node ?? {}
-    db.setSettings({ node: { ...prev, folders: (prev.folders ?? []).filter((f) => f !== path) } })
-    return lentNow()
-  },
+  addNodeFolder: async ({ path }) => lendNodeFolder(path),
+  removeNodeFolder: async ({ path }) => takeNodeFolder(path),
   nodeLog: async ({ limit }) => nodeLog.read(limit ?? 100),
   setBrowserProxy: async ({ address, when }) => {
     const prev = settings().browserProxy

@@ -21,6 +21,7 @@ interface Saved {
   token: string // sealed with the system's keychain
   open?: boolean // it was on screen when the app last quit: it comes back there
   node?: boolean // this computer is lent to it: its agents use this computer's terminal, files, browser and apps (core/node-link.ts)
+  label?: string // what its workspace is called there, as its page last said (own)
   net?: boolean // its agents' browsers may go out through this computer's internet (core/net-link.ts), apart from the rest
 }
 
@@ -34,7 +35,8 @@ const HANG_MS = 15_000
 // What the app's own page sees of a server: never its token.
 export interface ServerInfo {
   id: string
-  name: string
+  name: string // its address, as people read it
+  label?: string // what its workspace is called there: for lists, never where the person decides to trust it
   origin: string
   open: boolean // on screen now, in the app's window
   node: boolean // this computer is lent to it
@@ -130,7 +132,17 @@ export class Servers {
   }
 
   summary(): ServerInfo[] {
-    return this.list().map((s) => ({ id: s.id, name: serverName(s.origin), origin: s.origin, open: this.active === s.id, node: !!s.node, net: !!s.net, own: this.owned.has(s.id) }))
+    return this.list().map((s) => ({ id: s.id, name: serverName(s.origin), ...(s.label ? { label: s.label } : {}), origin: s.origin, open: this.active === s.id, node: !!s.node, net: !!s.net, own: this.owned.has(s.id) }))
+  }
+
+  // What a server's workspace is called, said by its page; kept, so the lists have it before the page loads.
+  called(id: string, label: string | undefined): void {
+    const list = this.list()
+    const s = list.find((x) => x.id === id)
+    if (!s || !label || s.label === label) return
+    s.label = label
+    writeFileSync(this.file(), JSON.stringify(list, null, 2), { mode: 0o600 })
+    this.deps.changed()
   }
 
   // A server's page draws the way back in its own menu (on), or stopped (its menu is gone: the

@@ -8,9 +8,13 @@ Obrigado ao [@pedrojaques99](https://github.com/pedrojaques99), que desenhou e c
 
 ## Como ligar
 
-1. No app de desktop, conecte o servidor em **Configurações › Computador** (com o link que ele dá), se ainda não conectou.
-2. Embaixo do servidor, ligue **Deixar este servidor usar este computador**. Sem nenhuma pasta emprestada, o app já pede uma: escolha a pasta dos seus projetos. Outras pastas, e os apps que ele empresta, ficam em **O que este computador empresta**.
-3. Clique em **Escolher os agentes**, logo embaixo da chave: o servidor abre em **Conectores**, com o seu computador (ex.: "MacBook Pro de Eduardo") no topo. Ligue cada agente que vai usá-lo, ou **Dar acesso a todos**.
+1. No app de desktop, abra o Tucano do servidor (o nome no pé da barra lateral lista ele; na primeira vez, **Configurações › Computador › Adicionar um Tucano do servidor**, com o link que ele dá).
+2. Nas **Configurações › Computador** dele, em **Este computador**, clique em **Liberar**. O app pede a sua confirmação.
+3. Na mesma página, ligue cada agente que vai usá-lo e escolha as pastas em que eles abrem e salvam arquivos.
+
+Para tirar, **Parar de usar este computador**, na mesma página. A página do servidor só pede: emprestar, usar a internet e cada pasta são confirmados numa janela do próprio app, que mostra o endereço do servidor. As pastas são do seu computador: todo servidor que usa ele alcança elas.
+
+O mesmo fica nas **Configurações › Computador** do app, na página do servidor, com os apps que ele empresta e o que o servidor rodou nele (**Pastas, programas e histórico**).
 
 Também dá pra liberar um agente só, na página dele (**Ferramentas › Computador › Seu computador**). Você escolhe os agentes do seu computador mesmo sem ser admin do servidor: um agente só alcança o seu computador quando trabalha pra você.
 
@@ -22,7 +26,7 @@ O computador fica disponível enquanto o app estiver aberto. Se você fechar o a
 
 Muitos sites recusam um endereço de datacenter, que é onde fica um servidor (ou o Tucano Pro). Medido em 28/12/2026 com 24 sites, 15 pararam o navegador dos agentes num servidor do Pro; por uma internet de casa, 12 desses abriram.
 
-**Usar a internet deste computador**, a segunda chave embaixo do servidor em **Configurações › Computador**, deixa os agentes do servidor abrirem os sites pelo seu computador. Ela funciona sozinha: não precisa emprestar o computador.
+**Abrir sites por esta internet**, uma chave própria na página do servidor, nas **Configurações › Computador** do app, deixa os agentes do servidor abrirem os sites pelo seu computador. Ela funciona sozinha: não precisa emprestar o computador.
 
 - **Quando é usada.** Em todos os sites, enquanto o app estiver aberto. O que uma internet de casa não abre sai pelo servidor: as páginas do próprio servidor (`localhost`, a rede dele) e endereços em outras portas.
 - **Onde a página fica.** O navegador, os logins e os cookies ficam no servidor. O seu computador só repassa os bytes e não consegue lê-los: a criptografia é entre o navegador e o site.

@@ -886,7 +886,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       head.append(el('strong', '', t('Escolher pasta no servidor', 'Choose a folder on the server')))
       const where = el('p', 'small muted mono modal__lead')
       // The person's own folders aren't here: they're lent from the app on their computer.
-      const mine = el('p', 'small muted', t('Estas são as pastas do servidor. Pra uma pasta do seu computador, ligue no app do Tucano nele Configurações › Servidores › Deixar este servidor usar este computador e empreste a pasta por lá.', "These are the server's folders. For a folder on your computer, turn on Settings › Servers › Let this server use this computer in the Tucano app there, and lend the folder from it."))
+      const mine = el('p', 'small muted', t('Estas são as pastas do servidor. Pra uma pasta do seu computador, abra este Tucano no app dele e libere o computador em Configurações › Computador.', "These are the server's folders. For a folder on your computer, open this Tucano in the app there and lend the computer in Settings › Computer."))
       const list = el('div', 'folder-pick')
       list.style.cssText = 'max-height:320px;overflow:auto;display:grid;gap:2px;margin:8px 0'
       const foot = el('footer', 'modal__foot')
@@ -967,7 +967,11 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     // In the desktop app: its workspaces and servers, in this page's own workspace menu (the app's bar
     // over the page goes away while the menu draws them). An older app has none of it: the bar stays.
     places: desktop && desktop.places
-      ? { list: () => desktop.places(), onChanged: (cb) => desktop.onPlaces(cb), go: (p) => desktop.go(p), own: (on) => desktop.own(on), os: desktop.os }
+      ? { list: () => desktop.places(), onChanged: (cb) => desktop.onPlaces(cb), go: (p) => desktop.go(p), own: (on, name) => desktop.own(on, name), os: desktop.os }
+      : undefined,
+    // In the desktop app: this computer, lent to this server without leaving the page (an older app: openLending).
+    lending: desktop && desktop.lending
+      ? { get: () => desktop.lending(), onChanged: (cb) => desktop.onLending(cb), ask: (a) => desktop.askLending(a) }
       : undefined
   }
 })()
