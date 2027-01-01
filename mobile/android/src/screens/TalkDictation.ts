@@ -54,7 +54,8 @@ export class Dictation {
 
   private subscriptions: Subscription[] = []; // the recognizer's events, while it runs
   private onText: ((text: string) => void) | null = null;
-  private waiting: ((text: string) => void) | null = null; // a start waiting for the permission's answer
+  private contextualStrings: string[] = [];
+  private waiting: { text: (text: string) => void; contextualStrings: string[] } | null = null; // a start waiting for the permission's answer
 
   /** What was said before the recognizer paused: the next round adds to it. */
   private said = '';
@@ -78,13 +79,13 @@ export class Dictation {
     for (const l of [...this.listeners]) l();
   }
 
-  toggle(text: (said: string) => void): void {
+  toggle(text: (said: string) => void, options?: { contextualStrings?: string[] }): void {
     if (this._listening) { this.stop(); return; }
     this._problem = null;
     this._settings = null;
     this.changed();
     // The microphone's permission first: asked when it isn't there yet; its answer starts it.
-    this.waiting = text;
+    this.waiting = { text, contextualStrings: options?.contextualStrings ?? [] };
     void (async () => {
       let granted = false;
       try {
@@ -99,16 +100,16 @@ export class Dictation {
 
   /** The permission's answer: start, or say how to allow it. */
   permitted(granted: boolean): void {
-    const text = this.waiting;
-    if (text == null) return;
+    const waiting = this.waiting;
+    if (waiting == null) return;
     this.waiting = null;
-    if (granted) { this.start(text); return; }
+    if (granted) { this.start(waiting.text, waiting.contextualStrings); return; }
     this._problem = t('Pra ditar, libere o Microfone pro Tucano nas Configurações do Android.');
     this._settings = APPLICATION_DETAILS_SETTINGS;
     this.changed();
   }
 
-  private start(text: (said: string) => void): void {
+  private start(text: (said: string) => void, contextualStrings: string[] = []): void {
     if (this._listening) return;
     let available = false;
     try {
@@ -128,6 +129,7 @@ export class Dictation {
     this.session++;
     this.said = '';
     this.onText = text;
+    this.contextualStrings = contextualStrings;
     this._listening = true;
     this.changed();
     this.listen(this.session);
@@ -195,6 +197,7 @@ export class Dictation {
         lang: L10n.isEnglish ? 'en-US' : 'pt-BR',
         interimResults: true,
         continuous: false,
+        ...(this.contextualStrings.length > 0 ? { contextualStrings: this.contextualStrings } : {}),
         androidIntentOptions: { EXTRA_LANGUAGE_MODEL: 'free_form', EXTRA_PREFER_OFFLINE: true },
       });
     } catch {
@@ -227,6 +230,7 @@ export class Dictation {
     try { ExpoSpeechRecognitionModule.abort(); } catch {}
     if (active === this) active = null;
     this.onText = null;
+    this.contextualStrings = [];
     this._listening = false;
     this.changed();
   }

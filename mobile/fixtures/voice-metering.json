@@ -1,0 +1,1206 @@
+{
+  "config": {
+    "floorDb": -50,
+    "ceilingDb": -6,
+    "attackMs": 40,
+    "releaseMs": 180,
+    "speechStartLevel": 0.18,
+    "speechStopLevel": 0.1,
+    "minSpeechMs": 120,
+    "trailingSilenceMs": 2000
+  },
+  "conversions": [
+    {
+      "name": "silence_zero",
+      "rms": 0,
+      "dbfs": -50,
+      "rawLevel": 0,
+      "clipping": false
+    },
+    {
+      "name": "noise_floor_0001",
+      "rms": 0.001,
+      "dbfs": -50,
+      "rawLevel": 0,
+      "clipping": false
+    },
+    {
+      "name": "soft_speech_005",
+      "rms": 0.05,
+      "dbfs": -26.0206,
+      "rawLevel": 0.544986,
+      "clipping": false
+    },
+    {
+      "name": "normal_speech_015",
+      "rms": 0.15,
+      "dbfs": -16.478175,
+      "rawLevel": 0.76186,
+      "clipping": false
+    },
+    {
+      "name": "loud_speech_050",
+      "rms": 0.5,
+      "dbfs": -6.0206,
+      "rawLevel": 0.999532,
+      "clipping": false
+    },
+    {
+      "name": "peak_clipping_100",
+      "rms": 1,
+      "dbfs": 0,
+      "rawLevel": 1,
+      "clipping": true
+    },
+    {
+      "name": "negative_invalid",
+      "rms": -0.5,
+      "dbfs": -50,
+      "rawLevel": 0,
+      "clipping": false
+    }
+  ],
+  "sequences": [
+    {
+      "name": "silence_60hz",
+      "description": "Pure silence at 60Hz stays idle with level 0",
+      "config": {},
+      "steps": [
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "short_click_ignored",
+      "description": "Brief impulse above speechStartLevel (< minSpeechMs) decays back to idle without confirming speech",
+      "config": {},
+      "steps": [
+        {
+          "rms": 0.05,
+          "dtMs": 16.667,
+          "expected": {
+            "dbfs": -26.0206,
+            "rawLevel": 0.544986,
+            "level": 0.185712,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 30,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.157202,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 120,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.08071,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 120,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.041438,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "sustained_speech_ema",
+      "description": "Fast attack on speech followed by smooth exponential release",
+      "config": {},
+      "steps": [
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.339446,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.54533,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.670206,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.745946,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.791885,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.819749,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.836649,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.846899,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.853116,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.25,
+          "dtMs": 20,
+          "expected": {
+            "dbfs": -12.0412,
+            "rawLevel": 0.8627,
+            "level": 0.856887,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 50,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.649062,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 50,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.491642,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 50,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.372402,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 50,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.282081,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 50,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.213667,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 50,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.161845,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "vad_hysteresis_hold",
+      "description": "Once speaking, dipping into the hysteresis band (0.10 < level < 0.18) stays speaking",
+      "config": {},
+      "steps": [
+        {
+          "rms": 0.35,
+          "dtMs": 100,
+          "expected": {
+            "dbfs": -9.118639,
+            "rawLevel": 0.929122,
+            "level": 0.852855,
+            "speaking": false,
+            "heardSpeech": false,
+            "silenceMs": 0,
+            "state": "idle",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.35,
+          "dtMs": 100,
+          "expected": {
+            "dbfs": -9.118639,
+            "rawLevel": 0.929122,
+            "level": 0.922861,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.006427,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -43.839834,
+            "rawLevel": 0.140004,
+            "level": 0.167931,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.006427,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -43.839834,
+            "rawLevel": 0.140004,
+            "level": 0.141,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.006427,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -43.839834,
+            "rawLevel": 0.140004,
+            "level": 0.140039,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 250,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.034919,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 250,
+            "state": "trailingSilence",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "pause_resume_then_autostop",
+      "description": "Speech -> short pause -> resume -> long trailing silence -> readyToSend -> resume",
+      "config": {},
+      "steps": [
+        {
+          "rms": 0.3,
+          "dtMs": 150,
+          "expected": {
+            "dbfs": -10.457575,
+            "rawLevel": 0.898691,
+            "level": 0.877556,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.031306,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 600,
+            "state": "trailingSilence",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.001117,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 1200,
+            "state": "trailingSilence",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.3,
+          "dtMs": 150,
+          "expected": {
+            "dbfs": -10.457575,
+            "rawLevel": 0.898691,
+            "level": 0.877583,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.031307,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 600,
+            "state": "trailingSilence",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.001117,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 1200,
+            "state": "trailingSilence",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.00004,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 1800,
+            "state": "trailingSilence",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 300,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.000008,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 2100,
+            "state": "readyToSend",
+            "shouldAutoStop": true,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0.35,
+          "dtMs": 100,
+          "expected": {
+            "dbfs": -9.118639,
+            "rawLevel": 0.929122,
+            "level": 0.852855,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "clipping_and_clamp",
+      "description": "High RMS triggers clipping and clamps level at 1.0",
+      "config": {},
+      "steps": [
+        {
+          "rms": 0.96,
+          "dtMs": 200,
+          "expected": {
+            "dbfs": -0.354575,
+            "rawLevel": 1,
+            "level": 0.993262,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": true
+          }
+        },
+        {
+          "rms": 1.5,
+          "dtMs": 200,
+          "expected": {
+            "dbfs": 3.521825,
+            "rawLevel": 1,
+            "level": 0.999955,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": true
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 100,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.573727,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "reset_after_ready",
+      "description": "Reaches readyToSend after sustained speech and silence (caller resets right after)",
+      "config": {
+        "trailingSilenceMs": 500
+      },
+      "steps": [
+        {
+          "rms": 0.3,
+          "dtMs": 150,
+          "expected": {
+            "dbfs": -10.457575,
+            "rawLevel": 0.898691,
+            "level": 0.877556,
+            "speaking": true,
+            "heardSpeech": true,
+            "silenceMs": 0,
+            "state": "speaking",
+            "shouldAutoStop": false,
+            "clipping": false
+          }
+        },
+        {
+          "rms": 0,
+          "dtMs": 600,
+          "expected": {
+            "dbfs": -50,
+            "rawLevel": 0,
+            "level": 0.031306,
+            "speaking": false,
+            "heardSpeech": true,
+            "silenceMs": 600,
+            "state": "readyToSend",
+            "shouldAutoStop": true,
+            "clipping": false
+          }
+        }
+      ]
+    }
+  ],
+  "contextualStrings": [
+    {
+      "name": "roster_full",
+      "agents": [
+        {
+          "id": "a1",
+          "name": "Ana Clara",
+          "handle": "@anaclara",
+          "archived": false,
+          "sectorName": "Produto"
+        },
+        {
+          "id": "a2",
+          "name": "João Pedro",
+          "handle": "joao",
+          "archived": false,
+          "sectorName": "produto"
+        },
+        {
+          "id": "a3",
+          "name": "Zé Roberto",
+          "handle": "@ze",
+          "archived": false,
+          "sectorName": "Operações"
+        },
+        {
+          "id": "a4",
+          "name": "Luna",
+          "handle": "@luna",
+          "archived": false,
+          "sectorName": "Design"
+        },
+        {
+          "id": "a5",
+          "name": "Fantasma Arquivado",
+          "handle": "@ghost",
+          "archived": true,
+          "sectorName": "Arquivo"
+        },
+        {
+          "id": "a6",
+          "name": "  X  ",
+          "handle": "a",
+          "archived": false,
+          "sectorName": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      ],
+      "aliases": {
+        "a1": [
+          "Aninha",
+          "aninhá",
+          "CLARA",
+          "b",
+          "   "
+        ],
+        "a2": [
+          "Joao Pedro",
+          "JP"
+        ],
+        "a5": [
+          "Sumido"
+        ]
+      },
+      "includeCommands": true,
+      "maxCount": 100,
+      "expected": [
+        "Ana Clara",
+        "João Pedro",
+        "Zé Roberto",
+        "Luna",
+        "Ana",
+        "João",
+        "anaclara",
+        "ze",
+        "Aninha",
+        "CLARA",
+        "JP",
+        "Produto",
+        "Operações",
+        "Design",
+        "Tucano",
+        "Tuca",
+        "mandar pra",
+        "pede pro",
+        "fala pra",
+        "send to",
+        "ask",
+        "cancelar",
+        "enviar"
+      ]
+    },
+    {
+      "name": "roster_no_commands",
+      "agents": [
+        {
+          "id": "a1",
+          "name": "Ana Clara",
+          "handle": "@anaclara",
+          "archived": false,
+          "sectorName": "Produto"
+        },
+        {
+          "id": "a2",
+          "name": "João Pedro",
+          "handle": "joao",
+          "archived": false,
+          "sectorName": "produto"
+        },
+        {
+          "id": "a3",
+          "name": "Zé Roberto",
+          "handle": "@ze",
+          "archived": false,
+          "sectorName": "Operações"
+        },
+        {
+          "id": "a4",
+          "name": "Luna",
+          "handle": "@luna",
+          "archived": false,
+          "sectorName": "Design"
+        },
+        {
+          "id": "a5",
+          "name": "Fantasma Arquivado",
+          "handle": "@ghost",
+          "archived": true,
+          "sectorName": "Arquivo"
+        },
+        {
+          "id": "a6",
+          "name": "  X  ",
+          "handle": "a",
+          "archived": false,
+          "sectorName": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      ],
+      "aliases": {
+        "a1": [
+          "Aninha",
+          "aninhá",
+          "CLARA",
+          "b",
+          "   "
+        ],
+        "a2": [
+          "Joao Pedro",
+          "JP"
+        ],
+        "a5": [
+          "Sumido"
+        ]
+      },
+      "includeCommands": false,
+      "maxCount": 100,
+      "expected": [
+        "Ana Clara",
+        "João Pedro",
+        "Zé Roberto",
+        "Luna",
+        "Ana",
+        "João",
+        "anaclara",
+        "ze",
+        "Aninha",
+        "CLARA",
+        "JP",
+        "Produto",
+        "Operações",
+        "Design"
+      ]
+    },
+    {
+      "name": "roster_max_count",
+      "agents": [
+        {
+          "id": "a1",
+          "name": "Ana Clara",
+          "handle": "@anaclara",
+          "archived": false,
+          "sectorName": "Produto"
+        },
+        {
+          "id": "a2",
+          "name": "João Pedro",
+          "handle": "joao",
+          "archived": false,
+          "sectorName": "produto"
+        },
+        {
+          "id": "a3",
+          "name": "Zé Roberto",
+          "handle": "@ze",
+          "archived": false,
+          "sectorName": "Operações"
+        },
+        {
+          "id": "a4",
+          "name": "Luna",
+          "handle": "@luna",
+          "archived": false,
+          "sectorName": "Design"
+        },
+        {
+          "id": "a5",
+          "name": "Fantasma Arquivado",
+          "handle": "@ghost",
+          "archived": true,
+          "sectorName": "Arquivo"
+        },
+        {
+          "id": "a6",
+          "name": "  X  ",
+          "handle": "a",
+          "archived": false,
+          "sectorName": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      ],
+      "aliases": {
+        "a1": [
+          "Aninha",
+          "aninhá",
+          "CLARA",
+          "b",
+          "   "
+        ],
+        "a2": [
+          "Joao Pedro",
+          "JP"
+        ],
+        "a5": [
+          "Sumido"
+        ]
+      },
+      "includeCommands": true,
+      "maxCount": 4,
+      "expected": [
+        "Ana Clara",
+        "João Pedro",
+        "Zé Roberto",
+        "Luna"
+      ]
+    },
+    {
+      "name": "roster_zero_max_count",
+      "agents": [
+        {
+          "id": "a1",
+          "name": "Ana Clara",
+          "handle": "@anaclara",
+          "archived": false,
+          "sectorName": "Produto"
+        },
+        {
+          "id": "a2",
+          "name": "João Pedro",
+          "handle": "joao",
+          "archived": false,
+          "sectorName": "produto"
+        },
+        {
+          "id": "a3",
+          "name": "Zé Roberto",
+          "handle": "@ze",
+          "archived": false,
+          "sectorName": "Operações"
+        },
+        {
+          "id": "a4",
+          "name": "Luna",
+          "handle": "@luna",
+          "archived": false,
+          "sectorName": "Design"
+        },
+        {
+          "id": "a5",
+          "name": "Fantasma Arquivado",
+          "handle": "@ghost",
+          "archived": true,
+          "sectorName": "Arquivo"
+        },
+        {
+          "id": "a6",
+          "name": "  X  ",
+          "handle": "a",
+          "archived": false,
+          "sectorName": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      ],
+      "aliases": {
+        "a1": [
+          "Aninha",
+          "aninhá",
+          "CLARA",
+          "b",
+          "   "
+        ],
+        "a2": [
+          "Joao Pedro",
+          "JP"
+        ],
+        "a5": [
+          "Sumido"
+        ]
+      },
+      "includeCommands": true,
+      "maxCount": 0,
+      "expected": []
+    }
+  ]
+}
