@@ -17,6 +17,21 @@ export function workspaceId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+// Windows can hold a freshly written file for a moment (a scanner or a still-closing handle),
+// failing an atomic rename with EPERM or EACCES. Retry briefly before failing the save.
+function renameWithRetry(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to)
+      return
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (attempt >= 5 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (attempt + 1))
+    }
+  }
+}
+
 function availableMcp(used: Set<number>, webhook: number): number {
   const preferred = webhook + 100
   if (preferred <= 65535 && !used.has(preferred)) return preferred
@@ -98,7 +113,7 @@ export class Workspaces {
     this.validate(next)
     const temp = `${this.file}.tmp`
     writeFileSync(temp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 })
-    renameSync(temp, this.file)
+    renameWithRetry(temp, this.file)
     this.state = next
   }
 

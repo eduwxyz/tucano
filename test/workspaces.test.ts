@@ -1,9 +1,27 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Workspaces, workspaceId } from '../src/main/workspaces'
 import { suggestWorkspaceCopyName, workspaceCreatedAt, workspaceLabel, workspaceParts } from '../src/shared/workspaces'
+
+// A file the system holds for a moment: the rename is refused until the lock lifts.
+const lock = vi.hoisted(() => ({ refusals: 0 }))
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  const renameSync: typeof fs.renameSync = (from, to) => {
+    if (lock.refusals > 0) {
+      lock.refusals--
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+    }
+    return fs.renameSync(from, to)
+  }
+  return { ...fs, renameSync }
+})
+
+beforeEach(() => {
+  lock.refusals = 0
+})
 
 const dirs: string[] = []
 const root = (): string => { const dir = mkdtempSync(join(tmpdir(), 'tucano-workspaces-')); dirs.push(dir); return dir }
@@ -188,4 +206,22 @@ it('reserves all three ports and migrates an old collision without changing publ
   broken.workspaces[0].mcpPort = broken.workspaces[1].gitPort
   writeFileSync(file, JSON.stringify(broken))
   expect(() => new Workspaces(dir)).toThrow()
+})
+
+it('retries saving the workspace list when the system refuses the rename for a moment', () => {
+  const dir = root()
+  const registry = new Workspaces(dir)
+  lock.refusals = 2
+  registry.setTheme('dark')
+  expect(lock.refusals).toBe(0)
+  expect(new Workspaces(dir).theme()).toBe('dark')
+})
+
+it('gives up when the lock outlasts its retries and leaves the saved list as it was', () => {
+  const dir = root()
+  const registry = new Workspaces(dir)
+  registry.setTheme('dark')
+  lock.refusals = 99
+  expect(() => registry.setTheme('light')).toThrow(/EPERM/)
+  expect(new Workspaces(dir).theme()).toBe('dark')
 })
