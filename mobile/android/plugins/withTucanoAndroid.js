@@ -47,15 +47,58 @@ ${EXCLUDES}
 </data-extraction-rules>
 `;
 
+// Static Android App Shortcut that opens the voice preview (`tucano://speak?source=shortcut`).
+// Human-in-the-loop: only launches the preview screen, never auto-sends.
+const SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="speak"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/tucano_shortcut_speak_short"
+        android:shortcutLongLabel="@string/tucano_shortcut_speak_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="tucano://speak?source=shortcut"
+            android:targetPackage="sh.tucano.android"
+            android:targetClass="sh.tucano.android.MainActivity" />
+    </shortcut>
+</shortcuts>
+`;
+
+const SHORTCUTS_STRINGS_XML = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tucano_shortcut_speak_short">Falar</string>
+    <string name="tucano_shortcut_speak_long">Falar com o Tucano</string>
+</resources>
+`;
+
+function applyShortcutsMetaData(activity) {
+  activity['meta-data'] = (activity['meta-data'] ?? []).filter(
+    (m) => m.$?.['android:name'] !== 'android.app.shortcuts',
+  );
+  activity['meta-data'].push({
+    $: {
+      'android:name': 'android.app.shortcuts',
+      'android:resource': '@xml/tucano_shortcuts',
+    },
+  });
+}
+
 function withResources(config) {
   return withDangerousMod(config, [
     'android',
     async (config) => {
-      const xml = path.join(config.modRequest.platformProjectRoot, 'app/src/main/res/xml');
+      const res = path.join(config.modRequest.platformProjectRoot, 'app/src/main/res');
+      const xml = path.join(res, 'xml');
+      const values = path.join(res, 'values');
       fs.mkdirSync(xml, { recursive: true });
+      fs.mkdirSync(values, { recursive: true });
       fs.writeFileSync(path.join(xml, 'network_security.xml'), NETWORK_SECURITY);
       fs.writeFileSync(path.join(xml, 'tucano_backup_rules.xml'), BACKUP_RULES);
       fs.writeFileSync(path.join(xml, 'tucano_data_extraction_rules.xml'), DATA_EXTRACTION_RULES);
+      fs.writeFileSync(path.join(xml, 'tucano_shortcuts.xml'), SHORTCUTS_XML);
+      fs.writeFileSync(path.join(values, 'tucano_shortcuts_strings.xml'), SHORTCUTS_STRINGS_XML);
       return config;
     },
   ]);
@@ -74,6 +117,7 @@ function withManifest(config) {
     const activity = AndroidConfig.Manifest.getMainActivityOrThrow(config.modResults);
     activity.$['android:launchMode'] = 'singleTop';
     activity.$['android:windowSoftInputMode'] = 'adjustResize';
+    applyShortcutsMetaData(activity);
 
     // The camera and the microphone help, but a phone without them still runs the app.
     manifest['uses-feature'] = (manifest['uses-feature'] ?? []).filter(
@@ -95,5 +139,9 @@ function withManifest(config) {
 }
 
 const withTucanoAndroid = (config) => withManifest(withResources(config));
+const plugin = createRunOncePlugin(withTucanoAndroid, 'withTucanoAndroid', '1.0.0');
+plugin.SHORTCUTS_XML = SHORTCUTS_XML;
+plugin.SHORTCUTS_STRINGS_XML = SHORTCUTS_STRINGS_XML;
+plugin.applyShortcutsMetaData = applyShortcutsMetaData;
 
-module.exports = createRunOncePlugin(withTucanoAndroid, 'withTucanoAndroid', '1.0.0');
+module.exports = plugin;

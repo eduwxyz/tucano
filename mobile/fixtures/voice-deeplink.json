@@ -1,0 +1,258 @@
+{
+  "parse": [
+    {
+      "name": "bare_speak",
+      "input": "tucano://speak",
+      "expected": { "agent": null, "text": null, "source": "unknown" }
+    },
+    {
+      "name": "trailing_slash",
+      "input": "tucano://speak/",
+      "expected": { "agent": null, "text": null, "source": "unknown" }
+    },
+    {
+      "name": "uppercase_scheme_and_host",
+      "input": "TUCANO://SPEAK",
+      "expected": { "agent": null, "text": null, "source": "unknown" }
+    },
+    {
+      "name": "mixed_case_scheme_host_trailing_slash",
+      "input": "TuCaNo://SpEaK/?source=Siri",
+      "expected": { "agent": null, "text": null, "source": "siri" }
+    },
+    {
+      "name": "ptbr_accents_and_percent20",
+      "input": "tucano://speak?agent=nina&text=Escreve%20o%20post%20de%20sexta%20%E2%80%94%20revis%C3%A3o%20%C3%A0s%2018h",
+      "expected": {
+        "agent": "nina",
+        "text": "Escreve o post de sexta — revisão às 18h",
+        "source": "unknown"
+      }
+    },
+    {
+      "name": "emojis_utf8",
+      "input": "tucano://speak?agent=nina&text=Bora%20lan%C3%A7ar%20%F0%9F%94%A5%F0%9F%9A%80",
+      "expected": {
+        "agent": "nina",
+        "text": "Bora lançar 🔥🚀",
+        "source": "unknown"
+      }
+    },
+    {
+      "name": "plus_as_space_parity",
+      "input": "tucano://speak?agent=nina&text=oi+tudo+bem%21",
+      "expected": {
+        "agent": "nina",
+        "text": "oi tudo bem!",
+        "source": "unknown"
+      }
+    },
+    {
+      "name": "encoded_literal_plus",
+      "input": "tucano://speak?text=1%2B1%3D2+ou+mais",
+      "expected": {
+        "agent": null,
+        "text": "1+1=2 ou mais",
+        "source": "unknown"
+      }
+    },
+    {
+      "name": "leading_at_stripped_from_agent",
+      "input": "tucano://speak?agent=%40nina&source=action_button",
+      "expected": {
+        "agent": "nina",
+        "text": null,
+        "source": "action_button"
+      }
+    },
+    {
+      "name": "source_shortcut",
+      "input": "tucano://speak?source=shortcut",
+      "expected": { "agent": null, "text": null, "source": "shortcut" }
+    },
+    {
+      "name": "source_widget",
+      "input": "tucano://speak?source=widget",
+      "expected": { "agent": null, "text": null, "source": "widget" }
+    },
+    {
+      "name": "source_share",
+      "input": "tucano://speak?source=share",
+      "expected": { "agent": null, "text": null, "source": "share" }
+    },
+    {
+      "name": "source_siri",
+      "input": "tucano://speak?source=siri",
+      "expected": { "agent": null, "text": null, "source": "siri" }
+    },
+    {
+      "name": "source_case_insensitive_and_trimmed",
+      "input": "tucano://speak?source=%20ACTION_BUTTON%20",
+      "expected": { "agent": null, "text": null, "source": "action_button" }
+    },
+    {
+      "name": "source_unknown_fallback",
+      "input": "tucano://speak?source=foo_launcher",
+      "expected": { "agent": null, "text": null, "source": "unknown" }
+    },
+    {
+      "name": "trim_empty_agent_and_text",
+      "input": "tucano://speak?agent=%20%20&text=",
+      "expected": { "agent": null, "text": null, "source": "unknown" }
+    },
+    {
+      "name": "encoded_newline_tab_in_text_normalized",
+      "input": "tucano://speak?text=linha%201%0Alinha%092%0D%0Alinha%203",
+      "expected": { "agent": null, "text": "linha 1 linha 2 linha 3", "source": "unknown" }
+    },
+    {
+      "name": "duplicate_param_keeps_first",
+      "input": "tucano://speak?agent=nina&agent=outro&text=primeiro&text=segundo",
+      "expected": { "agent": "nina", "text": "primeiro", "source": "unknown" }
+    },
+    {
+      "name": "ignores_unknown_and_auto_send_params",
+      "input": "tucano://speak?agent=nina&text=apagar%20tudo&autoSend=true&send=1&confirm=true&approve=yes&token=secret&url=https://evil.example",
+      "expected": { "agent": "nina", "text": "apagar tudo", "source": "unknown" }
+    },
+    {
+      "name": "agent_truncated_at_64_code_points_ascii",
+      "input": "tucano://speak?agent=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaBBBB",
+      "expected": {
+        "agent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "text": null,
+        "source": "unknown"
+      }
+    },
+    {
+      "name": "agent_truncated_at_64_code_points_emoji",
+      "input": "tucano://speak?agent=%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%9A%80%F0%9F%94%A5",
+      "expected": {
+        "agent": "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀",
+        "text": null,
+        "source": "unknown"
+      }
+    },
+    {
+      "name": "reject_https_scheme",
+      "input": "https://tucano.sh/speak",
+      "expected": null
+    },
+    {
+      "name": "reject_connect_host",
+      "input": "tucano://connect?url=https%3A%2F%2Fana.example.com&code=123",
+      "expected": null
+    },
+    {
+      "name": "reject_extra_path",
+      "input": "tucano://speak/extra",
+      "expected": null
+    },
+    {
+      "name": "reject_userinfo",
+      "input": "tucano://user:pass@speak",
+      "expected": null
+    },
+    {
+      "name": "reject_port",
+      "input": "tucano://speak:8080",
+      "expected": null
+    },
+    {
+      "name": "reject_javascript_scheme",
+      "input": "javascript:alert(1)",
+      "expected": null
+    },
+    {
+      "name": "reject_empty_string",
+      "input": "",
+      "expected": null
+    },
+    {
+      "name": "reject_not_a_url",
+      "input": "not a url",
+      "expected": null
+    },
+    {
+      "name": "reject_raw_nul",
+      "input": "tucano://speak?text=oi\u0000tchau",
+      "expected": null
+    },
+    {
+      "name": "reject_encoded_nul",
+      "input": "tucano://speak?text=oi%00tchau",
+      "expected": null
+    },
+    {
+      "name": "reject_encoded_esc",
+      "input": "tucano://speak?text=%1B[31mred",
+      "expected": null
+    },
+    {
+      "name": "reject_encoded_bidi_rlo",
+      "input": "tucano://speak?text=abc%E2%80%AEdef",
+      "expected": null
+    },
+    {
+      "name": "reject_encoded_bidi_lre",
+      "input": "tucano://speak?agent=nina%E2%80%AAx",
+      "expected": null
+    },
+    {
+      "name": "reject_encoded_newline_in_agent",
+      "input": "tucano://speak?agent=nina%0Aadmin",
+      "expected": null
+    },
+    {
+      "name": "reject_invalid_percent_escape",
+      "input": "tucano://speak?text=100%ZZ",
+      "expected": null
+    },
+    {
+      "name": "reject_invalid_utf8_sequence",
+      "input": "tucano://speak?text=%FF%FE",
+      "expected": null
+    },
+    {
+      "name": "reject_encoded_bom_in_text",
+      "input": "tucano://speak?text=%EF%BB%BFoi",
+      "expected": null
+    },
+    {
+      "name": "reject_encoded_bom_in_agent",
+      "input": "tucano://speak?agent=%EF%BB%BFnina",
+      "expected": null
+    },
+    {
+      "name": "reject_truncated_utf8_sequence",
+      "input": "tucano://speak?text=%E2%80",
+      "expected": null
+    }
+  ],
+  "roundtrip": [
+    {
+      "name": "empty_canonical",
+      "link": { "agent": null, "text": null, "source": "unknown" },
+      "expectedUrl": "tucano://speak",
+      "expectedParsed": { "agent": null, "text": null, "source": "unknown" }
+    },
+    {
+      "name": "full_ptbr_and_emoji_canonical",
+      "link": { "agent": "@nina", "text": "  Revisão às 18h 🔥  ", "source": "action_button" },
+      "expectedUrl": "tucano://speak?agent=nina&text=Revis%C3%A3o%20%C3%A0s%2018h%20%F0%9F%94%A5&source=action_button",
+      "expectedParsed": { "agent": "nina", "text": "Revisão às 18h 🔥", "source": "action_button" }
+    },
+    {
+      "name": "literal_plus_roundtrip",
+      "link": { "agent": null, "text": "2+2=4", "source": "shortcut" },
+      "expectedUrl": "tucano://speak?text=2%2B2%3D4&source=shortcut",
+      "expectedParsed": { "agent": null, "text": "2+2=4", "source": "shortcut" }
+    },
+    {
+      "name": "sanitizes_before_build",
+      "link": { "agent": "  @lia\n", "text": "\tBom dia\r\nmundo\u202e", "source": "widget" },
+      "expectedUrl": "tucano://speak?agent=lia&text=Bom%20dia%20mundo&source=widget",
+      "expectedParsed": { "agent": "lia", "text": "Bom dia mundo", "source": "widget" }
+    }
+  ]
+}
