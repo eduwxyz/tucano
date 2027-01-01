@@ -3,6 +3,7 @@
 import { L, locale } from '../../../shared/lang'
 import { useEffect, useState, type ReactNode } from 'react'
 import { agentById, amAdmin, loadReport, navigate, useStore, type AgentReport, type Problem, type Rate, type Report, type ToolStat } from '../store'
+import { isPageBehind } from '../window-over'
 import { Sheet } from './Pages'
 import { AdminOnly } from './People'
 import { when } from './Routines'
@@ -44,7 +45,7 @@ export function ReportPage(): ReactNode {
   // ← → change the week, T comes back to this one.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.target as HTMLElement | null)?.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey || isPageBehind()) return
       if (e.key === 'ArrowLeft') setWeek((w) => shiftWeek(w, -1))
       else if (e.key === 'ArrowRight') setWeek((w) => shiftWeek(w, 1))
       else if (e.key.toLowerCase() === 't') setWeek(startOfWeek(Date.now()))
