@@ -45,7 +45,7 @@ export function ReportPage(): ReactNode {
   // ← → change the week, T comes back to this one.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.target as HTMLElement | null)?.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey || isPageBehind()) return
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isPageBehind(e)) return
       if (e.key === 'ArrowLeft') setWeek((w) => shiftWeek(w, -1))
       else if (e.key === 'ArrowRight') setWeek((w) => shiftWeek(w, 1))
       else if (e.key.toLowerCase() === 't') setWeek(startOfWeek(Date.now()))

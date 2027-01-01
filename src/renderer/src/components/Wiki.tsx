@@ -884,9 +884,12 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return void (e.preventDefault(), setSearching(true))
-      if (typing || e.metaKey || e.ctrlKey || e.altKey || searching || settings) return
-      if (e.key !== 'Escape' && isPageBehind()) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (!isPageBehind(e)) { e.preventDefault(); setSearching(true) }
+        return
+      }
+      if (typing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || searching || settings) return
+      if (isPageBehind(e)) return
       if (e.key === '/') setSearching(true)
       else if (e.key.toLowerCase() === 'n') navigate({ kind: 'wiki', edit: true, title: '' })
       else if (e.key.toLowerCase() === 'e' && view.title) navigate({ kind: 'wiki', title: view.title, edit: true })

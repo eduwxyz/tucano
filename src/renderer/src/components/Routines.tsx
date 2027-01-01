@@ -192,8 +192,8 @@ export function RoutinesPage(): ReactNode {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
-      if (draft || typing || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key !== 'Escape' && isPageBehind()) return
+      if (draft || typing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      if (isPageBehind(e) || (e.key !== 'Escape' && open)) return
       const inWeek = view === 'week'
       if (inWeek && e.key === 'ArrowLeft') setWeek((w) => shiftWeek(w, -1))
       else if (inWeek && e.key === 'ArrowRight') setWeek((w) => shiftWeek(w, 1))
