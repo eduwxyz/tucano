@@ -343,8 +343,17 @@ export const inside = (path: string, copy: string): boolean => {
 }
 const real = (p: string): string => slashed(p).replace(/^\/private(?=\/(var|tmp)\/)/, '')
 
-// The copies a reply worked in: the ones its steps name, by path or by folder.
+// Whether a reply's steps went into the folder `root` or something in it, a whole folder name at a time ("loja-x" is
+// not "loja-x-2"): by its path, from the home folder ("~/dev/loja") or from the agent's own ("copies/loja-x").
+export const workedIn = (run: Pick<Run, 'steps'> | undefined, root: string): boolean => {
+  const places = new Places()
+  for (const s of run?.steps ?? []) if (s.tool && s.kind !== 'steer') places.add(s.input ?? '')
+  return places.paths.some((p) => inside(`${p}/`, root))
+}
+
+// The copies a reply worked in: the ones its steps name, by path or by folder, the whole name ("loja-x" is not "loja-x-2").
 export const workedInCopies = (run: Pick<Run, 'steps'> | undefined, copies: readonly WorkCopy[]): WorkCopy[] => {
   const said = (run?.steps ?? []).filter((s: Step) => s.kind !== 'steer').map((s) => slashed(`${s.input ?? ''} ${s.detail ?? ''} ${s.output ?? ''}`)).join('\n')
-  return copies.filter((c) => said.includes(slashed(c.path)) || said.includes(`copies/${slashed(c.path).split('/').pop()!}`))
+  const names = (p: string): boolean => new RegExp(`${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`).test(said)
+  return copies.filter((c) => names(slashed(c.path)) || names(`copies/${slashed(c.path).split('/').pop()!}`))
 }

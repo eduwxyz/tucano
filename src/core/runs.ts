@@ -34,7 +34,7 @@ import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
 import { approvalContext, approvalContextSchema, changedSince, DELIVER_RESULT, parseResult, resultHints, seenIn, withoutContext, withPictures } from './result-card'
 import { foldersRemoved, madeSinceScript, mayBring, saidMadeSince } from './own-folders'
-import { changesKey, changesScript, EDITS, Edits, parseChanges, parseRepos, Places, readWhole, repoScript, repoSet, reposScript, setOf, touchedBy, workedInCopies, type Piece, type RepoFound } from './changes'
+import { changesKey, changesScript, EDITS, Edits, parseChanges, parseRepos, Places, readWhole, repoScript, repoSet, reposScript, setOf, touchedBy, workedIn, workedInCopies, type Piece, type RepoFound } from './changes'
 import { runInStage, STAGE_GRACE, STAGE_PARAM, staged, takeStage, withStage } from './step-stage'
 import type { ChangeSet } from '../shared/patch'
 import { marksOf } from '../shared/picture-versions'
@@ -667,6 +667,9 @@ export class Runner {
   private routing = 0
   private spent = new Spent() // logins that ran out lately, by harness: see shared/primary-login
   private controllers = new Map<string, Control>()
+  // For each look at what changed under way (readChanges), the replies at work at some moment of it: one may start,
+  // write and end while the computer is asked, and was still a colleague at work when its files were written.
+  private looking = new Set<Set<string>>()
   // "agentId:connectorId" → until when its next change goes without a card: the use an access "asking
   // before each use" was approved for (decide), so that yes isn't followed by a second card for the same thing.
   private passOnce = new Map<string, number>()
@@ -2890,6 +2893,7 @@ export class Runner {
     const control: Control = { ctl: new AbortController(), msg }
     control.flush = () => flush() // a steer's row goes in after the words streamed so far
     this.controllers.set(msg.id, control)
+    for (const atWork of this.looking) atWork.add(msg.id)
     this.arrived(agent.id, replyTo)
     if (replyTo) {
       for (const note of this.forStart.get(replyTo) ?? []) this.steerIn(conv.id, msg.threadId, note, msg.id)
@@ -6409,6 +6413,8 @@ ${note}`,
   // file tools outside them. A place where it changed nothing was only read here.
   private async readChanges(reply: Message, edits?: Edits): Promise<void> {
     const { db } = this.deps
+    const atWork = new Set(this.controllers.keys())
+    this.looking.add(atWork)
     try {
       if (reply.author.kind !== 'agent') return
       const agentId = reply.author.id
@@ -6422,7 +6428,12 @@ ${note}`,
       const now = (m: Message): Message => this.controllers.get(m.id)?.msg ?? db.message(m.id) ?? m
       const since = this.jobOf(reply.run?.job)?.createdAt ?? reply.run?.startedAt ?? reply.at
       const team = (): Message[] => (reply.run?.job ? db.repliesOfJob(reply.run.job, since) : []).filter((m) => m.id !== reply.id).map(now)
-      const others = (): Message[] => [...new Map([...team(), ...[...this.controllers.values()].map((c) => c.msg)].filter((m) => m.id !== reply.id).map((m) => [m.id, m])).values()]
+      const others = (): Message[] => [...new Map([...team(), ...[...atWork].flatMap((id) => { const m = this.controllers.get(id)?.msg ?? db.message(id); return m ? [m] : [] })].filter((m) => m.id !== reply.id).map((m) => [m.id, m])).values()]
+      // Only those that worked in the place read, on its computer: a file of the same name elsewhere is another file.
+      // A lent computer's isn't told by the steps, so there it goes by the folder alone.
+      const computerOf = (a: Agent | undefined): string | undefined => a && (a.computerKind === 'mac' ? 'mac' : a.id)
+      const othersIn = (place: { path: string; connectorId?: string }, computer: string | undefined): Message[] =>
+        others().filter((m) => workedIn(m.run, place.path) && (!!place.connectorId || (m.author.kind === 'agent' && computerOf(db.agent(m.author.id)) === computer)))
       // What an earlier reply already showed as its own, and reads the same now, wasn't changed by this one: it was only
       // written over (a branch looked at and back) or saved. Shown there as somebody else's, it is this one's, done while
       // that one was reading.
@@ -6440,7 +6451,7 @@ ${note}`,
           if (!read) return []
           const before = db.workCopies().find((x) => x.id === c.id)?.shownBy
           const told = toldBefore(before && before !== reply.id ? db.message(before) : undefined, c.id, read.patches)
-          const mine = touchedBy(now(reply), read, whole!.at, whole!.asked, others()).filter((p) => !told(p))
+          const mine = touchedBy(now(reply), read, whole!.at, whole!.asked, othersIn(c, computerOf(db.agent(c.agentId)))).filter((p) => !told(p))
           if (!mine.length) return []
           return [{ copy: c, set: setOf(c, read, mine, whole!.at), patches: read.patches }]
         })
@@ -6454,7 +6465,7 @@ ${note}`,
           const rest = team()
           const told = rest.map((m) => toldBefore(m, r.id, read.patches))
           // What an earlier look said is its own stays so: the file may have been written again by a colleague since.
-          const own = new Set([...claimed(now(reply)), ...touchedBy(now(reply), read, whole!.at, whole!.asked, others()).filter((p) => !told.some((was) => was(p)))])
+          const own = new Set([...claimed(now(reply)), ...touchedBy(now(reply), read, whole!.at, whole!.asked, othersIn(r, computerOf(agent))).filter((p) => !told.some((was) => was(p)))])
           const mine = read.files.map((f) => f.path).filter((p) => own.has(p))
           return mine.length ? [repoSet(r, read, mine, new Set(rest.flatMap(claimed)), whole!.at)] : []
         })
@@ -6487,6 +6498,8 @@ ${note}`,
       if (told(changes) !== told(had) || !this.controllers.has(msg.id)) this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
     } catch (e) {
       if (!this.paused) console.error('[changes]', e) // closing, there is nowhere left to keep it
+    } finally {
+      this.looking.delete(atWork)
     }
   }
 

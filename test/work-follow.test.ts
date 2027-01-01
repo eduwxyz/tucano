@@ -27,6 +27,14 @@ const NAMES = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'gr
 
 const system: Record<string, string> = {}
 let dir: string, db: Db, gateway: Gateway, runner: Runner, plays: Record<string, Play[]>
+// A look at what changed in the copy at `at`, held until the test opens it, as Git slow to answer holds it (Windows).
+const hold = (at: string) => {
+  const [entered, opened, came] = [gate(), gate(), gate()]
+  return { at, entered: entered.wait, enter: entered.open, open: opened.open, wait: opened.wait, came: came.wait, done: came.open }
+}
+let holds: ReturnType<typeof hold>[] = []
+// What a look does once its computer's answer came is done by then: from there it goes on in promises alone.
+const settled = (): Promise<void> => new Promise((r) => setImmediate(r))
 const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b.c' }
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
 const bash = (command: string): Promise<ReturnType<typeof textResult>> =>
@@ -60,6 +68,7 @@ const gate = (): { open: () => void; wait: Promise<void> } => {
 beforeEach(async () => {
   dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'follow-')))
   plays = { lia: [], rui: [] }
+  holds = []
   db = new Db(join(dir, 'server.db'))
   gateway = new Gateway()
   await gateway.start()
@@ -71,7 +80,18 @@ beforeEach(async () => {
     emit: () => {},
     workDir: join(dir, 'work'),
     dataDir: dir,
-    computers: { call: async (_a: Agent, name: string, args: Record<string, unknown>) => ({ result: name === 'bash' ? await bash(String(args['command'])) : textResult('ok') }) } as unknown as Computers
+    computers: {
+      call: async (_a: Agent, name: string, args: Record<string, unknown>) => {
+        const command = String(args['command'])
+        const i = name === 'bash' && command.includes('# Tucano: what this work changed') ? holds.findIndex((h) => command.includes(h.at)) : -1
+        const held = i < 0 ? undefined : holds.splice(i, 1)[0]
+        held?.enter()
+        await held?.wait
+        const result = name === 'bash' ? await bash(command) : textResult('ok')
+        held?.done()
+        return { result }
+      }
+    } as unknown as Computers
   })
   db.saveAgent(agent('lia'))
   db.saveAgent(agent('rui', { reportsTo: 'lia' }))
@@ -185,6 +205,80 @@ describe('the files', () => {
     expect(last().run!.changes![0]!.mine).toEqual(['b.txt'])
   })
 
+  it('a reply that only read, looked at slowly, doesn’t take what the next one wrote and ended meanwhile', async () => {
+    const seed = join(dir, 'seed')
+    mkdirSync(seed)
+    git(seed, 'init', '-qb', 'main')
+    writeFileSync(join(seed, 'a.txt'), 'one\n')
+    git(seed, 'add', '.')
+    git(seed, 'commit', '-qm', 'start')
+    git(dir, 'clone', '-q', '--bare', seed, 'loja.git')
+    git(dir, 'clone', '-q', 'loja.git', 'loja')
+    let copy = ''
+    plays.lia!.push(
+      async (call) => {
+        await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic: 'lento' })
+        copy = db.workCopies()[0]!.path
+        await call('bash', { _stage: 'Mudar', command: `cd '${copy}' && echo novo > b.txt` })
+        return 'Mudei.'
+      },
+      async (call) => (await call('bash', { _stage: 'Ler', command: `cd '${copy}' && cat a.txt` }), 'Só olhei.'),
+      async (call) => (await call('bash', { _stage: 'Mudar', command: `cd '${copy}' && echo mais >> b.txt` }), 'Mudei de novo.')
+    )
+    await runner.send('dm', 'muda')
+    await runner.idle()
+    await until(() => last().run!.changes)
+    const [reader, writer] = [hold(copy), hold(copy)]
+    holds.push(reader, writer)
+    await runner.send('dm', 'olha')
+    await runner.idle()
+    await reader.entered // the one that only read is asking Git
+    await runner.send('dm', 'mais')
+    await runner.idle()
+    await writer.entered // the next one wrote, ended, and is asking too
+    reader.open()
+    await reader.came
+    await settled()
+    expect(replies()[1]!.run!.changes).toBeUndefined()
+    writer.open()
+    await until(() => replies()[2]?.run?.changes)
+    expect(replies()[2]!.run!.changes![0]).toMatchObject({ files: [{ path: 'b.txt', adds: 2 }] })
+  })
+
+  it('a reply in another copy, ended while this one’s was read, doesn’t hide a file of the same name, though the names start alike', async () => {
+    const seed = join(dir, 'seed')
+    mkdirSync(seed)
+    git(seed, 'init', '-qb', 'main')
+    writeFileSync(join(seed, 'a.txt'), 'one\n')
+    git(seed, 'add', '.')
+    git(seed, 'commit', '-qm', 'start')
+    git(dir, 'clone', '-q', '--bare', seed, 'loja.git')
+    git(dir, 'clone', '-q', 'loja.git', 'loja')
+    const copies: string[] = []
+    let slow: ReturnType<typeof hold> | undefined
+    plays.lia!.push(
+      async (call) => {
+        for (let i = 0; i < 2; i++) await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic: 'x' })
+        copies.push(...['x', 'x-2'].map((b) => db.workCopies().find((c) => c.branch === b)!.path))
+        expect(copies.map((c) => c.replaceAll('\\', '/').split('/').pop())).toEqual(['loja-x', 'loja-x-2'])
+        holds.push((slow = hold(copies[0]!)))
+        // Written without naming it, as a generator does.
+        await call('bash', { _stage: 'Gerar', command: `cd '${copies[0]}' && for f in index; do echo um > $f.ts; done` })
+        return 'Gerei.'
+      },
+      async (call) => (await call('bash', { _stage: 'Ler', command: `cd '${copies[1]}' && cat index.ts; true` }), 'Só olhei.')
+    )
+    await runner.send('dm', 'gera')
+    await runner.idle()
+    await slow!.entered
+    await runner.send('dm', 'olha a outra')
+    await runner.idle()
+    slow!.open()
+    await until(() => replies()[0]!.run!.changes) // it goes on to ask about the project the copy came from
+    expect(replies()[0]!.run!.changes).toMatchObject([{ branch: 'x', files: [{ path: 'index.ts', state: 'new' }] }])
+    expect(replies()[1]!.run!.changes).toBeUndefined()
+  })
+
   it('two agents in one copy at once: each reply has its own, also when the other one’s was read first', async () => {
     const seed = join(dir, 'seed')
     mkdirSync(seed)
@@ -253,6 +347,36 @@ describe('the files of a repository the app did not open', () => {
     expect(patches(replies()[0]!, set!.id)['a.txt']).toContain('-two\n+2')
     await new Promise((r) => setTimeout(r, 500))
     expect(replies('rui')[0]!.run!.changes).toBeUndefined()
+  })
+  it('a colleague still at work there, gone in from the home folder, keeps what it wrote from one who only read', async () => {
+    const loja = open()
+    const home = dir.replaceAll('\\', '/')
+    const wrote = gate()
+    const going = gate()
+    db.createConversation({ id: 'dm-rui', kind: 'dm', name: 'rui', members: ['rui'], owner: db.ownerId() })
+    plays.rui!.push(async (call) => {
+      await call('bash', { _stage: 'Mudar', command: `HOME='${home}'; cd ~/loja && echo mais > b.txt` })
+      wrote.open()
+      await going.wait
+      await call('bash', { _stage: 'Conferir', command: `git -C '${loja}' status --short` }) // the app finds the repository by this one
+      return 'Mudei.'
+    })
+    plays.lia!.push(async (call) => (await call('bash', { _stage: 'Ler', command: `cd '${loja}' && cat a.txt` }), 'Só olhei.'))
+    await runner.send('dm-rui', 'escreve')
+    await wrote.wait
+    const look = hold(loja)
+    holds.push(look)
+    await runner.send('dm', 'olha')
+    await until(() => replies()[0]?.run?.status === 'done')
+    await look.entered
+    look.open()
+    await look.came
+    await settled()
+    expect(replies()[0]!.run!.changes).toBeUndefined()
+    going.open()
+    await runner.idle()
+    await until(() => replies('rui')[0]?.run?.changes)
+    expect(replies('rui')[0]!.run!.changes![0]).toMatchObject({ files: [{ path: 'b.txt', state: 'new' }] })
   })
   it('goes on in another reply of the same work: the list keeps what the first one changed', async () => {
     const loja = open()
