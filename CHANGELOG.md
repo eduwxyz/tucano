@@ -4,6 +4,36 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.9.5] - 2027-01-01
+
+> **Em português:**
+> - **Corrigido:** o Gemini (Antigravity CLI) volta a responder pra quem entrou na conta há pouco tempo. O app dizia "Demorou demais pra responder" mesmo com o login feito no terminal: o login novo do Google não chegava ao agente. Vale no Mac, no Linux e no Windows.
+> - **Corrigido:** o agente no Gemini trabalhava e terminava sem escrever nada quando tentava abrir um arquivo fora do alcance dele. Agora ele continua de onde parou, sem refazer o que já fez.
+> - **Corrigido:** agentes que ainda estavam no Gemini 4 Argon ou no Gemini 3.8 Flash, que o Google tirou do Antigravity, seguem sozinhos no modelo que veio depois.
+> - **Melhorado:** o modelo reserva agora assume também quando o login do principal cai ou o serviço dele sai do ar, e não só quando o limite acaba. O passo da resposta diz o motivo e qual modelo respondeu.
+> - **Corrigido:** uma resposta não fica mais presa em "Pensando" numa tarefa cancelada, e o Parar funciona nela.
+> - **Corrigido:** o agente volta a responder depois que você aprova ou recusa algo numa tarefa que já tinha terminado.
+> - **Corrigido:** um clique duplo responde uma coisa só. Antes ele podia aprovar dois pedidos, ou apagar sem perguntar.
+> - **Corrigido:** o arquivo alterado aparece na resposta que mexeu nele, e não na de antes.
+
+### Added
+
+- **The reserve model over MCP.** `get_state` shows each agent's `reserve_models`, and `create_agent` and `update_agent` take a `reserve_model`.
+
+### Changed
+
+- **The reserve model steps in for more than a plan's limit.** It also takes a reply when the main model is signed out, isn't installed or its service is down, as long as the reply has done and said nothing yet. The step says why, and which model answered. With no internet on this computer, the reply still waits and tries again.
+
+### Fixed
+
+- **Gemini, through the Antigravity CLI, for a recent sign-in.** Each reply runs in a folder of its own, and the marker newer versions of `agy` ask for wasn't taken there: the reply failed with "It took too long to answer", though the terminal was signed in. It is now, also on a Windows without Developer Mode, and a missing sign-in is called that.
+- **Agents on Antigravity that worked and ended without an answer.** A built-in tool aimed at a file out of its reach, such as one on the agent's own computer, made `agy` end the turn. The reply now goes on in the same conversation, without doing anything twice.
+- **Agents on models Google took out of Antigravity.** Gemini 4 Argon goes on as Gemini 4 Carbon, and Gemini 3.8 Flash as Gemini 4 Hydrogen. A model with nothing to go on with is named in the error.
+- **A reply stuck in "Thinking" in a thread whose request was cancelled.** It runs as any other, and Stop clears one that was already stuck.
+- **An approval decided in a thread whose request had already ended.** The agent goes on with your answer instead of staying silent.
+- **A double click answers one thing.** The second click used to land on what took the first one's place: another request to approve, or the "are you sure?" itself.
+- **A changed file shows in the reply that wrote it.** With replies close together, it could show under the one before, which had only read.
+
 ## [0.9.4] - 2026-12-31
 
 > **Em português:**
