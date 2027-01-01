@@ -144,6 +144,31 @@ export interface Agent {
   specialty?: Specialty // what it studied to be a specialist in (src/core/specialty.ts); kept apart from the rest, so saving the agent never touches it
 }
 
+// Lightweight agent roster returned by the `roster` RPC for instant mobile/voice startup.
+// Strictly excludes instructions, grants, connectors, pictures, memories, messages and secrets.
+export interface RosterAgent {
+  id: string
+  name: string
+  handle: string
+  role: string
+  color: AgentColor
+  customColor?: string
+  avatarFinish?: AvatarFinish
+  kind?: 'tuca'
+  sectorName?: string
+  entry?: boolean
+  archived: boolean
+  dmConversationId?: string
+  lastActivityAt?: number
+}
+
+export interface RosterSnapshot {
+  version: 1
+  generatedAt: number
+  agents: RosterAgent[]
+  defaultAgentId?: string
+}
+
 // A service an agent from the store works with and no connector here serves yet (src/core/store.ts):
 // which one, by what it is for (a StoreService), and the level it asked for. When a connector for it
 // comes to exist, the agent gets that access by itself, once, and stops waiting.

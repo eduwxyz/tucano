@@ -10,7 +10,7 @@ import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
 import type { InboxDoc, InboxDocDate } from '../shared/docs'
-import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Invite, type InviteInfo, type Memory, type Message, type MiniApp, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
+import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Invite, type InviteInfo, type Memory, type Message, type MiniApp, type Person, type PersonAccess, type Question, type Role, type RosterAgent, type RosterSnapshot, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
 import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
@@ -826,6 +826,68 @@ export class People {
       delegations: this.delegations(person),
       leaves: this.db.tucaLeaves(person.id),
       ...(opts.server && person.role === 'owner' && !this.db.ownerNamed() ? { needsName: true } : {})
+    }
+  }
+
+  // Lightweight read-only agent roster for instant mobile/voice startup.
+  // Uses the exact same visibility rules as snapshotFor/conversationsFor without loading message bodies,
+  // instructions, grants, connectors, pictures, memories or secrets.
+  rosterFor(person: Person, opts: { includeArchived?: boolean } = {}): RosterSnapshot {
+    const generatedAt = Date.now()
+    const visibleAgents = agentsFor(this.db, person, this.db.agents()).filter((a) => !a.deleted && (opts.includeArchived || !a.archived))
+    const bestDm = new Map<string, Conversation>()
+    for (const c of this.conversationsFor(person)) {
+      if (c.kind !== 'dm') continue
+      const prev = bestDm.get(c.name)
+      if (!prev) {
+        bestDm.set(c.name, c)
+        continue
+      }
+      const cAt = c.lastAt ?? 0
+      const pAt = prev.lastAt ?? 0
+      const cCreated = c.createdAt ?? 0
+      const pCreated = prev.createdAt ?? 0
+      if (cAt !== pAt ? cAt > pAt : cCreated !== pCreated ? cCreated > pCreated : c.id < prev.id) {
+        bestDm.set(c.name, c)
+      }
+    }
+    const agents: RosterAgent[] = visibleAgents.map((a) => {
+      const dm = bestDm.get(a.id)
+      const lastActivityAt = dm?.lastAt !== undefined && dm.lastAt > 0 ? dm.lastAt : undefined
+      return {
+        id: a.id,
+        name: a.name,
+        handle: a.handle,
+        role: a.role,
+        color: a.color,
+        ...(a.customColor !== undefined ? { customColor: a.customColor } : {}),
+        ...(a.avatarFinish !== undefined ? { avatarFinish: a.avatarFinish } : {}),
+        ...(a.kind === 'tuca' ? { kind: 'tuca' as const } : {}),
+        ...(a.sectorName !== undefined ? { sectorName: a.sectorName } : {}),
+        ...(a.entry ? { entry: true } : {}),
+        archived: Boolean(a.archived),
+        ...(dm ? { dmConversationId: dm.id } : {}),
+        ...(lastActivityAt !== undefined ? { lastActivityAt } : {})
+      }
+    })
+    agents.sort((a, b) => {
+      if (a.archived !== b.archived) return a.archived ? 1 : -1
+      const aAt = a.lastActivityAt ?? 0
+      const bAt = b.lastActivityAt ?? 0
+      if (aAt !== bAt) return bAt - aAt
+      if (Boolean(a.entry) !== Boolean(b.entry)) return a.entry ? -1 : 1
+      if ((a.kind === 'tuca') !== (b.kind === 'tuca')) return a.kind === 'tuca' ? -1 : 1
+      const aName = fold(a.name)
+      const bName = fold(b.name)
+      if (aName !== bName) return aName < bName ? -1 : 1
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+    })
+    const defaultAgentId = agents.find((a) => !a.archived)?.id
+    return {
+      version: 1,
+      generatedAt,
+      agents,
+      ...(defaultAgentId !== undefined ? { defaultAgentId } : {})
     }
   }
 
