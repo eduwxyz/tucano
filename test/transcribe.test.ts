@@ -185,6 +185,18 @@ describe('turning dictation on: the model download', () => {
     expect(status()).toMatchObject({ model: join(dir, VOICE_MODELS.recommended.file), ownModel: 'recommended' })
   })
 
+  it("doesn't call the download a failure when the other model can't be deleted", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'voice-'))
+    const own = { recommended: { ...models.recommended, file: VOICE_MODELS.recommended.file }, light: { ...models.recommended, file: VOICE_MODELS.light.file } }
+    mkdirSync(join(dir, VOICE_MODELS.recommended.file)) // a folder: deleting it as a file fails, as one in use does on Windows
+    let told = ''
+    const d = new ModelDownload(dir, () => {}, serve(body), own, (id) => (told = id))
+    await d.start('light')
+    expect(d.error).toBeNull()
+    expect(told).toBe('light')
+    expect(existsSync(join(dir, VOICE_MODELS.light.file))).toBe(true)
+  })
+
   it("throws away a file that isn't the one expected, and says so", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'voice-'))
     const d = new ModelDownload(dir, () => {}, serve(body), models)

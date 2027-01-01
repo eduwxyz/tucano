@@ -62,6 +62,16 @@ export function voiceStatus(voice: VoiceSettings | undefined, env: NodeJS.Proces
   return { bin, model, ready: !!bin && !!model, ...(ownModel ? { ownModel } : {}), ...(places ? { downloaded: downloaded(...appDirs(places)) } : {}) }
 }
 
+// A model another one took the place of. One that can't be deleted (in use, on Windows) is no failure of the download,
+// which is already there.
+export function dropModel(file: string): void {
+  try {
+    rmSync(file, { force: true })
+  } catch {
+    // It stays, and goes the next time one is picked.
+  }
+}
+
 // The model, fetched once: to a .part file, hashed on the way, and moved into place only if it's
 // the file it should be. One download at a time; a new one replaces what's going on.
 export class ModelDownload {
@@ -112,7 +122,7 @@ export class ModelDownload {
       if (this.progress.received !== m.bytes || hash.digest('hex') !== m.sha256) throw new Error(L('core.transcribe.downloadedFileIsntTheExpected'))
       renameSync(part, join(this.dir, m.file))
       // The one picked takes the other's place: with both there, findModel goes on using the turbo one.
-      for (const other of Object.values(this.models)) if (other.file !== m.file) rmSync(join(this.dir, other.file), { force: true })
+      for (const other of Object.values(this.models)) if (other.file !== m.file) dropModel(join(this.dir, other.file))
       this.downloaded(id)
     } catch (e) {
       rmSync(part, { force: true })

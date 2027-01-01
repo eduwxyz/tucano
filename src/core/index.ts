@@ -3,7 +3,7 @@
 // over a MessagePort handed out by the main process.
 import { appLinks, isComposio, MANAGE_CONNECTIONS } from '../shared/composio'
 import { voiceRefusal } from '../shared/voice'
-import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from './transcribe'
+import { dropModel, ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from './transcribe'
 import { createHash } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -1400,7 +1400,7 @@ const transcriber = new Transcriber()
 const voicePlaces = { ...(process.env['TUCANO_WHISPER'] ? { bundled: process.env['TUCANO_WHISPER'] } : {}), models: join(installDir, 'voice'), own: join(dataDir, 'voice') }
 const modelDownload = new ModelDownload(voicePlaces.models, () => emit({ type: 'voice' }), fetch, undefined, (picked) => {
   // An older copy of the other model in this workspace's own folder would still be the one found.
-  if (voicePlaces.own !== voicePlaces.models) for (const m of Object.values(VOICE_MODELS)) if (m.file !== VOICE_MODELS[picked].file) rmSync(join(voicePlaces.own, m.file), { force: true })
+  if (voicePlaces.own !== voicePlaces.models) for (const m of Object.values(VOICE_MODELS)) if (m.file !== VOICE_MODELS[picked].file) dropModel(join(voicePlaces.own, m.file))
   void dictation().then((s) => warmUp(transcriber, s))
 })
 const dictation = async () => {
