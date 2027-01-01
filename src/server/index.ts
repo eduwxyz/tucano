@@ -736,7 +736,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     fetch('./viewing?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: looking }) }).catch(() => {})
   }
   // Starting fresh is how this page reconnects, once the server answers (reloader). What's typed in
-  // the message field is kept first (Conversation.tsx listens), so a reload on its own never costs a draft.
+  // the message field is already kept (the renderer's drafts.ts), so a reload on its own never costs a draft.
   // Once: the old line is closed first, so a slow reload doesn't keep two streams pulling at once.
   let stream = null
   let restarting = false
@@ -744,7 +744,6 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     if (access.gone || restarting) return
     restarting = true
     if (stream) stream.close()
-    window.dispatchEvent(new Event('tucano:reloading'))
     reloader.start()
   }
   // A line that went quiet without closing (the computer slept, the Wi-Fi changed) never says so:

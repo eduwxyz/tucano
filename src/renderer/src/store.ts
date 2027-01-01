@@ -82,6 +82,7 @@ import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, callWithTimeout, connect, disconnect } from './rpc'
 import { restoredIds, scopeSession, readSession, writeSession } from './session'
+import { keepDraft, scopeDrafts } from './drafts'
 import { hashToView, viewToHash } from './address'
 
 import type { MiniApp } from '../../shared/types'
@@ -845,6 +846,7 @@ function apply(e: CoreEvent): void {
       case 'routine':
         return { ...s, routines: upsert(s.routines, e.routine) }
       case 'conversation_removed': {
+        keepDraft(e.id, '')
         thoughts.clear(messagesIn(s, e.id).map((message) => message.id))
         const left = s.conversations.filter((c) => c.id !== e.id)
         const here = s.view?.kind === 'conversation' && s.view.id === e.id
@@ -867,6 +869,7 @@ function apply(e: CoreEvent): void {
         }
       }
       case 'messages_removed': {
+        for (const id of e.ids) keepDraft(id, '') // a deleted message's thread takes its draft along
         thoughts.clear(e.ids)
         const gone = new Set(e.ids)
         // Its thread closes with it, and the files that went leave the lists.
@@ -968,7 +971,9 @@ export async function start(): Promise<void> {
   await connect(apply)
   const snap = await call('snapshot')
   setStore((snap.storeCatalog ?? []).map(fromData))
-  scopeSession(workspace ? await workspace : undefined, snap.you)
+  const selected = workspace ? await workspace : undefined
+  scopeSession(selected, snap.you)
+  scopeDrafts(selected, snap.you)
   const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
   let route = ''
   let thread = readSession('thread')
