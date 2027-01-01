@@ -5,7 +5,7 @@
 // the messages, the requests handed on (delegations) and what waits on me (the inbox), as they are now.
 import { L } from '../../shared/lang'
 import { isTeam, type Agent, type Delegation, type Inbox, type Message, type Run } from '../../shared/types'
-import { canContinue } from '../../shared/run-progress'
+import { canContinue, stillWaits } from '../../shared/run-progress'
 import { doingNowText } from '../../shared/step-view'
 import { isNextSteps, questionsOf } from '../../shared/questions'
 import { shortTitle } from '../../shared/titles'
@@ -217,6 +217,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
       else if (d?.asking === last!.id) [state, waitingOn] = ['asked-up', team.get(d.from)?.name ?? '']
       else [state, waitingOn] = ['other', run.askedTo ? name(run.askedTo) : L('ui.board.answer')]
     } else if (openKids.length) state = 'parts'
+    else if (stillWaits(run)) [column, state] = ['doing', 'working']
     else if (run.status === 'done') [column, state] = ['done', 'done']
     else if (run.status === 'stopped') [column, state] = ['done', 'stopped']
     else if (run.status === 'paused' || canContinue(run)) [column, state] = ['stuck', 'paused']

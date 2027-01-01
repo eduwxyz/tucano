@@ -48,6 +48,15 @@ describe('Sessions', () => {
     expect(next).toEqual({ id: first.id, token: first.token, resume: true, send: ['m3', 'm4'], live: false })
   })
 
+  it('goes on when a reply of its own agent that started before the end of this one turns up in between, and sends it', () => {
+    const s = store()
+    const p = started(s)
+    const with_ = (late?: true): Shown[] => [...msgs('m1'), { id: 'r0', block: 'x', ...(late ? { late } : {}) }, ...msgs('m2'), { id: 'r1', block: 'x' }]
+    expect(s.begin('k', { config: cfg, shown: with_(true) })).toMatchObject({ id: p.id, resume: true, send: ['r0'] })
+    s.end('k', p, { ok: true, config: cfg, shown: msgs('m1', 'm2'), reply: 'r1', context: 1_000 })
+    expect(s.begin('k', { config: cfg, shown: with_() })).toMatchObject({ resume: false })
+  })
+
   it('goes on when only the live context changed, and sends it again only then', () => {
     const s = store()
     const p = s.begin('k', { config: cfg, shown: msgs('m1'), live: 'memórias: A' })!

@@ -27,7 +27,16 @@ contextBridge.exposeInMainWorld('tucanoDesktop', {
     return () => ipcRenderer.removeListener('server:places', listener)
   },
   go: (place: unknown): void => ipcRenderer.send('server:go', place),
-  own: (on: boolean): void => ipcRenderer.send('server:own', on),
+  own: (on: boolean, name?: string): void => ipcRenderer.send('server:own', on, name),
+  // This computer, lent to this server from its own page: how it is, and what the person asks there. The app asks
+  // them again in a dialog of its own before anything is given (src/main/lending.ts).
+  lending: (): Promise<unknown> => ipcRenderer.invoke('server:lending'),
+  onLending: (cb: () => void): (() => void) => {
+    const listener = (): void => cb()
+    ipcRenderer.on('server:lending', listener)
+    return () => ipcRenderer.removeListener('server:lending', listener)
+  },
+  askLending: (ask: unknown): Promise<unknown> => ipcRenderer.invoke('server:lending-ask', ask),
   os: process.platform,
   installUpdate: (): void => ipcRenderer.send('server:update-install')
 })

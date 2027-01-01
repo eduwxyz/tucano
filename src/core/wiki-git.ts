@@ -379,7 +379,7 @@ export class WikiGit {
           const branch = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(head)?.[1] ?? 'main'
           this.dropIncoming()
           const incoming = join(this.deps.dataDir, `wiki-repo.incoming-${randomBytes(3).toString('hex')}`)
-          await this.must(['-c', 'core.autocrlf=false', 'clone', '--quiet', c.sshUrl, incoming], { env, timeout: 600_000 })
+          await this.must(['-c', 'core.autocrlf=false', '-c', 'core.symlinks=false', 'clone', '--quiet', c.sshUrl, incoming], { env, timeout: 600_000 })
           c.incoming = incoming
           const count = this.count(incoming)
           return { branch, empty: !head.trim(), ...count, currentPages: this.deps.currentPages() }
@@ -437,7 +437,7 @@ export class WikiGit {
       const branch = c.branch ?? 'main'
       // names byte for byte as the repository has them: a Mac's git would otherwise read an NFD name as
       // another (NFC) file, and commit a rename nobody made
-      for (const [k, v] of [['core.autocrlf', 'false'], ['core.quotepath', 'false'], ['core.precomposeunicode', 'false'], ['commit.gpgsign', 'false'], ['pull.rebase', 'true']] as const) await this.must(['config', k, v], { cwd: dir })
+      for (const [k, v] of [['core.autocrlf', 'false'], ['core.quotepath', 'false'], ['core.precomposeunicode', 'false'], ['core.symlinks', 'false'], ['commit.gpgsign', 'false'], ['pull.rebase', 'true']] as const) await this.must(['config', k, v], { cwd: dir })
       // an empty repository: the first commit goes on its default branch
       if ((await this.exec(['rev-parse', '--verify', 'HEAD'], { cwd: dir })).code !== 0) await this.must(['symbolic-ref', 'HEAD', `refs/heads/${branch}`], { cwd: dir })
       c.dir = dir

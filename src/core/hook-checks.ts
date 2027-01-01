@@ -41,14 +41,24 @@ export function sourceOf(h: Headers, raw: Buffer): string | undefined {
 // cover, so for a routine checked by either signature the signed body counts as well.
 export function deliveriesOf(h: Headers, raw: Buffer, check: HookCheck): string[] {
   const pick = (k: string, v: string | undefined): string | undefined => (v && v.length <= 200 ? `${k}:${v}` : undefined)
-  const signedBody = check === 'github' || check === 'linear' ? `${check}-body:${createHash('sha256').update(raw).digest('hex')}` : undefined
-  const id =
-    pick('github', h['x-github-delivery']) ??
-    (h['stripe-signature'] ? pick('stripe', jsonField(raw, 'id')) : undefined) ??
-    pick('linear', h['linear-delivery']) ??
-    pick('standard', h['webhook-id'] ?? h['svix-id']) ??
-    pick('key', h['idempotency-key'])
-  return [id, signedBody].filter((d): d is string => !!d)
+  const bodyHash = (): string => createHash('sha256').update(raw).digest('hex')
+  switch (check) {
+    case 'github':
+      return [pick('github', h['x-github-delivery']), `github-body:${bodyHash()}`].filter((d): d is string => !!d)
+    case 'linear':
+      return [pick('linear', h['linear-delivery']), `linear-body:${bodyHash()}`].filter((d): d is string => !!d)
+    case 'stripe':
+      return [pick('stripe', jsonField(raw, 'id')) ?? `stripe-body:${bodyHash()}`]
+    case 'standard':
+      return [pick('standard', h['webhook-id'] ?? h['svix-id'])].filter((d): d is string => !!d)
+    case 'bearer':
+      return [
+        pick('key', h['idempotency-key']),
+        pick('github', h['x-github-delivery']),
+        pick('linear', h['linear-delivery']),
+        pick('standard', h['webhook-id'] ?? h['svix-id'])
+      ].filter((d): d is string => !!d)
+  }
 }
 
 function jsonValue(raw: Buffer, key: string): unknown {

@@ -222,10 +222,12 @@ struct RootView: View {
         .environment(\.openURL, OpenURLAction { url in
             // A site an agent runs on the server: through the server, signed in.
             if let page = store.reachable(url) { store.page = page; return .handled }
-            if url.host == store.server.origin.host { store.page = url; return .handled }
-            guard url.scheme == "tucano-wiki" else { return .systemAction }
-            open(.wiki(url.absoluteString.dropFirst("tucano-wiki:".count).removingPercentEncoding ?? ""), in: i)
-            return .handled
+            if Navigation.decide(url, server: store.server.origin) == .stay { store.page = url; return .handled }
+            if url.scheme == "tucano-wiki" {
+                open(.wiki(url.absoluteString.dropFirst("tucano-wiki:".count).removingPercentEncoding ?? ""), in: i)
+                return .handled
+            }
+            return Navigation.decide(url, server: store.server.origin) == .outside ? .systemAction : .handled
         })
     }
 

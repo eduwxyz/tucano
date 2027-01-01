@@ -7,7 +7,7 @@ A wiki é um conjunto de páginas em Markdown, ligadas entre si (pessoas, projet
 - Abra **Wiki** na barra lateral. A tela mostra o mapa das páginas e as ligações.
 - **Nova página** (N) ou **Buscar** (⌘K dentro da wiki). Buscando um nome que não existe, **Escrever “…”** cria a página.
 - Arraste um arquivo (PDF, Word, planilha ou texto) pra tela: o curador lê e escreve nas páginas.
-- O acesso de cada agente fica na página dele, aba **Memória**: **Lê a wiki** ou **Sem acesso**.
+- O acesso de cada agente fica na página dele, em **Memórias**: **Lê a wiki**.
 
 ## O curador
 Um modelo que cuida da wiki. Em **Ajustes da wiki** (Wiki settings):
@@ -34,4 +34,4 @@ Cada workspace tem a sua wiki. Ao criar um workspace, dá pra marcar **Wiki** pr
 
 ## Quando dá errado
 - O agente não cita a wiki: confira se ele tem **Lê a wiki**.
-- "A última revisão não conseguiu ler as páginas com o modelo": veja se o motor do modelo da memória está pronto em **Configurações › Modelos**.
+- "A última revisão não conseguiu ler as páginas com o modelo": veja se o motor do modelo da memória está pronto em **Configurações › Modelos de IA**.

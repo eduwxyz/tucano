@@ -17,6 +17,12 @@
     location.replace((l === 'en' ? '/en/' : '/') + location.search + location.hash)
   }
 })()
+// Which phone this is, before the first paint: the App Store on an iPhone, the Android app's list on Android.
+// Any other narrow window shows both.
+;(function (ua, root) {
+  if (/Android/.test(ua)) root.classList.add('on-android')
+  else if (/iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) root.classList.add('on-ios')
+})(navigator.userAgent, document.documentElement)
 </script>
 <title>Tucano · Seu time de IA. Eles trabalham, você aprova.</title>
 <meta name="description" id="metaDesc" content="Agentes de IA que atendem seus clientes no WhatsApp, cobram quem atrasou e cuidam da rotina da empresa. Você aprova o que sai. Grátis no computador, ou na nuvem com a IA incluída.">
@@ -1143,20 +1149,26 @@ dialog.aihow .aiact .fine { margin-top: 10px; }
 </style>
 <style>
 /* Home only. Other routes inherit the first style block. */
-/* On a phone, send the download link to the visitor’s inbox. */
-.hero .actions .mobile-mail { display: none; }
+/* On a phone: the iPhone app, or the list for the Android one. */
+.hero .actions .get-app { display: none; }
 .join .hp { position: absolute; left: -10000px; width: 1px; height: 1px; }
-.hero-join .join-pitch, .mobile-mail .join-pitch { margin: 4px 0 10px; font-size: 14px; color: var(--ink-2); max-width: 520px; }
+.hero-join .join-pitch, .get-app .join-pitch { margin: 4px 0 10px; font-size: 14px; color: var(--ink-2); max-width: 520px; }
 @media (max-width: 640px) {
-  .hero .actions .mobile-mail { display: block; order: -3; flex-basis: 100%; min-width: 0; }
-  .hero .actions .mobile-mail .join-pitch { margin: 0 0 12px; font-size: 14.5px; }
-  .hero .actions .mobile-mail .join-fine { margin-top: 10px; font-size: 12.5px; }
+  .hero .actions .get-app { display: block; order: -3; flex-basis: 100%; min-width: 0; }
+  .hero .actions .get-app .join-pitch { margin: 0 0 12px; font-size: 14.5px; }
+  .hero .actions .get-app .join-fine { margin-top: 10px; font-size: 12.5px; }
   .hero .actions .dl-main, .hero .actions .also { display: none; }
   .hero .eyebrow { line-height: 1.3; }
 }
 /* The same on any phone, held sideways too (the script below marks it), where no download button is one:
-   each asks where to send the link instead. */
-html.on-phone .hero .actions .mobile-mail { display: block; order: -3; flex-basis: 100%; min-width: 0; }
+   each leads to the phone's app instead. */
+html.on-ios .get-android, html.on-android .get-ios { display: none; }
+.get-ios { text-align: center; }
+.get-app .join-pitch, .get-app .join-fine { text-wrap: balance; }
+.get-ios a { display: inline-flex; border-radius: 10px; }
+.get-ios img { display: block; width: auto; height: 56px; }
+html:not(.on-ios):not(.on-android) .get-ios { margin-bottom: 22px; }
+html.on-phone .hero .actions .get-app { display: block; order: -3; flex-basis: 100%; min-width: 0; }
 html.on-phone .hero .actions .dl-main, html.on-phone .also, html.on-phone .install .fine { display: none; }
 /* Waitlist and billing notes for the home page plans. */
 .tier .flag.soon { background: var(--ink); color: var(--cream); box-shadow: none; }
@@ -1282,9 +1294,9 @@ header .btn--beak:hover { background: #354536; }
   .hero .lead { font-size: 16px; margin-top: 18px; line-height: 1.48; }
   .hero .actions { margin-top: 21px; }
   .hero .btn--ghost { display: none; }
-  .mobile-mail .join { flex-direction: row; height: 54px; align-items: center; border-radius: 15px; gap: 3px; padding: 5px; box-shadow: 0 0 0 1px #d6cbb5; }
-  .mobile-mail .join button { padding: 0 12px; width: auto; border-radius: 11px; height: 44px; font-size: 14px; box-shadow: none; }
-  .mobile-mail .join input { padding: 0 7px; }
+  .get-app .join { flex-direction: row; height: 54px; align-items: center; border-radius: 15px; gap: 3px; padding: 5px; box-shadow: 0 0 0 1px #d6cbb5; }
+  .get-app .join button { padding: 0 12px; width: auto; border-radius: 11px; height: 44px; font-size: 14px; box-shadow: none; }
+  .get-app .join input { padding: 0 7px; }
   .sample { font-size: 14px; }
   .channel { padding: 13px 14px; }
   .dialogue { padding: 16px 14px; gap: 14px; }
@@ -1387,7 +1399,7 @@ header .btn--beak:hover { background: #FF9A3D; }
   .ghproof > span:last-child { flex-basis: 100%; }
   .hero .ghproof { justify-content: center; }
   html.on-phone .hero .actions { margin-top: 20px; }
-  html.on-phone .hero .mobile-mail { margin-top: 0; }
+  html.on-phone .hero .get-app { margin-top: 0; }
 }
 @media (max-width: 400px) { header .gh .gh-n { border-left: 0; padding-left: 0; } header .gh img { display: none; } }
 /* ---------- hero: one promise, one download, the app right under it ---------- */
@@ -1417,7 +1429,7 @@ header .btn--beak:hover { background: #FF9A3D; }
 .hero .hproof .faces { display: inline-flex; }
 .hero .hproof .faces img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--cream); }
 .hero .hproof .faces img + img { margin-left: -9px; }
-/* On a phone there's nothing to download (the email box sends the link): the cloud plan is the button,
+/* On a phone there's no computer app to download (.get-app has the phone's): the cloud plan is the button,
    full width, its note in the flow under it. */
 @media (max-width: 640px) {
   .hero .actions { margin-bottom: 0; }
@@ -1570,16 +1582,22 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
         <a class="btn btn--ghost cloud" data-pro-checkout data-pro-location="hero" data-pro-period="m" href="https://buy.stripe.com/6oUeVebTCfgl5k58Zt6g805"><span lang="pt-BR">Usar na nuvem <small>R$ 99/mês</small></span><span lang="en">Use it in the cloud <small>US$19/mo</small></span></a>
         <p class="hnote"><span lang="pt-BR">Reembolso total em 7 dias<span class="sep"> · </span><a href="#precos" data-pro-where="hero_compare">Compare os planos ›</a></span><span lang="en">Full refund within 7 days<span class="sep"> · </span><a href="#precos" data-pro-where="hero_compare">Compare plans ›</a></span></p>
       </div>
-        <div class="mobile-mail">
-          <p class="join-pitch"><span lang="pt-BR">Receba o link pra instalar <b>grátis</b> no computador.</span><span lang="en">Get the link to install <b>for free</b> on your computer.</span></p>
-          <form class="join" data-send="download" data-source="mobile-link" novalidate>
-            <input type="email" name="email" autocomplete="email" inputmode="email" required aria-label="E-mail">
-            <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
-            <button type="submit"><span lang="pt-BR">Me manda o link</span><span lang="en">Send me the link</span></button>
-            <div class="ts"></div>
-          </form>
-          <p class="join-msg" hidden></p>
-          <p class="join-fine"><span lang="pt-BR">Um e-mail só, com o link. Veja a <a href="/privacidade/">privacidade</a>.</span><span lang="en">One email, with the link. See the <a href="/en/privacy/">privacy policy</a>.</span></p>
+        <div class="get-app">
+          <div class="get-ios">
+            <a data-app="ios" data-app-where="hero" href="https://apps.apple.com/app/id6832032314" target="_blank" rel="noopener"><span lang="pt-BR"><img src="assets/badges/app-store-pt.svg" alt="Baixar na App Store" width="168" height="56"></span><span lang="en"><img src="assets/badges/app-store-en.svg" alt="Download on the App Store" width="168" height="56"></span></a>
+            <p class="join-fine"><span lang="pt-BR">Grátis. O app se conecta ao seu Tucano, no computador ou na nuvem.</span><span lang="en">Free. The app connects to your Tucano, on a computer or in the cloud.</span></p>
+          </div>
+          <div class="get-android">
+            <p class="join-pitch"><span lang="pt-BR"><b>O app de Android está em teste.</b> Entre na lista e a gente te chama.</span><span lang="en"><b>The Android app is in testing.</b> Join the list and we’ll let you in.</span></p>
+            <form class="join" data-list="android" data-source="hero" novalidate>
+              <input type="email" name="email" autocomplete="email" inputmode="email" required aria-label="E-mail">
+              <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
+              <button type="submit"><span lang="pt-BR">Entrar na lista</span><span lang="en">Join the list</span></button>
+              <div class="ts"></div>
+            </form>
+            <p class="join-msg" hidden></p>
+            <p class="join-fine"><span lang="pt-BR">Use o e-mail da sua conta Google. Só pra falar do app. <a href="/privacidade/">Privacidade</a>.</span><span lang="en">Use your Google account’s email. Only about the app. <a href="/en/privacy/">Privacy</a>.</span></p>
+          </div>
         </div>
     </div>
   </div>
@@ -1879,9 +1897,9 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
         <h3><span lang="pt-BR">Empresas</span><span lang="en">Business</span></h3>
         <p class="for"><span lang="pt-BR">A gente hospeda o Tucano do time, com o acesso de cada pessoa.</span><span lang="en">We host the team’s Tucano, with everyone’s own access.</span></p>
         <p class="price" data-team-price><span lang="pt-BR"><span class="pm">R$ 239</span><span class="py">R$ 199,17</span><small>/mês</small></span><span lang="en"><span class="pm">US$45</span><span class="py">US$37.50</span><small>/mo</small></span></p>
-        <p class="bill" data-team-bill><span lang="pt-BR">Até 5 pessoas · <span class="pm">+R$ 22</span><span class="py">+R$ 18,33</span> por pessoa a mais</span><span lang="en">Up to 5 people · <span class="pm">+US$4</span><span class="py">+US$3.33</span> per extra person</span></p>
-        <div class="opts"><div class="opt"><span class="sl"><span lang="pt-BR">Pessoas</span><span lang="en">People</span><small data-team-per></small></span><div class="stp"><button type="button" data-seat="-1" aria-label="−1">−</button><output data-seats-n aria-live="polite">5</output><button type="button" data-seat="1" aria-label="+1">+</button></div></div><label class="opt"><span class="sl"><span lang="pt-BR">IA incluída</span><span lang="en">AI included</span><small><span lang="pt-BR"><span class="pm">+R$ 50</span><span class="py">+R$ 41,67</span> por pessoa</span><span lang="en"><span class="pm">+US$10</span><span class="py">+US$8.33</span> per person</span></small></span><input type="checkbox" data-team-ai><span class="sw" aria-hidden="true"></span></label></div>
-        <a class="btn btn--ink cta" data-pro-checkout data-pro-plan="team" data-pro-location="pricing_team" data-seats="5" href="#plano-empresas"><span lang="pt-BR">Assinar para <b data-seats-n>5</b> pessoas</span><span lang="en">Subscribe for <b data-seats-n>5</b> people</span></a>
+        <p class="bill" data-team-bill><span lang="pt-BR">Até 10 pessoas · <span class="pm">+R$ 22</span><span class="py">+R$ 18,33</span> por pessoa a mais</span><span lang="en">Up to 10 people · <span class="pm">+US$4</span><span class="py">+US$3.33</span> per extra person</span></p>
+        <div class="opts"><div class="opt"><span class="sl"><span lang="pt-BR">Pessoas</span><span lang="en">People</span><small data-team-per></small></span><div class="stp"><button type="button" data-seat="-1" aria-label="−1">−</button><output data-seats-n aria-live="polite">10</output><button type="button" data-seat="1" aria-label="+1">+</button></div></div><label class="opt"><span class="sl"><span lang="pt-BR">IA incluída</span><span lang="en">AI included</span><small data-team-ai-add><span lang="pt-BR"><span class="pm">+R$ 50</span><span class="py">+R$ 41,67</span> por pessoa</span><span lang="en"><span class="pm">+US$10</span><span class="py">+US$8.33</span> per person</span></small></span><input type="checkbox" data-team-ai><span class="sw" aria-hidden="true"></span></label></div>
+        <a class="btn btn--ink cta" data-pro-checkout data-pro-plan="team" data-pro-location="pricing_team" data-seats="10" href="#plano-empresas"><span lang="pt-BR">Assinar para <b data-seats-n>10</b> pessoas</span><span lang="en">Subscribe for <b data-seats-n>10</b> people</span></a>
         <p class="guar"><span lang="pt-BR">7 dias pra testar: não gostou, devolvemos tudo</span><span lang="en">7 days to try it: a full refund if it’s not for you</span></p>
         <ul>
           <li class="lead"><span lang="pt-BR">Tudo do Pro, pro time todo, e:</span><span lang="en">Everything in Pro, for the whole team, plus:</span></li>
@@ -1949,7 +1967,7 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
   <div class="wrap grid">
     <div class="rv"><div class="eyebrow"><span lang="pt-BR">Perguntas</span><span lang="en">FAQ</span></div><h2 class="h2" style="margin-top:18px"><span lang="pt-BR">Antes de <em>começar.</em></span><span lang="en">Before you <em>start.</em></span></h2></div>
     <div class="qa rv">
-      <details open><summary><span lang="pt-BR">Quanto custa?</span><span lang="en">How much does it cost?</span></summary><p><span lang="pt-BR">Nada. O Tucano é grátis, sem recurso trancado. Você usa o plano do Claude ou do ChatGPT que já paga, os seus provedores, ou o gateway da empresa. Se preferir na nuvem, sem deixar o computador ligado, o <a href="#precos">Tucano Pro</a> custa R$ 99/mês com a sua IA, o Pro + IA sai R$ 149/mês com a IA incluída, e o plano Empresas sai R$ 239/mês com até 5 pessoas. No anual, 2 meses saem de graça.</span><span lang="en">Nothing. Tucano is free, with no locked features. You use the Claude or ChatGPT plan you already pay for, your own providers, or your company’s gateway. If you’d rather run it in the cloud, without keeping your computer on, <a href="#precos">Tucano Pro</a> is US$19/mo with your AI, Pro + AI is US$29/mo with the AI included, and the Business plan is US$45/mo for up to 5 people. Yearly, 2 months are free.</span></p></details>
+      <details open><summary><span lang="pt-BR">Quanto custa?</span><span lang="en">How much does it cost?</span></summary><p><span lang="pt-BR">Nada. O Tucano é grátis, sem recurso trancado. Você usa o plano do Claude ou do ChatGPT que já paga, os seus provedores, ou o gateway da empresa. Se preferir na nuvem, sem deixar o computador ligado, o <a href="#precos">Tucano Pro</a> custa R$ 99/mês com a sua IA, o Pro + IA sai R$ 149/mês com a IA incluída, e o plano Empresas sai R$ 239/mês com até 10 pessoas e a IA de vocês. No anual, 2 meses saem de graça.</span><span lang="en">Nothing. Tucano is free, with no locked features. You use the Claude or ChatGPT plan you already pay for, your own providers, or your company’s gateway. If you’d rather run it in the cloud, without keeping your computer on, <a href="#precos">Tucano Pro</a> is US$19/mo with your AI, Pro + AI is US$29/mo with the AI included, and the Business plan is US$45/mo for up to 10 people with your own AI. Yearly, 2 months are free.</span></p></details>
       <details><summary><span lang="pt-BR">Onde ficam os meus dados?</span><span lang="en">Where does my data live?</span></summary><p><span lang="pt-BR">Na instalação local, as conversas, a memória e os arquivos ficam no seu computador. No Pro, ficam no servidor que a gente hospeda no Brasil. A IA recebe o conteúdo enviado pra responder a cada pedido.</span><span lang="en">With a local install, conversations, memory and files live on your computer. On Pro, they live on the server we host in Brazil. Your AI provider receives the content sent to answer each request.</span></p></details>
       <details><summary><span lang="pt-BR">E se eu não quiser instalar nada?</span><span lang="en">What if I don’t want to install anything?</span></summary><p><span lang="pt-BR">Assine o <a href="#precos">Tucano Pro</a>: a gente hospeda o seu Tucano, e você usa a assinatura de IA que já tem. No navegador, no computador, no Android ou no iPhone.</span><span lang="en">Subscribe to <a href="#precos">Tucano Pro</a>: we host your Tucano, and you use the AI subscription you already have. In the browser, on desktop, Android or iPhone.</span></p></details>
       <details><summary><span lang="pt-BR">E se o plano de IA chegar no limite?</span><span lang="en">What if I hit my AI plan’s limit?</span></summary><p><span lang="pt-BR">Se a sua assinatura ficar sem uso disponível, você precisa esperar a cota renovar pra continuar com aquela conta. No Tucano, dá pra definir um limite por agente e receber um aviso aos 80%. No Pro + IA, o limite é por pessoa e renova toda semana; se acabar, recarregue a partir de R$ 10 e continue na hora (a recarga não vence), ou conecte a sua conta do Claude ou do ChatGPT.</span><span lang="en">If your AI subscription runs out of usage, wait for the allowance to reset to keep using that account. In Tucano, you can set a limit per agent and get a warning at 80%. On Pro + AI, the limit is per person and renews every week; if it runs out, top up from US$2 and keep going right away (top-ups don’t expire), or plug in your Claude or ChatGPT account.</span></p></details>
@@ -2574,27 +2592,35 @@ setLang(LANG)
   const ua = navigator.userAgent
   // Each published page has only its own language's span (build.mjs drops the other), so set whichever is there.
   const label = (a, pt, en) => a.querySelectorAll('[lang]').forEach((s) => { s.textContent = s.lang === 'en' ? en : pt })
-  // A phone can't run the desktop app: there, every download button asks where to send the link
-  // (the hero's email form) and says so, and it no longer counts as a download.
-  if (/Android|iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) || matchMedia('(max-width: 640px)').matches) {
-    document.documentElement.classList.add('on-phone')
-    const box = document.querySelector('.mobile-mail')
+  // A phone can't run the desktop app: there, every download button leads to the phone's app (the App Store
+  // on an iPhone, the list in the hero on Android) and says so, and it no longer counts as a download.
+  const root = document.documentElement
+  const ios = root.classList.contains('on-ios'), android = root.classList.contains('on-android')
+  if (ios || android || matchMedia('(max-width: 640px)').matches) {
+    root.classList.add('on-phone')
+    const box = document.querySelector('.get-app')
     if (!box) return
     document.querySelectorAll('a.btn[data-dl]:not(.dl-main), a.btn[href="#instalar"]').forEach((a) => {
       // Keep the label short next to the wordmark.
       const short = !!a.closest('header')
+      const from = short ? 'header' : a.closest('section')?.id || a.closest('section')?.className.split(' ')[0] || 'page'
       a.removeAttribute('data-dl')
-      a.href = '#top'
-      if (short) {
-        label(a, 'Receber link', 'Get link')
-      } else {
-        label(a, 'Receber o link por e-mail', 'Get the link by email')
+      if (ios) {
+        a.href = 'https://apps.apple.com/app/id6832032314'
+        a.target = '_blank'
+        a.rel = 'noopener'
+        label(a, short ? 'Baixar app' : 'Baixar o app do iPhone', short ? 'Get the app' : 'Get the iPhone app')
+        a.addEventListener('click', () => window.posthog?.capture?.('app_store_clicked', { app: 'ios', location: from }))
+        return
       }
+      a.href = '#top'
+      if (android) label(a, short ? 'App Android' : 'Entrar na lista do Android', short ? 'Android app' : 'Join the Android list')
+      else label(a, short ? 'Baixar app' : 'Baixar o app do celular', short ? 'Get the app' : 'Get the phone app')
       a.addEventListener('click', (e) => {
         e.preventDefault()
         box.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        box.querySelector('input[type=email]')?.focus({ preventScroll: true })
-        window.posthog?.capture?.('mobile_link_opened', { from: short ? 'header' : a.closest('section')?.id || a.closest('section')?.className.split(' ')[0] || 'page' })
+        if (android) box.querySelector('input[type=email]')?.focus({ preventScroll: true })
+        window.posthog?.capture?.('phone_app_opened', { from })
       })
     })
     return
@@ -2714,28 +2740,33 @@ setLang(LANG)
       if (link) a.href = link
     })
   }
-  // Business: the team size sets the price (5 people included, then a fixed amount per extra person, up to 15) and the button's label.
+  // Business: the team size sets the price (10 people included, or 5 with the AI included, then a fixed amount per extra person, up to 15; checkout.js charges the same) and the button's label.
   const seatCard = document.getElementById('plano-empresas')
   if (seatCard) {
-    const MIN = 2, BASE = 5, MAX = 15
+    const MIN = 2, BASE = 10, BASE_AI = 5, MAX = 15
     let n = BASE
     const br = (v) => 'R$ ' + (Number.isInteger(v) ? v.toLocaleString('pt-BR') : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
     const us = (v) => 'US$' + (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
     const yr = (m) => Math.round(m * 10 / 12 * 100) / 100
     const aiBox = seatCard.querySelector('[data-team-ai]')
     const paint = () => {
-      const k = Math.max(0, n - BASE), ai = aiBox.checked, ptTeam = 239 + 22 * k, enTeam = 45 + 4 * k
+      const ai = aiBox.checked, k = Math.max(0, n - (ai ? BASE_AI : BASE)), ptTeam = 239 + 22 * k, enTeam = 45 + 4 * k
       const pt = ptTeam + (ai ? 50 * n : 0), en = enTeam + (ai ? 10 * n : 0)
       seatCard.querySelector('[data-team-price]').innerHTML = `<span lang="pt-BR"><span class="pm">${br(pt)}</span><span class="py">${br(yr(pt))}</span><small>/mês</small></span><span lang="en"><span class="pm">${us(en)}</span><span class="py">${us(yr(en))}</span><small>/mo</small></span>`
-      seatCard.querySelector('[data-team-bill]').innerHTML = ai
+      seatCard.querySelector('[data-team-bill]').innerHTML = ai && k
+        ? `<span lang="pt-BR"><span class="pm">R$ 489 com 5 pessoas + ${k} × R$ 72</span><span class="py">${br(pt * 10)} por ano · <b>2 meses grátis</b></span></span><span lang="en"><span class="pm">US$95 for 5 people + ${k} × US$14</span><span class="py">${us(en * 10)} a year · <b>2 months free</b></span></span>`
+        : ai
         ? `<span lang="pt-BR"><span class="pm">${br(ptTeam)} do time + ${n} × R$ 50 de IA</span><span class="py">${br(pt * 10)} por ano · <b>2 meses grátis</b></span></span><span lang="en"><span class="pm">${us(enTeam)} for the team + ${n} × US$10 of AI</span><span class="py">${us(en * 10)} a year · <b>2 months free</b></span></span>`
         : k
-        ? `<span lang="pt-BR"><span class="pm">R$ 239 com 5 pessoas + ${k} × R$ 22</span><span class="py">${br(pt * 10)} por ano · <b>2 meses grátis</b></span></span><span lang="en"><span class="pm">US$45 for 5 people + ${k} × US$4</span><span class="py">${us(en * 10)} a year · <b>2 months free</b></span></span>`
-        : `<span lang="pt-BR"><span class="pm">Até 5 pessoas · +R$ 22 por pessoa a mais</span><span class="py">${br(pt * 10)} por ano · <b>2 meses grátis</b></span></span><span lang="en"><span class="pm">Up to 5 people · +US$4 per extra person</span><span class="py">${us(en * 10)} a year · <b>2 months free</b></span></span>`
+        ? `<span lang="pt-BR"><span class="pm">R$ 239 com 10 pessoas + ${k} × R$ 22</span><span class="py">${br(pt * 10)} por ano · <b>2 meses grátis</b></span></span><span lang="en"><span class="pm">US$45 for 10 people + ${k} × US$4</span><span class="py">${us(en * 10)} a year · <b>2 months free</b></span></span>`
+        : `<span lang="pt-BR"><span class="pm">Até 10 pessoas · +R$ 22 por pessoa a mais</span><span class="py">${br(pt * 10)} por ano · <b>2 meses grátis</b></span></span><span lang="en"><span class="pm">Up to 10 people · +US$4 per extra person</span><span class="py">${us(en * 10)} a year · <b>2 months free</b></span></span>`
       const per = (v) => Math.round(v / n * 100) / 100
-      seatCard.querySelector('[data-team-per]').innerHTML = n < BASE
-        ? `<span lang="pt-BR">mesmo preço até 5</span><span lang="en">same price up to 5</span>`
+      seatCard.querySelector('[data-team-per]').innerHTML = n < BASE && !ai
+        ? `<span lang="pt-BR">mesmo preço até 10</span><span lang="en">same price up to 10</span>`
         : `<span lang="pt-BR"><span class="pm">${br(per(pt))}</span><span class="py">${br(per(yr(pt)))}</span> por pessoa</span><span lang="en"><span class="pm">${us(per(en))}</span><span class="py">${us(per(yr(en)))}</span> per person</span>`
+      // What turning the AI on adds for this team: past 5 people it is more than the AI alone, as the base covers fewer.
+      const addPt = 50 * n + 22 * (Math.max(0, n - BASE_AI) - Math.max(0, n - BASE)), addEn = 10 * n + 4 * (Math.max(0, n - BASE_AI) - Math.max(0, n - BASE))
+      seatCard.querySelector('[data-team-ai-add]').innerHTML = `<span lang="pt-BR"><span class="pm">+${br(addPt)}</span><span class="py">+${br(yr(addPt))}</span> por mês</span><span lang="en"><span class="pm">+${us(addEn)}</span><span class="py">+${us(yr(addEn))}</span> a month</span>`
       seatCard.querySelectorAll('[data-seats-n]').forEach((o) => (o.textContent = n))
       seatCard.querySelector('[data-seat="-1"]').disabled = n <= MIN
       seatCard.querySelector('[data-seat="1"]').disabled = n >= MAX
@@ -2780,7 +2811,7 @@ setLang(LANG)
       const r = await fetch('/api/empresa/checkout', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ seats: Number(a.dataset.seats || 5), ai: !!a.dataset.ai, period, lang: document.documentElement.lang === 'en' ? 'en' : 'pt' }),
+        body: JSON.stringify({ seats: Number(a.dataset.seats || 10), ai: !!a.dataset.ai, period, lang: document.documentElement.lang === 'en' ? 'en' : 'pt' }),
       })
       const out = r.ok ? await r.json() : null
       if (out?.url) { location.href = out.url; return }
@@ -2828,28 +2859,28 @@ setLang(LANG)
       button.disabled = true
       try {
         const p = new URLSearchParams(location.search)
-        // data-send="download": the phone's hero, where the answer is an email with the download link.
-        const download = form.dataset.send === 'download'
+        // data-list="android": the phone's hero, the list for the Android app, kept in a table of its own.
+        const android = form.dataset.list === 'android'
         const source = [form.dataset.source, p.get('ref') || p.get('utm_source')].filter(Boolean).join(':') || 'home'
         // On a local preview there's no worker: it only pretends to send, like the company form.
         if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) await new Promise((r) => setTimeout(r, 600))
         else {
           const token = await humanToken(form)
-          const r = await fetch('/api/lista', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, consent: true, lang: document.documentElement.lang === 'en' ? 'en' : 'pt', source, ...(download ? { send: 'download' } : {}), website: form.website?.value || '', turnstile: token }) })
+          const r = await fetch('/api/lista', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, consent: true, lang: document.documentElement.lang === 'en' ? 'en' : 'pt', source, ...(android ? { list: 'android' } : {}), website: form.website?.value || '', turnstile: token }) })
           const out = await r.json().catch(() => ({}))
           if (!r.ok) throw new Error(out.error || '')
         }
         form.hidden = true
         form.parentElement.querySelectorAll('.join-pitch, .join-fine').forEach((e) => (e.hidden = true))
         const whereLoc = form.closest('.hero') ? 'hero' : 'section'
-        if (download) window.posthog?.capture?.('mobile_link_requested', { device: deviceKind(), lang: document.documentElement.lang })
+        if (android) window.posthog?.capture?.('android_list_joined', { device: deviceKind(), lang: document.documentElement.lang })
         else window.posthog?.capture?.('pro_waitlist_joined', { where: whereLoc, location: whereLoc, plan: form.dataset.source || 'pro', device: deviceKind(), lang: document.documentElement.lang })
-        show('ok', download
-          ? T('Enviado. Abra esse e-mail no computador e baixe por lá.', 'Sent. Open that email on your computer and download it there.')
+        show('ok', android
+          ? T('Pronto, você está na lista do Android. A gente te chama por e-mail.', "Done, you're on the Android list. We'll email you.")
           : T('Pronto, você está na lista. A gente te chama por e-mail.', "Done, you're on the list. We'll email you."))
       } catch (err) {
         const whereLoc = form.closest('.hero') ? 'hero' : 'section'
-        window.posthog?.capture?.('pro_waitlist_failed', { where: whereLoc, location: whereLoc, device: deviceKind(), reason: (err.message || 'unknown').slice(0, 120) })
+        window.posthog?.capture?.(form.dataset.list === 'android' ? 'android_list_failed' : 'pro_waitlist_failed', { where: whereLoc, location: whereLoc, device: deviceKind(), reason: (err.message || 'unknown').slice(0, 120) })
         show('no', err.message || T('Não deu pra salvar agora. Tente de novo em um minuto.', "Couldn't save it right now. Try again in a minute."))
         window.turnstile?.reset()
       } finally {

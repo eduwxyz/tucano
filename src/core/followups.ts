@@ -5,7 +5,8 @@
 // asking for it outright (send mode 'parallel'): that reply goes beside the running one, and the pair
 // simply counts on the same slot until both end.
 // Also the key of an agent's kept session: same agent, same conversation, same thread.
-export const replyKey = (agentId: string, convId: string, threadId?: string): string => `${agentId}:${convId}:${threadId ?? ''}`
+// `lane`: a piece of work that started beside another reply of the agent's there, and goes on by itself (Run.lane).
+export const replyKey = (agentId: string, convId: string, threadId?: string, lane?: string): string => `${agentId}:${convId}:${threadId ?? ''}${lane ? `~${lane}` : ''}`
 
 type Handoff = { depth: number; work?: string; job?: string } // job: the job the hand-off is part of (src/core/jobs.ts)
 export type Followup = Handoff & { askers?: string[] }

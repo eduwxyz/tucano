@@ -102,7 +102,7 @@ function triageAgent(): Engine {
       const call = async (name: string, args: Record<string, unknown>): Promise<CallToolResult> => {
         clock += STEP_S * 1000
         agentCalls.push(name)
-        return (await client.callTool({ name, arguments: args })) as CallToolResult
+        return (await client.callTool({ name, arguments: { _stage: 'Work', ...args } })) as CallToolResult
       }
       try {
         // "now", if the prompt gives it as Unix seconds: the last message's own time.
@@ -227,7 +227,7 @@ function scripted(calls: [string, Record<string, unknown>][]): Engine {
         for (const [name, args] of calls) {
           clock += STEP_S * 1000
           agentCalls.push(name)
-          const r = (await client.callTool({ name, arguments: args })) as CallToolResult
+          const r = (await client.callTool({ name, arguments: { _stage: 'Work', ...args } })) as CallToolResult
           agentCalls.push(`=> ${allText(r).slice(0, 80)}`)
         }
         yield { type: 'done', text: 'pronto', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }

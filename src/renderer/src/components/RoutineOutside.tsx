@@ -6,6 +6,7 @@
 //   takes, changing the secret or the address, and the last calls with what came of each.
 import { useEffect, useState, type ReactNode } from 'react'
 import { L, locale } from '../../../shared/lang'
+import { ownClick } from '../repeat-click'
 import {
   routineCalls,
   routineHookSecret,
@@ -512,7 +513,8 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
             <button type="button" className={btn} onClick={() => setSure(null)}>
               {L('ui.routineOutside.no')}
             </button>
-            <button type="button" className={btn} disabled={busy} onClick={ASK[sure].run}>
+            {/* It comes over the links that ask: the second click of a double click there may land on it. */}
+            <button type="button" className={btn} disabled={busy} onClick={ownClick(() => ASK[sure].run())}>
               {ASK[sure].yes}
             </button>
           </div>

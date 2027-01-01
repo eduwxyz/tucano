@@ -5,6 +5,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Approval, Message, Person } from '../src/shared/types'
+import { setLang } from '../src/shared/lang'
 import type { State } from '../src/renderer/src/store'
 
 let fake: State
@@ -48,6 +49,23 @@ beforeEach(() => {
 })
 
 describe('the approval card', () => {
+  it('under work nobody asked for: send it, change the text or not now, and nothing for good', () => {
+    const m: Message = { id: 'm1', conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text: 'Chegou.', at: 1, run: { status: 'waiting_approval', steps: [], own: true } }
+    const send = approval({ connectorId: 'whatsapp', connectorName: 'WhatsApp', tool: 'whatsapp_send', args: { chat: 'Carla', text: 'Chegou no 38.' }, why: '' })
+    const mail = approval({ connectorName: 'Gmail', tool: 'send_email', args: { to: 'carla@exemplo.com', text: 'Chegou no 38.' }, why: '' })
+    setLang('pt')
+    for (const agents of [[lia], [{ ...lia, askFirst: ['tasks'] }]]) {
+      fake = { ...fake, people: [ana], agents, messages: { ch: [m] } }
+      for (const a of [send, mail]) {
+        const out = card(a)
+        for (const words of ['Enviar', 'Mudar o texto', 'Agora não', 'Chegou no 38.']) expect(out).toContain(words)
+        expect(out).not.toMatch(/sempre|Recusar/i)
+      }
+    }
+    expect(card(send)).toContain('Mensagem pronta para Carla')
+    fake = { ...fake, agents: [lia], messages: { ch: [{ ...m, run: { ...m.run!, own: undefined } }] } }
+    expect(card(mail)).toMatch(/Recusar/)
+  })
   it('names the page a browser click lands on, and a command in one sentence', () => {
     const click = card(approval({ connectorId: 'navegador', connectorName: 'Navegador', tool: 'browser_click', args: { target: 'Pagar', url: 'https://loja.example/checkout' } }))
     expect(click).toContain('“Pagar” em loja.example/checkout')

@@ -3,13 +3,14 @@
 // sends them as their message; anyone else sees what's asked. Answered, the card keeps what
 // was chosen, so the conversation still reads when scrolling back. The message box below stays
 // as it is: writing there is a free answer, with what was picked here going along.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type CSSProperties } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { L } from '../../../shared/lang'
 import { answerLabel, draftAnswer, firstUnanswered, isAnswered, isNextSteps, MAX_QUESTION_LENGTH, questionsOf, recommendedAnswers, type Answer, type AnswerDraft, type Decision } from '../../../shared/questions'
 import { covers } from '../../../shared/access'
-import { amAdmin, answerDecision, cancelQuestion, isLeve, personById, submitDecisions, teamMode, useStore, type Message } from '../store'
+import { amAdmin, answerDecision, artifactUrl, cancelQuestion, isLeve, openPanel, personById, submitDecisions, teamMode, useStore, type Message } from '../store'
+import { ownClick } from '../repeat-click'
 import { Icon } from './ui'
 import { RecordingClock, useDictation, VoiceButton } from './Conversation'
 import { canRecord } from '../voice'
@@ -179,7 +180,7 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
   // With one decision, clicking the recommended option (already highlighted) is the same thing:
   // the button only earns its place when it answers several at once.
   const recommend = recommended && questions.length > 1 && (
-    <button className="btn btn--sm" disabled={sending} onKeyDown={(e) => e.stopPropagation()} onClick={goRecommended}>
+    <button className="btn btn--sm" disabled={sending} onKeyDown={(e) => e.stopPropagation()} onClick={ownClick(goRecommended)}>
       <Icon name="check" size={12} /> {L('ui.decisions.goWithTheRecommendation')}
     </button>
   )
@@ -232,7 +233,7 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
     ) : undefined
   // Closing without answering: nothing is sent and the agent isn't woken.
   const close = (
-    <button className="icon-btn icon-btn--sm ask__close" disabled={sending} title={L('ui.decisions.closeWithoutAnswering')} aria-label={L('ui.decisions.closeWithoutAnswering')} onClick={cancelAsk}>
+    <button className="icon-btn icon-btn--sm ask__close" disabled={sending} title={L('ui.decisions.closeWithoutAnswering')} aria-label={L('ui.decisions.closeWithoutAnswering')} onClick={ownClick(cancelAsk)}>
       <Icon name="x" size={13} />
     </button>
   )
@@ -254,6 +255,21 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
       )}
       {extra}
     </section>
+  )
+}
+
+function PictureOption({ id, label, children }: { id: string; label: string; children: ReactNode }): ReactNode {
+  const picture = useStore((s) => s.artifacts.find((a) => a.id === id))
+  return (
+    <div className="ask-picture">
+      {picture && (
+        <button type="button" className="ask-picture__image" title={L('ui.decisions.seeItLarge')} onClick={() => openPanel({ kind: 'picture', id })}>
+          <img src={artifactUrl(picture)} alt={label} />
+        </button>
+      )}
+      <b>{label}</b>
+      {children}
+    </div>
   )
 }
 
@@ -365,11 +381,21 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
           <span className="ask__mic">{mic}</span>
         </div>
       ) : (
-        <div className="ask-options" role={multiple ? 'group' : 'radiogroup'} aria-label={question.question}>
+        <div className={`ask-options ${options.some((o) => o.image) ? 'ask-options--pictures' : ''}`} style={{ '--pictures': Math.min(3, options.filter((o) => o.image).length || 1) } as CSSProperties} role={multiple ? 'group' : 'radiogroup'} aria-label={question.question}>
           {options.map((o, i) => {
             const on = chosen.includes(i) || (!multiple && !!answer?.chosen?.includes(i))
+            // A choice between pictures: a click on one shows it large, and the button under it is what picks it.
+            if (o.image)
+              return (
+                <PictureOption key={i} id={o.image} label={o.label}>
+                  <button data-use="picture_choose" role={multiple ? 'checkbox' : 'radio'} aria-checked={on} aria-label={L('ui.decisions.chooseLabel', { label: o.label })} className={`btn btn--sm ${on ? 'btn--primary' : ''} ${focus === i ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={() => pick(i)}>
+                    {on && <Icon name="check" size={12} />} {L('ui.decisions.choose')}
+                  </button>
+                  {o.description && <span className="ask-option__detail">{o.description}</span>}
+                </PictureOption>
+              )
             return (
-              <button key={i} role={multiple ? 'checkbox' : 'radio'} aria-checked={on} className={`ask-option ${on ? 'is-on' : ''} ${focus === i ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={() => pick(i)}>
+              <button key={i} role={multiple ? 'checkbox' : 'radio'} aria-checked={on} className={`ask-option ${on ? 'is-on' : ''} ${focus === i ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={multiple ? () => pick(i) : ownClick(() => pick(i))}>
                 <span className="ask-option__key">{i + 1}</span>
                 <span className="ask-option__text">
                   <span className="ask-option__label">
@@ -415,12 +441,12 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
         <span className="ask__hint">{voice === 'recording' ? <RecordingClock since={voiceControls.startedAt()} /> : voice === 'idle' ? keyHint : ''}</span>
         {/* Skipping would wake the agent just to say so: a next-steps card only has Cancel, which closes it quietly. */}
         {!steps && (
-          <button className="btn btn--ghost btn--sm" onClick={explain}>
+          <button className="btn btn--ghost btn--sm" onClick={ownClick(explain)}>
             {L('ui.decisions.explainBetter')}
           </button>
         )}
         {!steps && (
-          <button className="btn btn--ghost btn--sm" onClick={skip}>
+          <button className="btn btn--ghost btn--sm" onClick={ownClick(skip)}>
             {L('ui.decisions.skip')}
           </button>
         )}
@@ -457,7 +483,7 @@ function Review({ takeFocus, questions, answers, onEdit, onSend, sending, recomm
       <div className="ask__foot ticket__foot">
         {recommend && <div className="ask__recommend ask__recommend--foot">{recommend}</div>}
         <span className="ask__hint">{L('ui.decisions.clickAnAnswerToChangeIt')}</span>
-        <button ref={sendButton} className="btn btn--primary btn--sm" disabled={sending} onClick={onSend}>
+        <button ref={sendButton} className="btn btn--primary btn--sm" disabled={sending} onClick={ownClick(onSend)}>
           <Icon name="send" size={12} /> {L('ui.decisions.send')}
         </button>
       </div>

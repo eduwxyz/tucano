@@ -20,6 +20,7 @@ import { Author, arr, at, obj, plain, type Agent, type Connector, type Routine }
 import { AgentFace } from '../ui/Components';
 import { GroupLabel, Icon, IconTile, Icons, WorkingRing, type IconName } from '../ui/Design';
 import { L10n, t } from '../ui/L10n';
+import { inPlush, isDrawn } from '../core/Plush';
 import { DrawnAgent } from '../ui/Avatars';
 import { Presence, feminine, presence as presenceOf } from '../ui/Presence';
 import { Empty, Screen, TopBar } from '../ui/Scaffolds';
@@ -340,18 +341,31 @@ function AgentHero({ store, a }: { store: Store; a: Agent }) {
       }}
     >
       <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-        {a.avatar != null && a.picture == null && a.kind !== 'tuca' ? (
-          <View style={[{ width: 100, height: 100, borderRadius: 34, backgroundColor: T.panel }, shadow]}>
-            <View style={{ flex: 1, borderRadius: 34, overflow: 'hidden', backgroundColor: T.panel }}>
-              <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundImage: `linear-gradient(to bottom right, ${alpha(tint, 0.3)}, ${alpha(tint, 0.12)})` }} />
-              <DrawnAgent agent={a} live mood={working ? 'thinking' : 'idle'} follow style={{ position: 'absolute', left: 9, top: 9, right: 9, bottom: 9 }} />
+        {(() => {
+          const asks = store.pendingApprovals.some((p) => p.agentId === a.id) || store.asked.some((q) => q.agentId === a.id);
+          if (inPlush(a)) {
+            return (
+              <View style={{ width: 100, height: 100 }}>
+                <DrawnAgent agent={a} live mood={working ? 'thinking' : 'idle'} asks={asks} follow style={{ position: 'absolute', left: -9, top: -9, right: -9, bottom: -9 }} />
+              </View>
+            );
+          }
+          if (isDrawn(a)) {
+            return (
+              <View style={[{ width: 100, height: 100, borderRadius: 34, backgroundColor: T.panel }, shadow]}>
+                <View style={{ flex: 1, borderRadius: 34, overflow: 'hidden', backgroundColor: T.panel }}>
+                  <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundImage: `linear-gradient(to bottom right, ${alpha(tint, 0.3)}, ${alpha(tint, 0.12)})` }} />
+                  <DrawnAgent agent={a} live mood={working ? 'thinking' : 'idle'} follow style={{ position: 'absolute', left: 9, top: 9, right: 9, bottom: 9 }} />
+                </View>
+              </View>
+            );
+          }
+          return (
+            <View style={[{ borderRadius: 34, backgroundColor: T.panel }, shadow]}>
+              <AgentFace agent={a} size={100} />
             </View>
-          </View>
-        ) : (
-          <View style={[{ borderRadius: 34, backgroundColor: T.panel }, shadow]}>
-            <AgentFace agent={a} size={100} />
-          </View>
-        )}
+          );
+        })()}
         {working ? <WorkingRing color={tint} corner={40} width={3} size={112} style={{ position: 'absolute', left: -6, top: -6 }} /> : null}
       </View>
       <Text style={[display(30, 'black'), { color: T.text, marginTop: 14 }]}>{a.name}</Text>
