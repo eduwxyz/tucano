@@ -131,6 +131,7 @@ export interface State {
   node: NodeInfo | null // this computer's lines to the servers it's lent to (Settings › Servers), as they change
   ready: boolean
   threadSeen: Record<string, number> // thread root id → when I last had it open (what came after is new)
+  openThreads: Record<string, string> // conversation id → the thread open in it, to reopen when it's back
   navOpen: boolean // on a phone, the sidebar slid in over the view
   view: View | null
   recents: string[]
@@ -224,6 +225,7 @@ let state: State = {
   node: null,
   ready: false,
   threadSeen: loadSeen(),
+  openThreads: {},
   wikiRev: 0,
   whatsappRev: 0,
   docsRev: 0,
@@ -850,6 +852,7 @@ function apply(e: CoreEvent): void {
         const first = left.find((c) => c.kind === 'channel') ?? left[0]
         const { [e.id]: _gone, ...messages } = s.messages
         const { [e.id]: _from, ...history } = s.history
+        const { [e.id]: _thread, ...openThreads } = s.openThreads
         // Never walk back (or forward) into a conversation that no longer exists.
         const notGone = (v: View): boolean => !(v.kind === 'conversation' && v.id === e.id)
         return {
@@ -858,6 +861,7 @@ function apply(e: CoreEvent): void {
           miniApps: s.miniApps.filter((a) => a.conversationId !== e.id),
           messages,
           history,
+          openThreads,
           navBack: s.navBack.filter(notGone),
           navForward: s.navForward.filter(notGone),
           view: here ? (first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }) : s.view,
@@ -870,10 +874,12 @@ function apply(e: CoreEvent): void {
         const gone = new Set(e.ids)
         // Its thread closes with it, and the files that went leave the lists.
         const open = s.panel?.kind === 'thread' && gone.has(s.panel.id)
+        const threadsGone = Object.values(s.openThreads).some((root) => gone.has(root))
         return {
           ...s,
           messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) },
           artifacts: s.artifacts.filter((a) => !e.artifacts.includes(a.id)),
+          ...(threadsGone ? { openThreads: Object.fromEntries(Object.entries(s.openThreads).filter(([, root]) => !gone.has(root))) } : {}),
           ...(open ? { panel: null, panelWide: false } : {})
         }
       }
@@ -1215,6 +1221,20 @@ const NAV_STEPS = 50 // how far back the history goes
 // back lands on the conversation itself, not on some old message.
 const cleanView = (v: View): View => (v.kind === 'conversation' ? { kind: 'conversation', id: v.id } : v)
 
+// The thread a panel shows, directly or under the file or service covering it.
+const threadShown = (panel: Panel | null, under: Panel | null): string | undefined =>
+  panel?.kind === 'thread' ? panel.id : under?.kind === 'thread' ? under.id : undefined
+
+// Remember the thread open in the conversation being left, and reopen the thread of the one entered.
+const panelsFor = (s: State, view: View | undefined): Pick<State, 'openThreads' | 'panel' | 'panelWide'> => {
+  const left = s.view?.kind === 'conversation' ? s.view.id : ''
+  const thread = left ? threadShown(s.panel, s.panelUnder) : undefined
+  const rest = left ? Object.fromEntries(Object.entries(s.openThreads).filter(([id]) => id !== left)) : s.openThreads
+  const openThreads = thread ? { ...rest, [left]: thread } : rest
+  const reopen = view?.kind === 'conversation' ? openThreads[view.id] : undefined
+  return { openThreads, panel: reopen ? { kind: 'thread', id: reopen } : null, panelWide: false }
+}
+
 // Every navigation goes here: the current screen steps into the back stack, and the forward
 // stack (a branch we went back from) clears — the same screen again keeps both, like Slack.
 // The Tuca builder is an overlay, not a step: opening it leaves the history alone, closing it
@@ -1233,7 +1253,7 @@ export const navigate = (view: View): void =>
       navOpen: false,
       navBack: push ? [...s.navBack, cleanView(push)].slice(-NAV_STEPS) : s.navBack,
       navForward: opening || returning || same ? s.navForward : [],
-      ...(same ? {} : { panel: null, panelWide: false }),
+      ...(same ? {} : panelsFor(s, view)),
       conversations:
         view.kind === 'conversation' ? s.conversations.map((c) => (c.id === view.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1244,7 +1264,7 @@ export const navigate = (view: View): void =>
 export const goBack = (): void =>
   set((s) => {
     // On the Tuca's screen, back closes it: to where it was opened from, which was never a step.
-    if (s.view?.kind === 'tuca' && s.view.from) return { ...s, view: s.view.from, navOpen: false, panel: null, panelWide: false }
+    if (s.view?.kind === 'tuca' && s.view.from) return { ...s, view: s.view.from, navOpen: false, ...panelsFor(s, s.view.from) }
     const prev = s.navBack.at(-1)
     if (!prev || !s.view) return s
     return {
@@ -1253,8 +1273,7 @@ export const goBack = (): void =>
       navBack: s.navBack.slice(0, -1),
       navForward: [...s.navForward, cleanView(s.view)].slice(-NAV_STEPS),
       navOpen: false,
-      panel: null,
-      panelWide: false,
+      ...panelsFor(s, prev),
       conversations:
         prev.kind === 'conversation' ? s.conversations.map((c) => (c.id === prev.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1271,8 +1290,7 @@ export const goForward = (): void =>
       navForward: s.navForward.slice(0, -1),
       navBack: [...s.navBack, cleanView(s.view)].slice(-NAV_STEPS),
       navOpen: false,
-      panel: null,
-      panelWide: false,
+      ...panelsFor(s, next),
       conversations:
         next.kind === 'conversation' ? s.conversations.map((c) => (c.id === next.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1646,12 +1664,19 @@ export const openLocal = (messageId: string, path: string, how: 'open' | 'reveal
 // A file, a service or a browser opened from a thread takes the thread's place beside the conversation;
 // what it covered is kept, so closing it goes back there instead of closing everything.
 export const openPanel = (panel: Panel | null): void =>
-  set((s) => ({
-    ...s,
-    panel,
-    panelWide: panel ? s.panelWide : false,
-    panelUnder: panel && panel.kind !== 'thread' ? (s.panel?.kind === 'thread' ? s.panel : s.panel && s.panelUnder) : null
-  }))
+  set((s) => {
+    const panelUnder = panel && panel.kind !== 'thread' ? (s.panel?.kind === 'thread' ? s.panel : s.panel && s.panelUnder) : null
+    const here = s.view?.kind === 'conversation' ? s.view.id : ''
+    const thread = threadShown(panel, panelUnder)
+    const rest = here ? Object.fromEntries(Object.entries(s.openThreads).filter(([id]) => id !== here)) : s.openThreads
+    return {
+      ...s,
+      panel,
+      panelWide: panel ? s.panelWide : false,
+      panelUnder,
+      openThreads: here && thread ? { ...rest, [here]: thread } : rest
+    }
+  })
 // The panel's close: back to the thread under it, if there is one.
 export const closePanel = (): void => {
   const under = getState().panelUnder
