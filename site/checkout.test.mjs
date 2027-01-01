@@ -27,7 +27,7 @@ function fakeStripe(calls) {
   }
 }
 
-test('8 people with AI, monthly in reais: base + 3 extra people + 8 AI seats, and the order in the metadata', async () => {
+test('8 people with AI, monthly in reais: base (5 people) + 3 extra people + 8 AI seats, and the order in the metadata', async () => {
   const calls = []
   fakeStripe(calls)
   const r = await call({ seats: 8, ai: true, period: 'm', lang: 'pt' })
@@ -49,8 +49,8 @@ test('8 people with AI, monthly in reais: base + 3 extra people + 8 AI seats, an
   assert.equal(f.get('cancel_url'), 'https://tucano.sh/#plano-empresas')
 })
 
-test('5 people or fewer, no AI: only the base line; yearly in dollars uses the yearly USD prices', async () => {
-  const f = sessionFields(order({ seats: 3, ai: false, period: 'm', lang: 'pt' }), { base: 'b', seat: 's', ai: 'a' }, 'https://tucano.sh')
+test('10 people or fewer, no AI: only the base line; yearly in dollars uses the yearly USD prices', async () => {
+  const f = sessionFields(order({ seats: 10, ai: false, period: 'm', lang: 'pt' }), { base: 'b', seat: 's', ai: 'a' }, 'https://tucano.sh')
   assert.equal(f.get('line_items[0][price]'), 'b')
   assert.equal(f.get('line_items[1][price]'), null)
   const calls = []
@@ -62,6 +62,19 @@ test('5 people or fewer, no AI: only the base line; yearly in dollars uses the y
   assert.equal(body.get('line_items[1][quantity]'), '7')
   assert.equal(body.get('line_items[2][quantity]'), '12')
   assert.equal(body.get('success_url'), 'https://tucano.sh/en/pro/thanks/?session_id={CHECKOUT_SESSION_ID}')
+})
+
+test('the base covers 10 people without the AI, and 5 with it', () => {
+  const lines = (o) => {
+    const f = sessionFields(order({ period: 'm', lang: 'pt', ...o }), { base: 'b', seat: 's', ai: 'a' }, 'https://tucano.sh')
+    return [0, 1, 2].map((i) => f.get(`line_items[${i}][price]`) && `${f.get(`line_items[${i}][price]`)}${f.get(`line_items[${i}][quantity]`)}`).filter(Boolean).join(' ')
+  }
+  assert.equal(lines({ seats: 10, ai: false }), 'b1')
+  assert.equal(lines({ seats: 11, ai: false }), 'b1 s1')
+  assert.equal(lines({ seats: 15, ai: false }), 'b1 s5')
+  assert.equal(lines({ seats: 5, ai: true }), 'b1 a5')
+  assert.equal(lines({ seats: 6, ai: true }), 'b1 s1 a6')
+  assert.equal(lines({ seats: 10, ai: true }), 'b1 s5 a10')
 })
 
 test('anything outside the plan is refused before Stripe is called', async () => {

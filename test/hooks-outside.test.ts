@@ -10,6 +10,7 @@ import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { bearerOk, deliveriesOf, githubOk, linearOk, serviceOf, signatureOk, sourceOf, standardOk, stripeOk } from '../src/core/hook-checks'
+import { MAX_EVENT_CHARS } from '../src/core/event-body'
 import { newCreds, openSealed, RelayLink, type RelayLinkOptions } from '../src/core/hook-relay'
 import { FLOOD, OutsideHooks, PER_MINUTE } from '../src/core/hooks-outside'
 import { Routines } from '../src/core/routines'
@@ -285,6 +286,40 @@ describe('a routine’s address from outside', () => {
     expect(replies()[0]!.run?.outside).toBe(true)
     expect(hooks.calls(r.id).calls[0]).toMatchObject({ result: 'fired', from: 'GitHub · push', ip: '203.0.113.9' })
     expect(outside(r.id)?.service).toBe('github')
+  })
+
+  it('GitHub: a comment on an issue arrives whole, past the API links GitHub fills its calls with', async () => {
+    const r = create()
+    const o = await open(r)
+    const api = 'https://api.github.com/repos/acme/shop'
+    const links = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`k${i}_url`, `${api}/some/long/enough/path/${i}{/sha}`]))
+    const payload = {
+      action: 'created',
+      issue: { url: `${api}/issues/7`, html_url: 'https://github.com/acme/shop/issues/7', node_id: 'NODE', number: 7, title: 'Slow report', ...links },
+      repository: { full_name: 'acme/shop', url: api, ...links },
+      comment: { url: `${api}/issues/comments/1`, html_url: 'https://github.com/acme/shop/issues/7#issuecomment-1', body: 'Could you redo THE-REPORT?' }
+    }
+    const raw = JSON.stringify(payload)
+    expect(raw.length).toBeGreaterThan(20_000)
+    expect((await hooks.receive(o.id, 'server', { headers: { ...auth, 'x-github-event': 'issue_comment' }, body: body(raw) })).status).toBe(202)
+    await settle()
+    const { prompt } = turns[0]!
+    const event = prompt.slice(prompt.indexOf('<evento>'), prompt.indexOf('</evento>'))
+    expect(event).toContain('Could you redo THE-REPORT?')
+    expect(event).toContain('https://github.com/acme/shop/issues/7#issuecomment-1')
+    expect(event).not.toContain('api.github.com')
+    expect(prompt).not.toContain('foi cortado')
+  })
+
+  it('a call too long for the agent says how much of it is missing', async () => {
+    const r = create()
+    const o = await open(r)
+    expect((await hooks.receive(o.id, 'server', { headers: auth, body: body('a'.repeat(MAX_EVENT_CHARS) + 'z'.repeat(1_234)) })).status).toBe(202)
+    await settle()
+    const { prompt } = turns[0]!
+    expect(prompt).not.toContain('zzz')
+    // Outside the event's own text, which whoever sent it wrote.
+    expect(prompt.slice(prompt.indexOf('</evento>'))).toMatch(/foi cortado.*1234 caracteres/s)
   })
 
   it('the same delivery within 24 h fires once', async () => {

@@ -36,6 +36,12 @@ event retains the pending note and retries with exponential backoff up to an hou
 channel configured the note stays pending. After delivery only a completion marker remains
 for 30 days. The event ID is also the email idempotency key and the phone alert UID.
 
+## Your Tucanos
+
+`tucano.sh/entrar/` opened by itself lists the Tucanos we host that an email is in. The site keeps only where the email signed in or
+bought (`account_places`) and asks each of them when the list opens (`tucanos.js`, answered by `src/server/account.ts`), so a server
+from before 0.9.4 shows as not answering. Before the first deploy with it, run `supabase/migrations/0009_conta_lugares.sql`.
+
 ## Panels
 
 What the app shows with no update is written at `tucano.sh/paineis/` ([docs/panels.md](../docs/panels.md)). `build.mjs` builds that page

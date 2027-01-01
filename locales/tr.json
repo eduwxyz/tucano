@@ -2759,6 +2759,8 @@
   "ui.conversation.savedNSkills": "{n} skill kaydetti",
   "ui.conversation.savedTheSkillName": "{name} skill'ini {isNew, select, true {oluşturdu} other {değiştirdi}}",
   "ui.conversation.seeInSkills": "Skills'te gör",
+  "ui.dayDividers.today": "Bugün",
+  "ui.dayDividers.yesterday": "Dün",
   "ui.decisions.agent": "Ajan",
   "ui.decisions.anotherStep": "Başka bir adım…",
   "ui.decisions.answered": "Yanıtlandı",
@@ -9077,5 +9079,10 @@
   "ui.usageSetting.neverWhatYouWrite": "Yazdıkların, verdiğin adlar, dosyaların ve kim olduğun asla gönderilmez. İznin olursa şunlar gönderilir:",
   "ui.usageSetting.goesThePath": "Kullandığın ekranlar ve düğmeler, sırasıyla",
   "ui.usageSetting.goesTheKind": "Tema, yapay zekâ modellerinin adları ve bilgisayarının türü (çip, bellek ve ekran)",
-  "ui.usageSetting.goesTheWork": "Ajanların yaptığı görev sayısı ve görünen hatalar"
+  "ui.usageSetting.goesTheWork": "Ajanların yaptığı görev sayısı ve görünen hatalar",
+  "core.connectors.googleDoesntKnowThisAddress": "Google oturum açmayı engelledi: istemcinde bu Tucano'nun adresi yok. Google Cloud'da {web, select, true {istemciyi aç, Yetkili yönlendirme URI'leri bölümüne {url} adresini ekle} other {Masaüstü uygulaması türünde bir istemci oluştur, kimliğini ve gizli değerini Google uygulaman bölümüne kaydet}} ve yeniden dene. Google'ın bunu görmesi birkaç dakika sürebilir.",
+  "shared.connectorCatalog.underApplicationTypeWeb": ": Uygulama türü bölümünde Web uygulaması'nı seç; Yetkili yönlendirme URI'leri bölümüne {redirectUrl} adresini ekle; “Bu istemciyi yapay zekâ destekli bir ajan için kullan” kutusunu işaretle (işaretlemezsen Google bağlayıcıları reddeder) ve Oluştur'a tıkla.",
+  "ui.connectorStore.copyTheAddress": "Adresi kopyala",
+  "ui.connectorStore.copied": "Kopyalandı",
+  "ui.connectorStore.iCouldntCopy": "Kopyalayamadım. Yukarıdaki adresi seç."
 }
