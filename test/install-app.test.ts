@@ -62,6 +62,17 @@ describe.skipIf(process.platform === 'win32')('installing the built app', () => 
     expect(readdirSync(apps)).toEqual(['Tucano.app'])
   })
 
+  it('shows a search of the Mac no other name for the app', () => {
+    put(join(apps, 'Tucano.app/Contents/version'), 'old')
+    // What can be seen in Applications at each step: `ls` leaves out hidden names, and so does a search.
+    const look = `ls "${apps}" >> "${dir}/names"`
+    command('ditto', `mkdir -p "$2" && cp -R "$1/." "$2/"; ${look}`)
+    command('mv', `/bin/mv "$@"; ${look}`)
+    expect(install().status).toBe(0)
+    const names = readFileSync(join(dir, 'names'), 'utf8').split('\n').filter(Boolean)
+    expect([...new Set(names)]).toEqual(['Tucano.app'])
+  })
+
   it('replaces the app only once it has closed', () => {
     put(join(apps, 'Tucano.app/Contents/version'), 'old')
     // Open until asked to quit, and with the old version in place all that time.
@@ -92,7 +103,7 @@ describe.skipIf(process.platform === 'win32')('installing the built app', () => 
 
   it('puts the installed app back when the new one cannot take its place', () => {
     put(join(apps, 'Tucano.app/Contents/version'), 'old')
-    command('mv', 'case "$1" in *.installing) exit 1 ;; *) exec /bin/mv "$@" ;; esac')
+    command('mv', 'case "$1" in *.installing.app) exit 1 ;; *) exec /bin/mv "$@" ;; esac')
     expect(install().status).toBe(1)
     expect(read('Contents/version')).toBe('old')
     expect(readdirSync(apps)).toEqual(['Tucano.app'])

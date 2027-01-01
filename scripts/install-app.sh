@@ -8,8 +8,9 @@ set -e
 APP=/Applications/Tucano.app
 OLD=/Applications/agent-desk.app
 BUILT="$HOME/Library/Caches/tucano/dist/mac-arm64/Tucano.app"
-STAGED="$APP.installing"
-PREVIOUS="$APP.previous"
+# Hidden names: a search of the Mac would list the app, and the helpers inside it, under any other name it saw here.
+STAGED=/Applications/.Tucano.installing.app
+PREVIOUS=/Applications/.Tucano.previous.app
 running() { pgrep -f "$APP/Contents/MacOS/Tucano\$" >/dev/null || pgrep -f "$OLD/Contents/MacOS/agent-desk\$" >/dev/null; }
 # Stopped halfway, the app that was there goes back.
 finish() {
