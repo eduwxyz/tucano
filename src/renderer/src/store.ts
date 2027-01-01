@@ -1225,12 +1225,20 @@ const cleanView = (v: View): View => (v.kind === 'conversation' ? { kind: 'conve
 const threadShown = (panel: Panel | null, under: Panel | null): string | undefined =>
   panel?.kind === 'thread' ? panel.id : under?.kind === 'thread' ? under.id : undefined
 
+// The map with one conversation's thread remembered, or the same map when nothing changes.
+const withOpenThread = (openThreads: Record<string, string>, id: string, thread: string | undefined): Record<string, string> => {
+  if (!id || openThreads[id] === thread) return openThreads
+  const next = { ...openThreads }
+  if (thread) next[id] = thread
+  else delete next[id]
+  return next
+}
+
 // Remember the thread open in the conversation being left, and reopen the thread of the one entered.
 const panelsFor = (s: State, view: View | undefined): Pick<State, 'openThreads' | 'panel' | 'panelWide' | 'panelUnder'> => {
   const left = s.view?.kind === 'conversation' ? s.view.id : ''
   const thread = left ? threadShown(s.panel, s.panelUnder) : undefined
-  const rest = left ? Object.fromEntries(Object.entries(s.openThreads).filter(([id]) => id !== left)) : s.openThreads
-  const openThreads = thread ? { ...rest, [left]: thread } : rest
+  const openThreads = withOpenThread(s.openThreads, left, thread)
   const reopen = view?.kind === 'conversation' ? openThreads[view.id] : undefined
   return { openThreads, panel: reopen ? { kind: 'thread', id: reopen } : null, panelWide: false, panelUnder: null }
 }
@@ -1667,14 +1675,12 @@ export const openPanel = (panel: Panel | null): void =>
   set((s) => {
     const panelUnder = panel && panel.kind !== 'thread' ? (s.panel?.kind === 'thread' ? s.panel : s.panel && s.panelUnder) : null
     const here = s.view?.kind === 'conversation' ? s.view.id : ''
-    const thread = threadShown(panel, panelUnder)
-    const rest = here ? Object.fromEntries(Object.entries(s.openThreads).filter(([id]) => id !== here)) : s.openThreads
     return {
       ...s,
       panel,
       panelWide: panel ? s.panelWide : false,
       panelUnder,
-      openThreads: here && thread ? { ...rest, [here]: thread } : rest
+      openThreads: withOpenThread(s.openThreads, here, threadShown(panel, panelUnder))
     }
   })
 // The panel's close: back to the thread under it, if there is one.
