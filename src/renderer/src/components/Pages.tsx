@@ -1,11 +1,9 @@
-import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
+import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
 import { squarePicture } from '../picture-file'
+import { ownClick } from '../repeat-click'
 import { useWorkspacePicture } from './PersonPicture'
-import { SidebarParts, WorkspaceMark } from './Workspaces'
-import { SkinPicker } from './SkinPicker'
-import { useDesktopLayout, type Density } from './DesktopBar'
-import { isHolidaySeason } from '../../../shared/holiday'
-import { L, LANGS, langName, locale } from '../../../shared/lang'
+import { WorkspaceMark } from './Workspaces'
+import { L, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { lentWords } from '../lent'
 import { WORKPLACES, workplaceOf, workplaceOnGrant, type Workplace } from '../../../shared/workplace'
@@ -19,14 +17,13 @@ import { DocInboxSections } from './docs/DocInbox'
 import { AgentVaultKeys, AgentVaultLogins } from './Vault'
 import { COFRE } from '../../../shared/vault'
 import {
-  isLeve,
   agentById,
   harnessNoticeSeen,
   getState,
+  goBack,
   navigate,
   newAgentDraft,
   openDm,
-  refreshEngines,
   saveAgent,
   settleDraft,
   toast,
@@ -37,20 +34,13 @@ import {
   lendFolder,
   openExternal,
   stopService,
-  addConnector,
   authorizeConnector,
-  reconnectConnector,
-  setConnectorGitHub, setConnectorToken,
-  setConnectorScope,
-  setConnectorTimeout,
   isPersonal,
   sharesConnectors,
-  removeConnector,
-  updateTool,
   shareComputer,
   updateSettings,
-  setViewMode,
-  setBrowserProxy, setClassifierKey,
+  setBrowserProxy,
+  setClassifierKey,
   browserAction,
   browserProfiles,
   setTelegramToken,
@@ -65,12 +55,9 @@ import {
   EFFORTS,
   ENGINES,
   MAX_AGENT_ROUTINES,
-  RUN_BUDGET_PCT,
-  AUTO_CONTINUES,
   routineCap,
-  RUN_STALL_MINUTES,
   archiveAgent,
-  setGrant,
+  SETTINGS_SUB,
   setTab,
   saveSkill,
   skillApplies,
@@ -80,12 +67,10 @@ import {
   type AgentColor,
   type Message,
   type Connector,
-  type ConnectorAuth,
   type EngineId,
   type GrantLevel,
   type MemoryMode,
   type Skill,
-  type ToolClass,
   isTeam,
   reachable,
   voiceDownload,
@@ -100,57 +85,42 @@ import {
   restoreApply,
   restoreCancel,
   restoreInfo,
-  UNDO_HOURS,
   type BackupSummary,
   type RestorePreview
 } from '../store'
-import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
-import { WhatsAppPane } from './WhatsApp'
-import { UsageRow } from './UsageSetting'
+import { AdminOnly, OpenInAppButton } from './People'
 import { AgentWhatsApp } from './WhatsAppAgent'
-import { HarnessesPane } from './HarnessKeys'
-import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
 import { captchaAsked, computerOfRule, kindOfRule, toolAsks } from '../../../shared/always'
 import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, guardOf, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
-import { ConnectorEdit } from './ConnectorEdit'
-import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
+import { AccountPicker, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AgentHero } from './AgentHero'
+import { AgentHome, AgentRoutines } from './AgentHome'
+import { modelText } from './TeamRules'
 import { AppsCard } from './Apps'
-import { AgentModelsPanel } from './AgentModelsPanel'
 import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
-import { connectedCount, ConnectedServices, ConnectorIconPicker, ConnectorMarket, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
-import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
-import { GitHubSignIn } from './GitHubSignIn'
-import { CONNECTOR_TIMEOUT_DEFAULT_S, CONNECTOR_TIMEOUT_MAX_S, CONNECTOR_TIMEOUT_MIN_S } from '../../../shared/types'
+import { connectedCount, ConnectorTile } from './ConnectorStore'
 import { directReports, possibleBosses } from '../../../shared/org'
 import { ruleTool } from '../../../shared/classify'
-import { perCallTool } from '../../../shared/composio'
 import { accountLabel, ApprovalCard, QuestionCard, questionDrafts, toolWords } from './Conversation'
 import { ProposalCard } from './Tuca'
-import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type MenuState } from './Dialogs'
+import { confirmDeleteAgent, confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import type { AvatarDefinition } from 'open-bot-avatar'
 import { FACE } from '../../../shared/felt'
-import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens, UsageBar } from './ui'
+import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens } from './ui'
 import { Select } from './Select'
 import { AccessPill, type PillOption, type PillTone } from './AccessPill'
-import { UpdateSettings } from './Update'
-import { openFeedback } from './Feedback'
 import { STORE_SERVICES, type StoreService } from '../../../shared/store'
 import type { NotifyState } from '../rpc'
-import { hasServers, NodeCard, ServersCard } from './Servers'
-import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
-import { AccountCard } from './Account'
-import { SettingsGroups, SettingsJumps, SettingsResults, SettingsSubject, SettingsSubjectTitle, glideTo } from './SettingsLayout'
-import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, settingsTabAliases, settingsTabStructure, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
+import { SettingsSubjectTitle } from './SettingsLayout'
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, serviceAsked, MAX_RESERVES, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -368,7 +338,7 @@ const MEMORY_MODES = (): { value: MemoryMode; label: string; hint: string }[] =>
   { value: 'approve', label: L('ui.pages.asksForApproval'), hint: L('ui.pages.eachNewMemoryWaitsForYou') },
   { value: 'read', label: L('ui.pages.readOnly'), hint: L('ui.pages.usesMemoriesButDoesntKeep') }
 ]
-const LEVELS = (): PillOption<GrantLevel>[] => [
+export const LEVELS = (): PillOption<GrantLevel>[] => [
   { value: 'none', label: L('ui.pages.noAccess'), hint: L('ui.pages.levelNoneHint'), tone: 'off' },
   { value: 'read', label: L('ui.pages.read'), hint: L('ui.pages.levelReadHint'), tone: 'read' },
   { value: 'read_write', label: L('ui.pages.readAndWrite'), hint: L('ui.pages.levelWriteHint'), tone: 'write' }
@@ -377,13 +347,14 @@ const LEVELS = (): PillOption<GrantLevel>[] => [
 // A section of a settings page: its title with a "?" that holds what used to be the paragraph
 // under it, then its rows in one box. `bare`: what's inside draws its own box (a text area, a list).
 export function Section({ title, help, aside, lead, bare, children }: { title: string; help?: ReactNode; aside?: ReactNode; lead?: ReactNode; bare?: boolean; children: ReactNode }): ReactNode {
+  const page = useContext(SettingsSubjectTitle)
   return (
     <section className="lgroup">
-      <div className="lgroup__head">
+      {title !== page && <div className="lgroup__head">
         <h2>{title}</h2>
         {help && <Help about={title}>{help}</Help>}
         {aside && <span className="lgroup__aside">{aside}</span>}
-      </div>
+      </div>}
       {lead && <p className="lgroup__lead">{lead}</p>}
       <div className={bare ? 'lgroup__bare' : 'lgroup__box'}>{children}</div>
     </section>
@@ -512,7 +483,35 @@ const TYPED: (keyof Agent)[] = ['name', 'handle', 'role', 'instructions']
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'blocked'
 
-export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; draft?: Agent; fromMessage?: string }): ReactNode {
+// Where an agent's page can be: its first screen, one line per thing, or what is behind one of them. Kept in the
+// store (tabs.agent), so a link can open it there.
+export type AgentPlace = 'instrucoes' | 'modelo' | 'autonomia' | 'conectores' | 'internet' | 'computador' | 'canais' | 'skills' | 'memoria' | 'rotinas'
+const AGENT_PLACES = (): Record<AgentPlace, string> => ({
+  instrucoes: L('ui.pages.instructions'),
+  modelo: L('ui.agentHome.moreOfTheModel'),
+  autonomia: L('ui.agentHome.whatItAsksFirst'),
+  conectores: L('ui.pages.connectors'),
+  internet: L('ui.pages.webAndBrowser'),
+  computador: L('ui.set.computer'),
+  canais: L('ui.agentHome.channels'),
+  skills: 'Skills',
+  memoria: L('ui.agentHome.memories'),
+  rotinas: L('ui.pages.routines')
+})
+
+// An agent there is, in a window over the conversation; `onClose` closes it.
+export function AgentWindow({ id, onClose }: { id: string; onClose: () => void }): ReactNode {
+  const name = useStore((s) => agentById(s, id)?.name ?? '')
+  // The next one opens on its first screen.
+  useEffect(() => () => setTab('agent', ''), [])
+  return (
+    <Modal usage="agent" variant="form" title={name} onClose={onClose} className="cx-window set-window set-window--agent">
+      <AgentPage id={id} onClose={onClose} />
+    </Modal>
+  )
+}
+
+export function AgentPage({ id, draft: proposed, fromMessage, onClose }: { id?: string; draft?: Agent; fromMessage?: string; onClose?: () => void }): ReactNode {
   const existing = useStore((s) => (id ? agentById(s, id) : undefined))
   const agents = useStore((s) => s.agents)
   const engines = useStore((s) => s.settings.engines)
@@ -531,6 +530,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
+  const teamModel = useStore((s) => s.settings.defaultModel)
+  const teamLimit = useStore((s) => s.settings.defaultLimit)
   const defaults = { autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }
 
   const memberOf = (agentId: string): string[] => channels.filter((c) => c.members.includes(agentId)).map((c) => c.id)
@@ -539,7 +540,6 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [saveError, setSaveError] = useState('') // why the core refused it (a person's name, a taken @)
   const [handleTyped, setHandleTyped] = useState(false)
-  const [menu, setMenu] = useState<MenuState>(null)
   // Specializing: on a new agent, what it studies once created (null: it isn't); on one there is, the window.
   const [spec, setSpec] = useState<SpecialtyChoice | null>(null)
   const [specOpen, setSpecOpen] = useState(false)
@@ -654,9 +654,12 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const engine: EngineId = model?.engine ?? 'claude'
   const engineStatus = engines[engine]
 
-  // A new agent shows everything at once; an existing one, a tab at a time.
-  const tab = useTab('agent', AGENT_TABS())
-  const pane = (t: string): boolean => isNew || tab === t
+  // A new agent shows everything at once; an existing one, its first screen or what is behind one of its lines.
+  const kept = useStore((s) => s.tabs['agent'])
+  const places = AGENT_PLACES()
+  const place = kept && kept in places ? (kept as AgentPlace) : undefined
+  const pane = (...of: AgentPlace[]): boolean => isNew || (!!place && of.includes(place))
+  const back = useStore((s) => s.view?.kind === 'agent' && s.view.back)
   const archived = !!existing?.archived
   // Agents are the admins': a member sees the page, changes nothing.
   const admin = useStore(amAdmin)
@@ -674,21 +677,11 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     requestAnimationFrame(() => document.getElementById('agent-rules')?.scrollIntoView?.({ block: 'center' }))
   }, [id])
 
-  // Another tab starts at its top. Once the head (with "Salvando…") scrolls away, the tabs bar,
-  // which stays on top, says it instead.
-  const below = useRef<HTMLSpanElement>(null)
-  const [headAway, setHeadAway] = useState(false)
+  // Another screen of it starts at its top.
+  const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    below.current?.closest('.page__scroll')?.scrollTo?.({ top: 0 })
-  }, [tab])
-  useEffect(() => {
-    const el = below.current
-    const root = el?.closest('.page__scroll')
-    if (!el || !root || typeof IntersectionObserver === 'undefined') return
-    const watch = new IntersectionObserver(([e]) => setHeadAway(!!e && !e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)), { root })
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [isNew])
+    if (scroller.current) scroller.current.scrollTop = 0
+  }, [place])
 
   const archive = (): void => {
     // The menu keeps this function from when it opened, and the name may have been saved since.
@@ -701,13 +694,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
       if (ok) void archiveAgent(draft.id, true)
     })
   }
-  const menuItems: MenuItem[] = [
-    ...(!isNew && !archived ? [{ label: L('ui.pages.openDm'), icon: 'thread' as const, onClick: () => void openDm(draft.id) }] : []),
-    ...(admin && !isNew && !archived && existing?.kind !== 'tuca' && existing?.specialty?.state !== 'studying' ? [{ label: L('ui.specialty.specialize'), icon: 'book' as const, onClick: () => setSpecOpen(true) }] : []),
-    ...(admin && !isNew && !archived ? [{ label: L('ui.pages.archive'), icon: 'archive' as const, onClick: archive }] : [])
-  ]
   const used = existing?.used ?? 0
-  const month = new Date().toLocaleDateString(locale(), { month: 'long' })
 
   const saveLine =
     saveError ? (
@@ -729,76 +716,81 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     ) : null
 
   const always = draft.autoApprove ?? []
-  return (
-    <Page
-      head={
-        <AgentHero
-          agent={draft}
-          isNew={isNew}
-          edits={admin && !existing?.deleted}
-          handleError={handleError}
-          back={!isNew && !archived ? { label: L('ui.pages.chatWithName', { name: draft.name }), onClick: () => void openDm(draft.id) } : undefined}
-          badge={
-            existing?.specialty &&
-            existing.specialty.state !== 'stopped' && (
-              <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
-                {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
-              </span>
-            )
-          }
-          saying={
-            isNew
-              ? saveError && (
-                  <span className="field__error" role="alert">
-                    {saveError}
-                  </span>
-                )
-              : admin && saveLine
-          }
-          action={
-            isNew
-              ? admin && (
-                  <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
-                    {L('ui.pages.createAgent')}
-                  </button>
-                )
-              : !archived && (
-                  <button className="btn btn--primary" data-use="agent_talk" onClick={() => void openDm(draft.id)}>
-                    <Icon name="bubble" size={15} /> {L('ui.pages.talk')}
-                  </button>
-                )
-          }
-          onMore={
-            menuItems.length > 0
-              ? (button) => {
-                  const r = button.getBoundingClientRect()
-                  setMenu({ x: r.right - 230, y: r.bottom + 4, items: menuItems })
-                }
-              : undefined
-          }
-          onType={(field, value) => {
-            if (field === 'handle') setHandleTyped(true)
-            // A new agent's @handle follows the name until you type one yourself.
-            patch({ [field]: value, ...(field === 'name' && isNew && !handleTyped ? { handle: slug(value) } : {}) })
-          }}
-          onLeave={() => timer.current && void flush()}
-          look={
-            <>
-              <span className="field__label">{L('ui.pages.color')}</span>
-              <ColorPicker agent={draft} patch={patch} />
-              <span className="field__label">{L('ui.pages.face')}</span>
-              <LookPicker agent={draft} patch={patch} />
-            </>
-          }
-        />
+  // The "?" of each page, by its title; on a new agent, which shows them all, by each section's.
+  const helps: Partial<Record<AgentPlace, ReactNode>> = {
+    instrucoes: L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name }),
+    conectores: (
+      <>
+        <p>{L('ui.pages.setEachConnectorsAccessLevel')}</p>
+        <p>{L('ui.pages.sensitiveToolsPublishing')}</p>
+      </>
+    ),
+    autonomia: L('ui.pages.howFarNameGoesOnItsOwnAnd', { name }),
+    internet: (
+      <>
+        <p>{L('ui.pages.webSearchUsesClaudeCodes')}</p>
+        <p>{L('ui.pages.ownBrowserAChromeOfItsOwn')}</p>
+        <p>{L('ui.pages.whatItDownloadsStaysInAFolder')}</p>
+      </>
+    ),
+    skills: L('ui.pages.recipesTheAgentFollowsIt', { name, hasName: !!name })
+  }
+  const hero = (
+    <AgentHero
+      agent={draft}
+      isNew={isNew}
+      edits={admin && !existing?.deleted}
+      handleError={handleError}
+      badge={
+        existing?.specialty &&
+        existing.specialty.state !== 'stopped' && (
+          <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
+            {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
+          </span>
+        )
       }
-    >
-      {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
-      {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
+      saying={
+        isNew &&
+        saveError && (
+          <span className="field__error" role="alert">
+            {saveError}
+          </span>
+        )
+      }
+      action={
+        isNew
+          ? admin && (
+              <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
+                {L('ui.pages.createAgent')}
+              </button>
+            )
+          : !archived && (
+              <button className="cx-pill" data-use="agent_talk" onClick={() => void openDm(draft.id)}>
+                {L('ui.pages.talk')}
+              </button>
+            )
+      }
+      onType={(field, value) => {
+        if (field === 'handle') setHandleTyped(true)
+        // A new agent's @handle follows the name until you type one yourself.
+        patch({ [field]: value, ...(field === 'name' && isNew && !handleTyped ? { handle: slug(value) } : {}) })
+      }}
+      onLeave={() => timer.current && void flush()}
+      look={
+        <>
+          <span className="field__label">{L('ui.pages.color')}</span>
+          <ColorPicker agent={draft} patch={patch} />
+          <span className="field__label">{L('ui.pages.face')}</span>
+          <LookPicker agent={draft} patch={patch} />
+        </>
+      }
+    />
+  )
+  const body = (
+    <>
       {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
       {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
-      <span ref={below} aria-hidden />
-      {!isNew && <Tabs page="agent" tabs={AGENT_TABS()} aside={admin && headAway ? saveLine : undefined} />}
+      {!isNew && !place && hero}
       {existing?.deleted ? (
         <div className="archived-banner">
           <Icon name="trash" size={15} />
@@ -826,9 +818,22 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
       )}
       {!admin && <div className="admin-only--lead"><AdminOnly>{L('ui.pages.onlyAnAdminChangesTheAgents')}</AdminOnly></div>}
       <fieldset className="member-lock" disabled={!admin || !!existing?.deleted}>
+        {existing && !place && (
+          <AgentHome
+            agent={draft}
+            used={used}
+            notes={notes}
+            always={always.length}
+            team={{ level: globalAutonomy ?? 'normal', model: teamModel, limit: teamLimit }}
+            patch={patch}
+            open={(to) => setTab('agent', to)}
+            onSpecialize={admin && !archived && existing.kind !== 'tuca' ? () => (existing.specialty ? setStudyOpen(true) : setSpecOpen(true)) : undefined}
+            onArchive={admin && !archived && !existing.deleted ? archive : undefined}
+          />
+        )}
         <div className="agent-sections">
-          {pane('perfil') && (
-            <Section bare title={L('ui.pages.whatNameDoes', { name: draft.name, hasName: !!draft.name })} help={L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}>
+          {pane('instrucoes') && (
+            <Section bare title={isNew ? L('ui.pages.whatNameDoes', { name: draft.name, hasName: !!draft.name }) : places.instrucoes} help={helps.instrucoes}>
               <textarea
                 className="instructions"
                 rows={3}
@@ -843,7 +848,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('perfil') && existing?.kind !== 'tuca' && (isNew ? admin : !!existing?.specialty) && (
+          {pane('instrucoes') && existing?.kind !== 'tuca' && (isNew ? admin : !!existing?.specialty) && (
             <Section
               title={L('ui.specialty.title')}
               help={L('ui.specialty.help', { name })}
@@ -855,14 +860,21 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('perfil') && (
+          {pane('modelo') && (
             <Section
-              title={L('ui.pages.modelAndLimit')}
+              title={isNew ? L('ui.pages.modelAndLimit') : L('ui.pages.model')}
               help={L('ui.pages.agentRunsInClaudeCodeCodex')}
             >
-              <Row label={L('ui.pages.model')} className="lrow--wide">
-                <ModelPicker value={draft.modelId} onChange={(modelId) => patch({ modelId })} />
-              </Row>
+              {!isNew && teamModel && (
+                <Row label={L('ui.teamRules.followTheTeam')} sub={L('ui.teamRules.todayTeam', { team: modelText(teamModel) })}>
+                  <Toggle label={L('ui.teamRules.followTheTeam')} on={!!draft.followsModel} onChange={(v) => patch(v ? { modelId: teamModel, followsModel: true } : { followsModel: false }, true)} />
+                </Row>
+              )}
+              {(isNew || !teamModel || !draft.followsModel) && (
+                <Row label={L('ui.pages.model')} className="lrow--wide">
+                  <ModelPicker value={draft.modelId} onChange={(modelId) => patch({ modelId, followsModel: isNew ? undefined : false })} />
+                </Row>
+              )}
               <div className="lrow lrow--picker">
                 <AccountPicker draft={draft} patch={patch} />
               </div>
@@ -879,8 +891,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   )}
                 </p>
               )}
-              {/* Cursor's models carry the effort in the name (…-high, …-xhigh): no separate pick. */}
-              {engine !== 'cursor' && (
+              {/* Cursor's models carry the effort in the name (…-high, …-xhigh): no separate pick. Grok Build's don't. */}
+              {(engine !== 'cursor' || engineStatus.grokBuild) && (
                 <Row label={L('ui.pages.reasoningEffort')} sub={L('ui.pages.moreEffortMeansLongerReasoning')}>
                   <div className="segmented" role="radiogroup" aria-label={L('ui.pages.reasoningEffort')}>
                     {EFFORTS.map((ef) => (
@@ -891,21 +903,10 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </div>
                 </Row>
               )}
-              <Row
+              {isNew && <Row
                 label={L('ui.pages.monthlyLimit')}
                 help={L('ui.pages.checkedBeforeEveryTurnAt', { name })}
-                sub={
-                  hasMonthlyLimit(draft.limit) ? (
-                    <span className="agent-usage">
-                      <UsageBar used={used} limit={draft.limit} />
-                      {L('ui.pages.usedOfLimitInMonth', { used: tokens(used), limit: tokens(draft.limit), month })}
-                    </span>
-                  ) : (
-                    <>
-                      {L('ui.pages.noLimitNameUsesWhatItNeeds', { name })} {!isNew && L('ui.pages.usedInMonth', { used: tokens(used), month })}
-                    </>
-                  )
-                }
+                sub={hasMonthlyLimit(draft.limit) ? undefined : L('ui.pages.noLimitNameUsesWhatItNeeds', { name })}
               >
                 {/* No limit unless the person sets one: a switch, and the figure only once it's on. */}
                 <span className="limit-field">
@@ -919,13 +920,13 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                     </span>
                   )}
                 </span>
-              </Row>
+              </Row>}
             </Section>
           )}
 
-          {/* What few people change, folded: it says what is in it. */}
-          {pane('perfil') && (
-            <MoreBox title={L('ui.pages.moreSettings')} sub={L('ui.pages.moreSettingsOfAnAgent')}>
+          {/* What few people change, folded on a new agent: it says what is in it. */}
+          {pane('modelo') && (
+            <Folded when={isNew} title={L('ui.pages.moreSettings')} sub={L('ui.pages.moreSettingsOfAnAgent')}>
               <Row label={L('ui.pages.maxEnabledRoutines')} sub={L('ui.pages.howManyRoutinesItCanHave')}>
                 <NumberInput aria-label={L('ui.pages.maxEnabledRoutines')} min={1} step={1} value={draft.maxRoutines ?? MAX_AGENT_ROUTINES} onChange={(n) => patch({ maxRoutines: routineCap(n) })} onBlur={() => timer.current && void flush()} className="input--short" />
               </Row>
@@ -937,7 +938,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 <Toggle label={L('ui.pages.oneReplyAtATime')} on={draft.oneAtATime === true} onChange={(v) => patch({ oneAtATime: v ? true : undefined }, true)} />
               </Row>
               <ReserveModel draft={draft} patch={patch} />
-            </MoreBox>
+            </Folded>
           )}
 
           {pane('canais') && (
@@ -970,7 +971,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {pane('canais') && draft.kind !== 'tuca' && <ReportsTo draft={draft} patch={patch} />}
 
-          {!isNew && pane('canais') && (
+          {!isNew && pane('skills') && (
             <AgentSkills agentId={draft.id} name={draft.name}>
               <Row label={L('ui.pages.itsSkillsApplyOnTheirOwn')} sub={draft.skillsAuto ? L('ui.pages.itsSkillsApplyOnTheirOwnOn') : L('ui.pages.itsSkillsApplyOnTheirOwnOff')}>
                 <Toggle label={L('ui.pages.itsSkillsApplyOnTheirOwn')} on={!!draft.skillsAuto} onChange={(v) => patch({ skillsAuto: v || undefined }, true)} />
@@ -981,17 +982,10 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           {/* Where it answers on WhatsApp: read and saved through admin-only calls, so only an admin sees it. */}
           {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentWhatsApp agent={existing} />}
 
-          {pane('ferramentas') && (
+          {pane('conectores') && (
             <Section
               title={L('ui.pages.connectors')}
-              help={
-                <>
-                  <p>{L('ui.pages.setEachConnectorsAccessLevel')}</p>
-                  <p>
-                    {L('ui.pages.sensitiveToolsPublishing')}
-                  </p>
-                </>
-              }
+              help={helps.conectores}
             >
               {connectors.length === 0 && !existing?.awaits?.length && (
                 <Row label={<span className="muted">{L('ui.pages.noConnectorsYet')}</span>}>
@@ -1002,7 +996,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   )}
                 </Row>
               )}
-              {connectors.map((c) => {
+              {connectors.filter((c) => !nodeOf(c.url)).map((c) => {
                 const level = draft.grants[c.id] ?? 'none'
                 const asking = c.tools.filter((t) => t.enabled && toolAsks(t, c.id, draft, defaults)).length
                 // With people: whose account each one is. One that is each person's has no state of its own to show.
@@ -1070,15 +1064,16 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('ferramentas') && (
+          {pane('autonomia') && (
             <Section
-              title={L('ui.pages.autonomy')}
-              help={L('ui.pages.howFarNameGoesOnItsOwnAnd', { name })}
+              title={isNew ? L('ui.pages.autonomy') : places.autonomia}
+              help={helps.autonomia}
             >
               <AutonomyRows
                 own={{ autonomy: draft.autonomy, actionRules: draft.actionRules, outsideGuard: draft.outsideGuard }}
                 inherited={defaults}
                 readOnly={!admin}
+                level={isNew}
                 onChange={(p) => patch(p, true)}
                 finerOpen={finerOpen}
                 onFiner={setFinerOpen}
@@ -1111,16 +1106,10 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('ferramentas') && (
+          {pane('internet') && (
             <Section
               title={L('ui.pages.webAndBrowser')}
-              help={
-                <>
-                  <p>{L('ui.pages.webSearchUsesClaudeCodes')}</p>
-                  <p>{L('ui.pages.ownBrowserAChromeOfItsOwn')}</p>
-                  <p>{L('ui.pages.whatItDownloadsStaysInAFolder')}</p>
-                </>
-              }
+              help={helps.internet}
             >
               <Row label={L('ui.pages.webSearch')}>
                 <Toggle label={L('ui.pages.webSearch')} on={draft.web !== false} onChange={(v) => patch({ web: v }, true)} />
@@ -1202,18 +1191,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('ferramentas') && (
-            <Section
-              title={L('ui.pages.computerApps')}
-              help={L('ui.pages.yourAppsNotesCalendarMail')}
-            >
-              <div className="lgroup__pad">
-                <AppsCard apps={draft.apps ?? []} onChange={(apps) => patch({ apps }, true)} />
-              </div>
-            </Section>
-          )}
-
-          {!isNew && pane('ferramentas') && (
+          {!isNew && pane('computador') && (
             <ComputerCard
               agentId={draft.id}
               name={draft.name || L('ui.pages.it')}
@@ -1232,7 +1210,18 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               }}
             />
           )}
-          {!isNew && pane('ferramentas') && draft.computer && (
+          {pane('computador') && !windowless() && (
+            <Section
+              title={L('ui.pages.computerApps')}
+              help={L('ui.pages.yourAppsNotesCalendarMail')}
+            >
+              <div className="lgroup__pad">
+                <AppsCard apps={draft.apps ?? []} onChange={(apps) => patch({ apps }, true)} />
+              </div>
+            </Section>
+          )}
+
+          {!isNew && pane('computador') && draft.computer && (
             <Section title={L('ui.pages.vaultKeys')} help={L('ui.pages.keysNameMayUseInItsCommands', { name })}>
               <div className="lgroup__pad">
                 <AgentVaultKeys agentId={draft.id} name={draft.name} />
@@ -1267,10 +1256,44 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               </Row>
             </Section>
           )}
+          {!isNew && pane('rotinas') && <AgentRoutines agentId={draft.id} />}
         </div>
       </fieldset>
-    </Page>
+    </>
   )
+  if (isNew) return <Page head={hero}>{body}</Page>
+  // One step back: from behind a line to the agent, and from the agent to Settings when it was opened there.
+  const out = place ? () => setTab('agent', '') : back ? goBack : undefined
+  return (
+    <section className="set set--agent">
+      <div className="set-pane">
+        <header className="set-head">
+          {out && (
+            <button type="button" className="icon-btn" aria-label={L('ui.connectors.back')} title={L('ui.connectors.back')} onClick={out}>
+              <Icon name="chevronBack" size={16} />
+            </button>
+          )}
+          <h2>{place ? places[place] : back ? L('ui.pages.settings') : ''}</h2>
+          {place && helps[place] && <Help about={places[place]}>{helps[place]}</Help>}
+          <span className="grow" />
+          {admin && saveLine}
+          {onClose && (
+            <button type="button" className="icon-btn" aria-label={L('ui.modal.close')} title={L('ui.modal.close')} onClick={onClose}>
+              <Icon name="x" size={16} />
+            </button>
+          )}
+        </header>
+        <div className="set-body" ref={scroller} key={place ?? 'home'}>
+          <SettingsSubjectTitle.Provider value={place ? places[place] : null}>{body}</SettingsSubjectTitle.Provider>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// What few people change: folded on a form that shows everything, a box like the others on a page of its own.
+function Folded({ when, title, sub, children }: { when: boolean; title: string; sub: string; children: ReactNode }): ReactNode {
+  return when ? <MoreBox title={title} sub={sub}>{children}</MoreBox> : <Section title={title}>{children}</Section>
 }
 
 const COMPUTER_STATE = (): Record<string, { label: string; tone: string }> => ({
@@ -1311,7 +1334,8 @@ export function whereSummary(o: { name: string; server: boolean; kind: ComputerC
   const places: string[] = []
   if (o.runs && o.kind === 'linux') places.push(o.server ? L('ui.pages.inAnIsolatedLinuxOnTheServer') : L('ui.pages.inAnIsolatedLinuxOnThisComputer'))
   if (o.runs && o.kind === 'mac') places.push(o.server ? L('ui.pages.rightOnTheServer2') : L('ui.pages.rightOnThisComputer'))
-  const onLent = o.lent.map((c) => L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
+  // The same computer twice (from before it was set up again) is said once, as the one that is on.
+  const onLent = o.lent.filter((c, i) => !o.lent.some((x, j) => x.name === c.name && (x.on === c.on ? j < i : x.on))).map((c) => L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
   const listed = (all: string[]): string => (all.length > 1 ? `${all.slice(0, -1).join(', ')}${L('ui.pages.and')}${all.at(-1)}` : (all[0] ?? ''))
   const list = listed([...places, ...onLent])
   // Two places to work and a choice between them (shared/workplace.ts): said as it was chosen.
@@ -1506,7 +1530,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant, where, o
             </button>
             {confirmErase ? (
               <>
-                <button className="btn btn--sm btn--danger" onClick={() => (computerAction(agentId, 'erase'), setConfirmErase(false))}>
+                <button className="btn btn--sm btn--danger" onClick={ownClick(() => (computerAction(agentId, 'erase'), setConfirmErase(false)))}>
                   {L('ui.pages.eraseEverythingIncludingWork')}
                 </button>
                 <button className="btn btn--sm btn--ghost" onClick={() => setConfirmErase(false)}>
@@ -1530,7 +1554,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant, where, o
 // On a server, the computers people lent it from the desktop app (docs/local-node.md): each is a connector of
 // its person's (an unset owner is the Tucano owner), named by who lent it; the viewer's own first.
 type Lent = Omit<Connector, 'mine'> & { owner: string; ownerName: string; mine: boolean } // `mine` here: lent by the viewer (a computer has no account of one's own)
-const lentComputers = (s: { connectors: Connector[]; people: { id: string; name: string; role: string }[]; you: string }): Lent[] => {
+export const lentComputers = (s: { connectors: Connector[]; people: { id: string; name: string; role: string }[]; you: string }): Lent[] => {
   const boss = s.people.find((p) => p.role === 'owner')?.id
   return s.connectors.flatMap((c) => {
     const node = nodeOf(c.url)
@@ -1553,7 +1577,8 @@ const agentsWith = (connectorId: string, agentId: string, on: boolean): string[]
 // How to lend a computer, where the person is: in the desktop app, one click to its Settings › Servers;
 // in a browser, what to open on the computer.
 function LendHint(): ReactNode {
-  const open = typeof window === 'undefined' ? undefined : window.tucano?.openLending
+  const app = typeof window === 'undefined' ? undefined : window.tucano
+  const open = app?.lending ? () => (setTab('settings', 'computador'), setTab(SETTINGS_SUB, ''), navigate({ kind: 'settings' })) : app?.openLending
   return (
     <div className="computer">
       <span className="muted small grow">
@@ -1615,7 +1640,7 @@ export function ComputerAgents({ connectorId }: { connectorId: string }): ReactN
 }
 
 // Connectors, on a server: the viewer's lent computers first, with the agents that use each, or how to lend one.
-function MyComputers(): ReactNode {
+export function MyComputers(): ReactNode {
   const mine = useStore(myComputers)
   if (!windowless()) return null
   return (
@@ -1647,9 +1672,11 @@ function MyComputers(): ReactNode {
 function LentRows({ grants, onGrant, children }: { grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void; children?: ReactNode }): ReactNode {
   const lent = useStore(lentComputers)
   const mine = lent.some((c) => c.mine)
+  // One that is off and this agent never had says nothing here: Settings › Computer has them all.
+  const shown = lent.filter((c) => c.status === 'connected' || (grants[c.id] ?? 'none') !== 'none')
   return (
     <>
-      {lent.map((c) => {
+      {shown.map((c) => {
         const has = (grants[c.id] ?? 'none') !== 'none'
         const live = c.status === 'connected'
         return (
@@ -1781,58 +1808,10 @@ export const confirmNoGuardrails = (): Promise<boolean> =>
 // follows them. `readOnly`: someone who only looks at the agent.
 type Autonomous = { autonomy?: Autonomy; actionRules?: ActionRules; outsideGuard?: boolean }
 
-function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { own: Autonomous; inherited?: Autonomous; perAgent?: boolean; readOnly?: boolean; onChange: (patch: Autonomous) => void }): ReactNode {
-  const level = own.autonomy
-  const effective: Autonomy = level ?? inherited?.autonomy ?? 'normal'
-  const guard = inherited ? guardOf(own, inherited) : guardOf(undefined, own)
-  const team = useStore(teamMode)
-  const pick = async (next: Autonomy | undefined): Promise<void> => {
-    if ((next ?? inherited?.autonomy) === 'free' && effective !== 'free') {
-      if (!(await confirmNoGuardrails())) return
-    }
-    onChange({ autonomy: next })
-  }
-  const options: (Autonomy | 'default')[] = perAgent ? ['default', ...AUTONOMY_LEVELS] : [...AUTONOMY_LEVELS]
-  const value = perAgent ? (level ?? 'default') : effective
-  // What a kind does when its own row says nothing: the level (the agent's or Settings'), then Settings' rule.
-  const base: Policy = perAgent ? { agentLevel: level, globalRules: inherited?.actionRules, globalLevel: inherited?.autonomy } : { globalLevel: own.autonomy }
-  return (
-    <div className="autonomy">
-      <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.pages.autonomy')}>
-        {options.map((o) => (
-          <button key={o} role="radio" aria-checked={value === o} className={value === o ? 'is-active' : ''} disabled={readOnly} onClick={() => value !== o && void pick(o === 'default' ? undefined : o)}>
-            {o === 'default' ? L('ui.pages.default') : autonomyLabel(o)}
-          </button>
-        ))}
-      </div>
-      <p className="muted small">
-        {autonomyHint(effective)}
-        {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
-        {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
-        {perAgent && !level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
-      </p>
-      <div className="key-row">
-        <Icon name="shield" />
-        <div className="grow">
-          <strong>{L('ui.pages.requireApprovalForIrreversible')}</strong>
-          <p className="muted small">
-            {L('ui.pages.emailAPageOrAnIssueCanCarry')}
-          </p>
-        </div>
-        <Toggle on={guard} onChange={(v) => !readOnly && onChange({ outsideGuard: v })} />
-      </div>
-      <details className="autonomy__rules">
-        <summary>{L('ui.pages.fineTuneActionByAction')}</summary>
-        <ActionRulesList rules={own.actionRules ?? {}} fallback={(k) => actionMode(k, base)} readOnly={readOnly} onChange={(actionRules) => onChange({ actionRules })} />
-      </details>
-    </div>
-  )
-}
-
 // The same choices on an agent's page, as rows: the level as a pick with what it means under its name
 // ("Padrão" follows Settings), the outside-content guard as a switch, then (children) the tools allowed
 // for good, and the rules action by action folded under a row.
-function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, children }: { own: Autonomous; inherited: Autonomous; readOnly?: boolean; onChange: (patch: Autonomous) => void; finerOpen: boolean; onFiner: (open: boolean) => void; children?: ReactNode }): ReactNode {
+function AutonomyRows({ own, inherited, level: levels, readOnly, onChange, finerOpen, onFiner, children }: { own: Autonomous; inherited: Autonomous; level: boolean; readOnly?: boolean; onChange: (patch: Autonomous) => void; finerOpen: boolean; onFiner: (open: boolean) => void; children?: ReactNode }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited.autonomy ?? 'normal'
   const guard = guardOf(own, inherited)
@@ -1848,7 +1827,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
   const label = L('ui.pages.requireApprovalForIrreversible2')
   return (
     <>
-      <Row
+      {levels && <Row
         label={L('ui.pages.level')}
         sub={
           <>
@@ -1867,7 +1846,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
           onChange={(v) => v && v !== (level ?? 'default') && void pick(v === 'default' ? undefined : (v as Autonomy))}
           options={[{ value: 'default', label: L('ui.pages.default') }, ...AUTONOMY_LEVELS.map((a) => ({ value: a, label: autonomyLabel(a) }))]}
         />
-      </Row>
+      </Row>}
       <Row
         label={label}
         help={L('ui.pages.emailAPageOrAnIssueCanCarry')}
@@ -1886,7 +1865,7 @@ const MODE_TONE: Record<ActionMode | 'default', PillTone> = { default: 'off', as
 
 // One row per action that matters, each with what the agent does about it. "Pelo nível" clears the row's own
 // rule: then the level decides, and where it says nothing (normal), the tool's class, as always.
-function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: ActionRules; fallback: (k: ActionKind) => ActionMode | undefined; readOnly?: boolean; onChange: (r: ActionRules) => void }): ReactNode {
+export function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: ActionRules; fallback: (k: ActionKind) => ActionMode | undefined; readOnly?: boolean; onChange: (r: ActionRules) => void }): ReactNode {
   const set = (k: ActionKind, m: ActionMode | undefined): void => {
     const next: ActionRules = { ...rules }
     if (m) next[k] = m
@@ -1926,9 +1905,9 @@ function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: Actio
   )
 }
 
-export function Card({ title, lead, action, section, children }: { title: string; lead?: string; action?: ReactNode; section?: SettingsSectionId; children: ReactNode }): ReactNode {
-  // Inside a settings subject the card is one of its groups: a small heading (left out when it only
-  // repeats the subject's name), its lead, and the rows in one box. The subject carries the anchor.
+export function Card({ title, lead, action, children }: { title: string; lead?: string; action?: ReactNode; children: ReactNode }): ReactNode {
+  // Inside Settings the card is one of its groups: a small heading (left out when it only repeats the
+  // page's name), its lead, and the rows in one box.
   const subject = useContext(SettingsSubjectTitle)
   if (subject !== null) {
     const named = title !== subject
@@ -1946,7 +1925,7 @@ export function Card({ title, lead, action, section, children }: { title: string
     )
   }
   return (
-    <div className="card" id={section ? `settings-${section}` : undefined} data-settings-section={section} tabIndex={section ? -1 : undefined}>
+    <div className="card">
       <div className="card__head">
         <div className="row row--between">
           <h2>{title}</h2>
@@ -2033,7 +2012,7 @@ export function Popover({ label, title, className = '', panelClass = '', disable
 let rulesFor: string | null = null
 export function openAgentRules(agentId: string): void {
   rulesFor = agentId
-  setTab('agent', 'ferramentas')
+  setTab('agent', 'autonomia')
   navigate({ kind: 'agent', id: agentId })
 }
 
@@ -2108,6 +2087,7 @@ export function approvalWhat(a: Approval): string {
   if (a.connectorId === COFRE) return typeof a.args['name'] === 'string' ? L('ui.pages.keyNome', { keyName: a.args['name'] }) : L('ui.pages.siteLogin')
   if (a.tool === ACCESS_REQUEST) return L('ui.pages.askForAccess')
   if (a.tool === CONNECT_ACCOUNT) return L('ui.pages.connectTheConnectornameAccount', { connectorName: a.connectorName })
+  if (serviceAsked(a)) return L('ui.connectors.connectService', { service: a.connectorName })
   if (a.connectorId === COMPUTADOR) return shellActions(String(a.args['command'] ?? '')).map(kindLabel).join(', ') || L('ui.pages.runACommand')
   if (a.tool === 'open_pr') return L('ui.pages.openAPullRequest')
   if (captchaAsked(a)) return L('ui.pages.solveTheCaptchaOf', { site: captchaAsked(a) })
@@ -2369,808 +2349,6 @@ export function InboxPage(): ReactNode {
   )
 }
 
-// ---------- Connectors ----------
-
-const CLASS_ORDER: ToolClass[] = ['read', 'write', 'sensitive']
-const CLASS_TONE: Record<ToolClass, PillTone> = { read: 'read', write: 'write', sensitive: 'ask' }
-const CLASS_HINT = (): Record<ToolClass, string> => ({ read: L('ui.pages.classReadHint'), write: L('ui.pages.classWriteHint'), sensitive: L('ui.pages.classSensitiveHint') })
-const CLASS_LABEL = (): Record<ToolClass, string> => ({ read: L('ui.pages.read2'), write: L('ui.pages.write'), sensitive: L('ui.pages.sensitive') })
-
-export const STATUS = (): Record<Connector['status'], { label: string; tone: string }> => ({
-  connected: { label: L('ui.pages.connected2'), tone: 'tag--ok' },
-  connecting: { label: L('ui.pages.connecting'), tone: '' },
-  needs_auth: { label: L('ui.pages.needsAuthorization2'), tone: 'tag--warn' },
-  error: { label: L('ui.pages.didntConnect'), tone: 'tag--danger' },
-  disconnected: { label: L('ui.pages.disconnected'), tone: 'tag--warn' }
-})
-
-// A server that comes inside Tucano has no command of its own to show: its name and version.
-const address = (c: Connector): string =>
-  c.kind === 'remote' ? (c.url ?? '') : isBuiltin(c.command) ? [`ms-365-mcp-server ${MS365_VERSION}`, ...(c.args ?? [])].join(' ') : [c.command, ...(c.args ?? [])].join(' ')
-
-// Parses an optional custom timeout input (in seconds); blank means the 120 s default.
-function parseTimeoutInput(raw: string): number | null {
-  const s = raw.trim()
-  if (!s) return null
-  if (!/^\d+$/.test(s))
-    throw new Error(
-      L('ui.pages.timeoutMustBeAWholeNumber', { connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })
-    )
-  const n = Number(s)
-  if (n < CONNECTOR_TIMEOUT_MIN_S || n > CONNECTOR_TIMEOUT_MAX_S)
-    throw new Error(
-      L('ui.pages.timeoutMustBeAWholeNumber', { connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })
-    )
-  return n
-}
-
-// Per-call timeout on a custom connector, editable without removing and re-adding it.
-function ConnectorTimeout({ c }: { c: Connector }): ReactNode {
-  const inputId = useId()
-  const current = c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : ''
-  const [value, setValue] = useState(current)
-  const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    setValue(c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : '')
-    setError(null)
-    setSaved(false)
-  }, [c.id, c.timeoutSeconds])
-  const dirty = value.trim() !== current
-  const apply = async (next: number | null): Promise<void> => {
-    setBusy(true)
-    setError(null)
-    setSaved(false)
-    try {
-      await setConnectorTimeout(c.id, next)
-      setValue(next !== null ? String(next) : '')
-      setSaved(true)
-    } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const submit = (): void => {
-    try {
-      const parsed = parseTimeoutInput(value)
-      void apply(parsed)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
-  return (
-    <form
-      className="connector-timeout"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!busy && dirty) submit()
-      }}
-    >
-      <label className="small" htmlFor={inputId}>
-        <strong>{L('ui.pages.callTimeoutS')}</strong>
-      </label>
-      <div className="row connector-timeout__row">
-        <input
-          id={inputId}
-          className="connector-timeout__input"
-          type="number"
-          min={CONNECTOR_TIMEOUT_MIN_S}
-          max={CONNECTOR_TIMEOUT_MAX_S}
-          step={1}
-          inputMode="numeric"
-          value={value}
-          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
-          onChange={(e) => (setValue(e.target.value), setError(null), setSaved(false))}
-        />
-        <button type="submit" className="btn btn--sm" disabled={busy || !dirty}>
-          {L('ui.pages.save')}
-        </button>
-        {c.timeoutSeconds !== undefined && (
-          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void apply(null)}>
-            {L('ui.pages.useDefault')}
-          </button>
-        )}
-        {saved && <span className="saved">{L('ui.pages.saved')}</span>}
-      </div>
-      <p className="muted small">
-        {L('ui.pages.defaultConnectortimeoutdefaults', { connectorTimeoutDefaultS: CONNECTOR_TIMEOUT_DEFAULT_S, connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })}
-      </p>
-      {error && <p className="note note--error">{error}</p>}
-    </form>
-  )
-}
-
-// The token of a connector, set or replaced without removing it (which would lose the agents' access).
-// A GitHub one can also sign in again by code, with Tucano's app.
-function ConnectorToken({ id, github = false }: { id: string; github?: boolean }): ReactNode {
-  const [pasting, setPasting] = useState(false)
-  const [token, setToken] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const save = (): void => {
-    setBusy(true)
-    setError(null)
-    setConnectorToken(id, token)
-      .then(() => setToken(''))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false))
-  }
-  const field = (
-    <div className="row">
-      <input className="grow" type="password" value={token} placeholder={L('ui.pages.tokenOrOpReplacesTheCurrent')} onChange={(e) => setToken(e.target.value)} />
-      <button className="btn btn--sm" disabled={busy || !token.trim()} onClick={save}>
-        {L('ui.pages.saveToken')}
-      </button>
-      {error && <span className="note note--error">{error}</span>}
-    </div>
-  )
-  if (!github) return field
-  // Signed in by code (or by a token): signing in again and choosing the repositories on GitHub side by side, the token behind a link.
-  return (
-    <div className="gh-sign-in__stack">
-      <div className="row gh-sign-in__actions">
-        <GitHubSignIn secondary label={L('ui.pages.signInWithGithubAgain')} finish={(attempt) => setConnectorGitHub(id, attempt)} />
-        <button type="button" className="btn btn--sm" onClick={() => openExternal(GITHUB_APP.install)}>
-          {L('ui.pages.chooseRepositories')}
-        </button>
-        {!pasting && (
-          <button type="button" className="link small" onClick={() => setPasting(true)}>
-            {L('ui.pages.useAToken')}
-          </button>
-        )}
-      </div>
-      {pasting && field}
-    </div>
-  )
-}
-
-export function ConnectorsPage(): ReactNode {
-  const connectors = useStore((s) => s.connectors)
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [agentId, setAgentId] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
-  const kept = useStore((s) => s.tabs['connectors'])
-  const open = connectors.find((c) => c.id === openId)
-  const admin = useStore(amAdmin)
-  const personal = connectors.some(isPersonal)
-
-  // Three ways into the same connectors: what's added (by service), who uses what (by agent), and the whole
-  // store to add more (Marketplace). With nothing added yet, the Marketplace is where the page starts.
-  const tab = kept === 'services' || kept === 'agents' || kept === 'market' ? kept : connectors.length || windowless() ? 'services' : 'market'
-  // Kept once chosen, so connecting the first service from the Marketplace doesn't move the page under the person.
-  useEffect(() => {
-    if (admin && kept !== tab) setTab('connectors', tab)
-  }, [admin, kept, tab])
-
-  // Connectors are the admins': a member sees which the agents have, and how they are. The ones that are
-  // each person's are theirs to connect too: "Minhas", on top, then the team's to read.
-  if (!admin)
-    return (
-      <Page
-        title={L('ui.pages.connectors')}
-        subtitle={
-          personal
-            ? L('ui.pages.servicesTheAgentsWorkWith')
-            : L('ui.pages.servicesTheTeamsAgentsWork')
-        }
-      >
-        <MyComputers />
-        {personal ? (
-          <MemberConnectors status={STATUS()} />
-        ) : connectors.length === 0 ? (
-          <p className="muted">{L('ui.pages.noConnectorsYet')}</p>
-        ) : (
-          <div className="table">
-            {connectors.map((c) => (
-              <div key={c.id} className="table__row">
-                <ConnectorTile c={c} size={20} />
-                <span className="grow">
-                  <strong>{c.name}</strong> <span className="muted small">· {L('ui.pages.toolscountTools2', { toolsCount: c.tools.filter((t) => t.enabled).length })}</span>
-                </span>
-                <span className={`tag ${STATUS()[c.status].tone}`}>{STATUS()[c.status].label}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <AdminOnly>{L('ui.pages.onlyAnAdminAddsAuthorizes')}</AdminOnly>
-      </Page>
-    )
-
-  const go = (t: string): void => (setTab('connectors', t), setQuery(''))
-  const market = tab === 'market'
-  return (
-    <Page
-      title={L('ui.pages.connectors')}
-      subtitle={market ? L('ui.pages.findNewServicesForYourTeam') : L('ui.pages.manageTheServicesYourAgentsUse')}
-      actions={
-        market ? (
-          <div className="row conn-actions">
-            <button className="btn" onClick={() => setImporting(true)}>
-              <Icon name="down" size={14} /> {L('ui.pages.importMcp')}
-            </button>
-            {!adding && (
-              <button className="btn" onClick={() => setAdding(true)}>
-                <Icon name="plus" size={14} /> {L('ui.pages.addCustom')}
-              </button>
-            )}
-          </div>
-        ) : (
-          <button className="btn btn--primary" onClick={() => go('market')}>
-            <Icon name="plus" size={14} /> {L('ui.pages.connect')}
-          </button>
-        )
-      }
-    >
-      <div className="tabs conn-tabs" role="tablist">
-        {(
-          [
-            ['services', L('ui.pages.byService')],
-            ['agents', L('ui.pages.byAgent')],
-            ['market', L('ui.pages.marketplace')]
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => go(id)}>
-            {label}
-          </button>
-        ))}
-        {!market && (
-          <label className="tabs__aside catalog__search conn-search">
-            <Icon name="search" size={14} />
-            <input type="text" value={query} placeholder={L('ui.pages.search')} aria-label={L('ui.pages.search')} onChange={(e) => setQuery(e.target.value)} />
-          </label>
-        )}
-      </div>
-      {adding && (
-        <AddConnector
-          onDone={(id) => {
-            setAdding(false)
-            if (id) setOpenId(id)
-          }}
-        />
-      )}
-      {tab === 'services' && (
-        <>
-          <MyComputers />
-          <ConnectedServices status={STATUS()} onManage={setOpenId} query={query} faces={(ids) => <AgentFaces ids={ids} />} onBrowse={() => go('market')} />
-        </>
-      )}
-      {tab === 'agents' && <AgentsAccess query={query} onOpen={setAgentId} onBrowse={() => go('market')} />}
-      {market && <ConnectorMarket onManage={setOpenId} />}
-      {importing && (
-        <Modal usage="connector_import" title={L('ui.pages.importMcp')} onClose={() => setImporting(false)} className="connector-modal">
-          <HarnessMcps onAdded={(id) => (setImporting(false), setOpenId(id))} />
-        </Modal>
-      )}
-      {open && <ConnectorDetails c={open} onClose={() => setOpenId(null)} />}
-      {agentId && <AgentAccessModal agentId={agentId} onOpen={(id) => (setAgentId(null), setOpenId(id))} onClose={() => setAgentId(null)} />}
-    </Page>
-  )
-}
-
-// The agents that can use something, as faces in a row: four at most, then "+n".
-function AgentFaces({ ids, max = 4 }: { ids: string[]; max?: number }): ReactNode {
-  const agents = useStore((s) => s.agents)
-  const shown = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => !!a)
-  if (!shown.length) return null
-  return (
-    <span className="conn-faces">
-      {shown.slice(0, max).map((a) => (
-        <span key={a.id} title={a.name}>
-          <AgentAvatar agent={a} size={22} still />
-        </span>
-      ))}
-      {shown.length > max && <span className="conn-faces__more">+{shown.length - max}</span>}
-    </span>
-  )
-}
-
-const liveAgents = (agents: Agent[]): Agent[] => agents.filter((a) => !a.archived && a.kind !== 'tuca')
-// The connectors an agent's access is set on here: a lent computer is chosen where the agent works, not here.
-const accessConnectors = (connectors: Connector[]): Connector[] => connectors.filter((c) => !nodeOf(c.url))
-
-// "Por agente": one tile per agent, with the services it can use. A click opens its access to each one.
-function AgentsAccess({ query, onOpen, onBrowse }: { query: string; onOpen: (id: string) => void; onBrowse: () => void }): ReactNode {
-  const agents = useStore((s) => liveAgents(s.agents))
-  const connectors = useStore((s) => accessConnectors(s.connectors))
-  const words = query.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-  const usesOf = (a: Agent): Connector[] => connectors.filter((c) => (a.grants[c.id] ?? 'none') !== 'none')
-  const shown = agents.filter((a) => !words || `${a.name} ${a.role} ${usesOf(a).map((c) => c.name).join(' ')}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(words))
-  if (!agents.length) return <p className="muted">{L('ui.pages.noAgentsYet')}</p>
-  if (!connectors.length)
-    return (
-      <div className="conn-empty">
-        <p className="muted">{L('ui.connectorStore.noServicesYet')}</p>
-        <button className="btn btn--primary" onClick={onBrowse}>
-          {L('ui.connectorStore.browseMarketplace')}
-        </button>
-      </div>
-    )
-  if (!shown.length) return <p className="muted small">{L('ui.connectorStore.nothingMatches', { query })}</p>
-  return (
-    <div className="conn-grid">
-      {shown.map((a) => {
-        const uses = usesOf(a)
-        return (
-          <div key={a.id} className="catalog__card is-mine conn-tile" role="button" tabIndex={0} onClick={() => onOpen(a.id)} onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(a.id))}>
-            <span className="conn-tile__head">
-              <AgentAvatar agent={a} size={40} still />
-              <span className="catalog__text">
-                <strong>{a.name}</strong>
-                <span className="small muted catalog__state">{L('ui.connectorStore.servicesCount', { n: uses.length })}</span>
-              </span>
-              <Icon name="chevron" size={14} />
-            </span>
-            <span className="conn-tile__foot small">
-              <span className="conn-faces">
-                {uses.slice(0, 5).map((c) => (
-                  <span key={c.id} title={c.name}>
-                    <ConnectorTile c={c} size={22} />
-                  </span>
-                ))}
-                {uses.length > 5 && <span className="conn-faces__more">+{uses.length - 5}</span>}
-                {!uses.length && <span className="muted">{L('ui.pages.noAccessYet')}</span>}
-              </span>
-              <span className="muted">{L('ui.connectorStore.manage')}</span>
-            </span>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-// One agent's access to every connector, changed in place: no access, read, or read and write.
-function AccessLevel({ agent, c }: { agent: Agent; c: Connector }): ReactNode {
-  return <AccessPill value={agent.grants[c.id] ?? 'none'} options={LEVELS()} label={`${agent.name} · ${c.name}`} onChange={(v) => setGrant(agent.id, c.id, v)} />
-}
-
-function AgentAccessModal({ agentId, onOpen, onClose }: { agentId: string; onOpen: (connectorId: string) => void; onClose: () => void }): ReactNode {
-  const agent = useStore((s) => s.agents.find((a) => a.id === agentId))
-  const connectors = useStore((s) => accessConnectors(s.connectors))
-  if (!agent) return null
-  return (
-    <Modal usage="agent_connectors" title={agent.name} onClose={onClose} className="connector-modal">
-      <div className="connector-modal__body">
-        <p className="muted small">{L('ui.pages.whatNameCanUseInEachService', { name: agent.name })}</p>
-        <div className="conn-access">
-          {connectors.map((c) => (
-            <div key={c.id} className="conn-access__row">
-              <button className="conn-access__who" onClick={() => onOpen(c.id)}>
-                <ConnectorTile c={c} size={24} />
-                <span className="truncate">{c.name}</span>
-                {c.status === 'needs_auth' && <span className="tag tag--warn">{STATUS().needs_auth.label}</span>}
-              </button>
-              <AccessLevel agent={agent} c={c} />
-            </div>
-          ))}
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
-// A connector's state, who uses it and its tools, in a window over the page.
-export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
-  const users = useStore((s) => s.agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none'))
-  const agents = useStore((s) => liveAgents(s.agents))
-  const entry = entryOf(c)
-  const own = entry?.app // signs in with the person's own app: it can be changed here
-  const [changing, setChanging] = useState(false)
-  // With people: whose its account is. One that is each person's has no team account, so nothing of the
-  // connector's own state (always disconnected), sign-in or token shows: only the reader's own account.
-  const shared = useStore(sharesConnectors)
-  const personal = isPersonal(c)
-  const node = !!nodeOf(c.url)
-  // Three tabs over one connector: who uses it, its tools, and how it's set up. All three stay in the
-  // window (the hidden ones only hidden), so what's typed in one isn't lost by looking at another.
-  const [tab, setTab] = useState<'agents' | 'tools' | 'settings'>('agents')
-  const on = c.tools.filter((t) => t.enabled).length
-  // What failed has the way to try again right beside it. In Leve this window keeps its own shape.
-  const leve = useStore(isLeve)
-  const retryBeside = !leve && !personal && !!c.error && c.status === 'error' && !c.setupRequired
-  const needsSignIn = !personal && !c.setupRequired && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
-  return (
-    <Modal usage="connector" title={c.name} onClose={onClose} className="connector-modal">
-      <div className="connector-modal__body">
-        <div className="conn-head">
-          <ConnectorTile c={c} size={leve ? 42 : 52} />
-          <span className="conn-head__text">
-            {!leve && <strong className="conn-head__name">{c.name}</strong>}
-            {personal ? (
-              <span className="tag tag--agent">{L('ui.pages.eachPersons')}</span>
-            ) : (
-              <span className="catalog__state small">
-                <span className={`catalog__dot ${STATUS()[c.status].tone}`} />
-                {STATUS()[c.status].label}
-              </span>
-            )}
-            <span className="muted small">
-              {c.kind === 'stdio' ? L('ui.pages.localServer') : L('ui.pages.onlineServer')} · {L('ui.connectorStore.toolsCount', { n: on })}
-            </span>
-          </span>
-          {needsSignIn && (
-            // An OAuth renewal that failed "for a passing reason" leaves it in error, where Reconnect never opens the browser.
-            <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
-              {L('ui.pages.authorizeInTheBrowser')}
-            </button>
-          )}
-        </div>
-        {!personal && c.error && (
-          <div className={`note note--error ${leve ? '' : 'conn-failed'}`}>
-            {retryBeside && (
-              <div className="conn-failed__head">
-                <strong>{L('ui.pages.couldntConnect')}</strong>
-                <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
-                  {L('ui.pages.reconnect')}
-                </button>
-              </div>
-            )}
-            {c.error}
-            {leve && c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
-            {c.errorDetail && c.errorDetail !== c.error && (
-              <details className="engine-problem__more note__more">
-                <summary>{L('ui.pages.seeDetails')}</summary>
-                <pre>{c.errorDetail}</pre>
-              </details>
-            )}
-          </div>
-        )}
-        <div className="tabs conn-modal__tabs" role="tablist">
-          {(
-            [
-              ['agents', L('ui.pages.agentsTab'), node ? '' : `${users.length}`],
-              ['tools', L('ui.pages.toolsTab'), `${c.tools.length}`],
-              ['settings', L('ui.pages.settingsTab'), '']
-            ] as const
-          ).map(([id, label, n]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>
-              {label}
-              {n && <span className="tabs__n">{n}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="conn-modal__pane" hidden={tab !== 'agents'}>
-          {shared && !node && <ConnectorWhose c={c} />}
-          {node ? (
-            <ComputerAgents connectorId={c.id} />
-          ) : agents.length ? (
-            <div className="conn-access">
-              <p className="muted small">{users.length ? L('ui.pages.chooseWhatEachAgentCanDo') : L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
-              {agents.map((a) => (
-                <div key={a.id} className="conn-access__row">
-                  <span className="conn-access__who">
-                    <AgentAvatar agent={a} size={26} still />
-                    <span className="truncate">{a.name}</span>
-                  </span>
-                  <AccessLevel agent={a} c={c} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="muted small">{L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
-          )}
-        </div>
-        <div className="conn-modal__pane" hidden={tab !== 'tools'}>
-          {c.tools.length > 0 && (
-            <div className="tools__head small muted">
-              <span>{L('ui.pages.tool')}</span>
-              <span>{L('ui.pages.class')}</span>
-              <span>{L('ui.pages.highRisk')}</span>
-              <span>{L('ui.pages.on')}</span>
-            </div>
-          )}
-          {c.tools.map((t) => {
-            // A runner (Composio's) has no class of its own: each call counts as what it runs.
-            const runner = perCallTool(c.url, t.name)
-            return (
-              <div key={t.name} className={`tools__row ${t.enabled ? '' : 'is-off'}`} title={t.description}>
-                <code>
-                  {t.name}
-                  {t.isNew && <span className="tag tag--warn tools__new">{L('ui.pages.new')}</span>}
-                </code>
-                {runner ? (
-                  <span className="small muted" title={L('ui.pages.readsRunRightAwayWritesNeed')}>
-                    {L('ui.pages.perCall')}
-                  </span>
-                ) : (
-                  <AccessPill
-                    value={t.cls ?? null}
-                    label={t.name}
-                    onChange={(v) => updateTool(c.id, t.name, { cls: v })}
-                    // The server's floor (a node's command or file write): the classes under it aren't offered.
-                    options={CLASS_ORDER.slice(t.floor ? CLASS_ORDER.indexOf(t.floor) : 0).map((k) => ({ value: k, label: CLASS_LABEL()[k], tone: CLASS_TONE[k], hint: CLASS_HINT()[k] }))}
-                    placeholder={L('ui.pages.pickAClass')}
-                  />
-                )}
-                <input
-                  type="checkbox"
-                  // Marked by the computer's owner (a node): it stays on.
-                  disabled={t.lockedHighRisk || (t.cls !== 'sensitive' && !runner)}
-                  checked={t.lockedHighRisk || (t.highRisk && (t.cls === 'sensitive' || runner))}
-                  title={t.lockedHighRisk ? L('ui.pages.computersOwnerMarkedItHigh') : undefined}
-                  onChange={(e) => updateTool(c.id, t.name, { highRisk: e.target.checked })}
-                />
-                <Toggle on={t.enabled} onChange={(v) => updateTool(c.id, t.name, { enabled: v })} />
-              </div>
-            )
-          })}
-          <p className="hint">{L('ui.pages.newToolsTheServerPublishes')}</p>
-          {personal && (
-            <p className="hint">
-              {L('ui.pages.classesAndWhatIsOnHoldFor')}
-            </p>
-          )}
-        </div>
-        <div className="conn-modal__pane conn-modal__settings" hidden={tab !== 'settings'}>
-          <div className="conn-modal__how">
-            <strong className="small">{L('ui.pages.pictureTitle')}</strong>
-            <ConnectorIconPicker c={c} />
-          </div>
-          {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} github={entryOf(c)?.id === 'github'} />}
-          {!entry && !node && <ConnectorTimeout c={c} />}
-          {own && (
-            <div>
-              <button className="btn btn--sm" onClick={() => setChanging(true)}>
-                {own.provider === 'google' ? L('ui.pages.yourGoogleApp') : L('ui.pages.yourSlackApp')}
-              </button>
-            </div>
-          )}
-          {!entry && !node ? (
-            <ConnectorEdit c={c} address={address(c)} />
-          ) : (
-            <div className="conn-modal__how">
-              <strong className="small">{L('ui.pages.howItRuns')}</strong>
-              <span className="mono small conn-modal__address">{address(c)}</span>
-              {c.kind === 'stdio' && <span className="muted small">{L('ui.pages.localConnectorRunsAProcess')}</span>}
-            </div>
-          )}
-          {entry?.warning && <ThirdPartyWarning text={entry.warning()} />}
-        </div>
-      </div>
-      <div className="conn-modal__foot">
-        <button
-          className="btn btn--ghost btn--sm conn-modal__remove"
-          onClick={() =>
-            void confirmDialog({
-              title: L('ui.pages.removeName', { name: c.name }),
-              body: L('ui.pages.agentsLoseAccessToItsTools'),
-              confirm: L('ui.pages.removeName2', { name: c.name })
-            }).then((ok) => ok && (removeConnector(c.id), onClose()))
-          }
-        >
-          {L('ui.pages.remove')}
-        </button>
-        {/* Failed, the way to try again is beside what failed. */}
-        {!personal && c.status !== 'connecting' && !retryBeside && (
-          <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
-            {c.status === 'connected' ? L('ui.pages.refreshTools') : L('ui.pages.reconnect')}
-          </button>
-        )}
-      </div>
-      {changing && own && <OwnAppSetup provider={own.provider} onClose={() => setChanging(false)} />}
-    </Modal>
-  )
-}
-
-// Whose a connector's account is, on its page: the team's (one account, an admin connects it) or each person's.
-// An admin picks, and the core says why when it can't be each person's (a command with its own variables).
-// On one that is each person's: who connected theirs (never the account), and the reader's own account.
-function ConnectorWhose({ c }: { c: Connector }): ReactNode {
-  const people = useStore((s) => s.people)
-  const personal = isPersonal(c)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const pick = (scope: ConnectorScope): void => {
-    if (busy || scope === (personal ? 'person' : 'team')) return
-    setBusy(true)
-    setError(null)
-    setConnectorScope(c.id, scope)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e)))
-      .finally(() => setBusy(false))
-  }
-  const names = (list: string[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${L('ui.pages.and2')} ${list.at(-1)}`)
-  const done = people.filter((p) => c.people?.includes(p.id))
-  const missing = people.filter((p) => !c.people?.includes(p.id))
-  return (
-    <div className="connector-whose">
-      <div className="row row--between connector-whose__head">
-        <strong>{L('ui.pages.whoseAccountItIs')}</strong>
-        <div className="segmented segmented--quiet" role="radiogroup" aria-label={L('ui.pages.whoseAccountItIs')}>
-          <button role="radio" aria-checked={!personal} disabled={busy} className={personal ? '' : 'is-active'} onClick={() => pick('team')}>
-            {L('ui.pages.teams2')}
-          </button>
-          <button role="radio" aria-checked={personal} disabled={busy} className={personal ? 'is-active' : ''} onClick={() => pick('person')}>
-            {L('ui.pages.eachPersons2')}
-          </button>
-        </div>
-      </div>
-      <p className="muted small">
-        {personal
-          ? L('ui.pages.eachPersonConnectsTheirOwn')
-          : L('ui.pages.oneAccountTheAgentsUseThe')}
-      </p>
-      {error && <p className="note note--error">{error}</p>}
-      {personal && (
-        <>
-          <p className="muted small">
-            {L('ui.pages.inChannelsTheAgentsUseOnly')}
-          </p>
-          <div className="connector-whose__block">
-            <div className="row row--between">
-              <strong>{L('ui.pages.whoConnectedTheirs')}</strong>
-              <span className="muted small">{L('ui.pages.donecountOfPeoplecount', { doneCount: done.length, peopleCount: people.length })}</span>
-            </div>
-            {done.length > 0 && (
-              <div className="connector-whose__people">
-                {done.map((p) => (
-                  <span key={p.id} className="tag">
-                    {p.name}
-                  </span>
-                ))}
-              </div>
-            )}
-            {/* Who is missing is named only while they are few: a long list of who did nothing says little. */}
-            <p className="muted small">
-              {done.length === 0
-                ? `${L('ui.pages.noOneConnectedYet')} `
-                : missing.length > 5
-                  ? `${L('ui.pages.missingcountPeopleStillTo', { missingCount: missing.length })} `
-                  : missing.length > 0 && `${L('ui.pages.stillToConnect', { missingCount: missing.length })} ${names(missing.map((p) => p.name))}. `}
-              {L('ui.pages.agentAsksEachOneToConnect')}
-              {done.length > 0 && ` ${L('ui.pages.youSeeWhoConnectedNeverThe')}`}
-            </p>
-          </div>
-          <div className="connector-whose__block">
-            <strong>{L('ui.pages.myAccount')}</strong>
-            <MyAccount c={c} />
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-// "a b 'c d'" -> ["a", "b", "c d"]
-const splitArgs = (line: string): string[] => [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!)
-
-export function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode {
-  const demo = useStore((s) => s.demoServer)
-  const [kind, setKind] = useState<'remote' | 'stdio'>('remote')
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
-  const [auth, setAuth] = useState<ConnectorAuth>('oauth')
-  const [token, setToken] = useState('')
-  const [command, setCommand] = useState('')
-  const [args, setArgs] = useState('')
-  const [env, setEnv] = useState('')
-  const [timeoutSecs, setTimeoutSecs] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const submit = async (): Promise<void> => {
-    setBusy(true)
-    setError(null)
-    try {
-      const timeoutSeconds = parseTimeoutInput(timeoutSecs)
-      const envMap = Object.fromEntries(
-        env
-          .split('\n')
-          .map((l) => l.trim())
-          .filter((l) => l.includes('='))
-          .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])
-      )
-      const id = await addConnector(
-        kind === 'remote'
-          ? { kind, name, url, auth, token: auth === 'token' ? token : undefined, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
-          : { kind, name, command, args: splitArgs(args), env: envMap, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
-      )
-      onDone(id)
-    } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^Error: /, '') : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Card title={L('ui.pages.newConnector')} lead={L('ui.pages.credentialsAreEncryptedIn')}>
-      <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.pages.type')}>
-        <button role="radio" aria-checked={kind === 'remote'} className={kind === 'remote' ? 'is-active' : ''} onClick={() => setKind('remote')}>
-          {L('ui.pages.remoteUrl')}
-        </button>
-        <button role="radio" aria-checked={kind === 'stdio'} className={kind === 'stdio' ? 'is-active' : ''} onClick={() => setKind('stdio')}>
-          {L('ui.pages.localCommand')}
-        </button>
-      </div>
-      <Field label={L('ui.pages.name')}>
-        <input value={name} placeholder={kind === 'remote' ? L('ui.pages.eGLinear') : L('ui.pages.eGPostgres')} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      {kind === 'remote' ? (
-        <>
-          <Field label={L('ui.pages.mcpServerUrl')}>
-            <input value={url} placeholder="https://mcp.linear.app/mcp" onChange={(e) => setUrl(e.target.value)} />
-          </Field>
-          <Field label={L('ui.pages.authentication')}>
-            <Select
-              value={auth ?? null}
-              onChange={(v) => { if (v) setAuth(v as ConnectorAuth) }}
-              options={[
-                { value: 'oauth', label: L('ui.pages.oauthOpensTheBrowserToAuthorize') },
-                { value: 'token', label: L('ui.pages.tokenAuthorizationBearerHeader') },
-                { value: 'none', label: L('ui.pages.none2') }
-              ]}
-              placeholder={L('ui.pages.pickAnAuthentication')}
-            />
-          </Field>
-          {auth === 'token' && (
-            <Field label="Token" hint={L('ui.pages.orA1passwordReferenceOpVault')}>
-              <input type="password" value={token} onChange={(e) => setToken(e.target.value)} />
-            </Field>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="warn-box">
-            <Icon name="terminal" size={14} /> {L('ui.pages.itWillRunAProcessOnYourComputer')}
-          </p>
-          <div className="grid2">
-            <Field label={L('ui.pages.command')}>
-              <input value={command} placeholder="npx" onChange={(e) => setCommand(e.target.value)} />
-            </Field>
-            <Field label={L('ui.pages.arguments')}>
-              <input value={args} placeholder="-y @modelcontextprotocol/server-postgres postgres://…" onChange={(e) => setArgs(e.target.value)} />
-            </Field>
-          </div>
-          <Field label={L('ui.pages.environmentVariables')} hint={L('ui.pages.onePerLineNameValueValues')}>
-            <textarea rows={2} value={env} onChange={(e) => setEnv(e.target.value)} />
-          </Field>
-        </>
-      )}
-      <Field
-        label={L('ui.pages.callTimeoutSeconds')}
-        hint={L('ui.pages.optionalDefaultConnectortimeoutdefaults', { connectorTimeoutDefaultS: CONNECTOR_TIMEOUT_DEFAULT_S, connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })}
-      >
-        <input
-          type="number"
-          min={CONNECTOR_TIMEOUT_MIN_S}
-          max={CONNECTOR_TIMEOUT_MAX_S}
-          step={1}
-          inputMode="numeric"
-          value={timeoutSecs}
-          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
-          onChange={(e) => setTimeoutSecs(e.target.value)}
-        />
-      </Field>
-      {kind === 'stdio' && demo && (
-        <button
-          className="link small"
-          onClick={() => {
-            setName(L('ui.pages.tasksDemo'))
-            setCommand(demo.command)
-            setArgs(demo.args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' '))
-          }}
-        >
-          {L('ui.pages.fillInWithTheDemoServerA')}
-        </button>
-      )}
-      {error && <p className="note note--error">{error}</p>}
-      <div className="row connector__actions">
-        <span className="grow" />
-        <button className="btn btn--ghost" onClick={() => onDone()}>
-          {L('ui.pages.cancel')}
-        </button>
-        <button className="btn btn--primary" disabled={busy || !name.trim()} onClick={() => void submit()}>
-          {busy ? L('ui.pages.connecting2') : L('ui.pages.connect')}
-        </button>
-      </div>
-    </Card>
-  )
-}
-
 // The skills this agent follows: a box per active skill. Changes save right away.
 // `children`: what goes under the list (whether the ones it proposes wait for a yes).
 function AgentSkills({ agentId, name, children }: { agentId: string; name: string; children?: ReactNode }): ReactNode {
@@ -3286,41 +2464,6 @@ function AgentSkills({ agentId, name, children }: { agentId: string; name: strin
       )}
       {children && <div className="lgroup__box skill-filter__own">{children}</div>}
     </Section>
-  )
-}
-
-// ---------- tabs ----------
-
-type TabList = readonly (readonly [string, string])[]
-// The groups at the top of Settings, from settings-structure.ts: only those this person has something
-// in. A member sees only what's theirs to change; the phone (Telegram) is the owner's alone.
-export const SETTINGS_TABS = (team = false, admin = true, owner = true): TabList =>
-  settingsGroups(settingsStructure({ admin, owner, team, servers: hasServers() })).map((group) => [group, settingsGroupLabel(group)])
-const AGENT_TABS = (): TabList => [
-  ['perfil', L('ui.pages.profile')],
-  ['canais', L('ui.pages.channelsAndSkills')],
-  ['ferramentas', L('ui.pages.tools')],
-  ['memoria', L('ui.pages.memory')]
-]
-
-// The page's open tab, kept while the app is open; the first one when the kept one isn't there.
-function useTab(page: string, tabs: TabList): string {
-  const kept = useStore((s) => s.tabs[page])
-  return tabs.some(([id]) => id === kept) ? kept! : tabs[0]![0]
-}
-
-// `aside`: what shows at the bar's right end (an agent's "Salvando…" once its head scrolled away).
-function Tabs({ page, tabs, aside }: { page: string; tabs: TabList; aside?: ReactNode }): ReactNode {
-  const active = useTab(page, tabs)
-  return (
-    <div className="tabs" role="tablist">
-      {tabs.map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={active === id} className={active === id ? 'is-active' : ''} onClick={() => setTab(page, id)}>
-          {label}
-        </button>
-      ))}
-      {aside && <span className="tabs__aside">{aside}</span>}
-    </div>
   )
 }
 
@@ -3452,35 +2595,20 @@ function ReserveModel({ draft, patch }: { draft: Agent; patch: (p: Partial<Agent
   )
 }
 
-export function ModelSelect(p: { value: string; onChange: (v: string) => void; jev?: boolean; engines?: EngineId[] }): ReactNode {
+export function ModelSelect(p: { value: string; onChange: (v: string) => void; jev?: boolean; engines?: EngineId[]; 'data-ui'?: string }): ReactNode {
   return <ModelPicker {...p} />
 }
 
 // `label` names it for a screen reader when no text sits next to it (a card's action, say).
-export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }): ReactNode {
-  return <button className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
+// `data-ui`: the name of where it is, written by the build for the usage data (scripts/lib/usage-controls.mjs).
+export function Toggle({ on, onChange, disabled, label, 'data-ui': of }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string; 'data-ui'?: string }): ReactNode {
+  return <button data-ui-of={of} className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
 }
 
 // ---------- Settings ----------
 
-// Português or English: the app's, and the language agents answer in. Labeled in both, so anyone finds it.
-export function LanguagePicker({ className = '' }: { className?: string }): ReactNode {
-  const language = useStore((s) => s.settings.language)
-  return (
-    <div className={`segmented lang-picker ${className}`} role="radiogroup" aria-label="Idioma · Language">
-      {LANGS.map((l) => (
-        <button key={l} type="button" role="radio" lang={l} aria-checked={language === l} className={language === l ? 'is-active' : ''} onClick={() => language !== l && updateSettings({ language: l })}>
-          {langName(l)}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-// Issue to PR (spec §22): the token the app pushes agent/* branches and opens PRs with.
-// The team as a file, and backups of everything.
 const MAX_UPLOAD = 40_000_000 // a browser's request has a cap (64 MB) and base64 grows a third
-function TeamCard(): ReactNode {
+export function TeamCard(): ReactNode {
   const [note, setNote] = useState('')
   const [hermes, setHermes] = useState(false)
   const owner = useStore(amOwner) // Hermes reads the server's folder: the owner's
@@ -3720,7 +2848,7 @@ export function BackupCard(): ReactNode {
   )
 }
 
-function WorkspaceDangerArea(): ReactNode {
+export function WorkspaceDangerArea(): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const defaultWorkspace = useStore((s) => s.defaultWorkspace)
   const [note, setNote] = useState('')
@@ -3754,7 +2882,7 @@ function WorkspaceDangerArea(): ReactNode {
   </section>
 }
 
-function WorkspaceTelegramNotice(): ReactNode {
+export function WorkspaceTelegramNotice(): ReactNode {
   const { list, error: loadError } = useWorkspaceList()
   const workspace = list?.workspaces.find((w) => w.isDefault)
   const [busy, setBusy] = useState(false)
@@ -3777,7 +2905,7 @@ function WorkspaceTelegramNotice(): ReactNode {
 }
 
 // The phone (spec §19): a Telegram bot of the user's own, paired with a code.
-function PhoneCard({ info }: { info?: TelegramInfo }): ReactNode {
+export function PhoneCard({ info }: { info?: TelegramInfo }): ReactNode {
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -4228,7 +3356,6 @@ export function BrowserClickCard(): ReactNode {
   return (
     <Card
       title={L('ui.pages.browser')}
-      section="agents-browser"
       lead={L('ui.pages.findsTheElementAnAgentAsks')}
     >
       <div className="browser-choice">
@@ -4258,7 +3385,7 @@ export function BrowserClickCard(): ReactNode {
   )
 }
 
-function VoiceCard(): ReactNode {
+export function VoiceCard(): ReactNode {
   const voice = useStore((s) => s.settings.voice)
   const status = useVoice()
   const [error, setError] = useState('')
@@ -4281,7 +3408,7 @@ function VoiceCard(): ReactNode {
     </label>
   )
   return (
-    <Card title={L('ui.pages.dictation')} section="app-dictation" lead={`${L('ui.pages.useTheMicrophoneOrSpaceMac')} ${VOICE_WHERE()} ${L('ui.pages.reviewTextInTheFieldBefore')}`}>
+    <Card title={L('ui.pages.dictation')} lead={`${L('ui.pages.useTheMicrophoneOrSpaceMac')} ${VOICE_WHERE()} ${L('ui.pages.reviewTextInTheFieldBefore')}`}>
       {status && !status.ready && <VoiceSetup status={status} after={<>{micLabel}{advancedToggle}</>} />}
       <div className="voice-prefs">
         {status?.ready && (
@@ -4332,619 +3459,6 @@ function VoiceCard(): ReactNode {
   )
 }
 
-// One subject of the page, from settings-structure.ts: its tile and name over its cards. A part that
-// lives in another component or file is wrapped the same way, so the jump row and the search can
-// take the page to it.
-function SectionAnchor({ id, sections, children }: { id: SettingsSectionId; sections: readonly SettingsSection[]; children: ReactNode }): ReactNode {
-  const section = sections.find((s) => s.id === id)
-  return section ? <SettingsSubject section={section}>{children}</SettingsSubject> : null
-}
-
-// The search at the top right of the page: Esc clears it.
-function SettingsSearchField({ value, onChange }: { value: string; onChange: (value: string) => void }): ReactNode {
-  return (
-    <label className="settings-search">
-      <Icon name="search" size={14} />
-      <input type="search" value={value} placeholder={L('ui.pages.search')} aria-label={L('ui.pages.searchSettings')} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onChange('')} />
-      {value && (
-        <button type="button" className="settings-search__clear" aria-label={L('ui.pages.clearTheSearch')} onClick={() => onChange('')}>
-          <Icon name="x" size={10} />
-        </button>
-      )}
-    </label>
-  )
-}
-
-export function SettingsPage(): ReactNode {
-  const settings = useStore((s) => s.settings)
-  const packaged = useStore((s) => s.packaged)
-  const platform = useStore((s) => s.platform)
-  const defaultWorkspace = useStore((s) => s.defaultWorkspace)
-  // At work, Jev and Telegram stay: the person decides, told what leaves the gateway.
-  const work = onGateway(settings)
-  const routingClassifier = classifierFor(settings, 'routing')
-  const team = useStore(teamMode)
-  const admin = useStore(amAdmin)
-  const owner = useStore(amOwner)
-  const kept = useStore((s) => s.tabs.settings)
-  const tabs = SETTINGS_TABS(team, admin, owner)
-  // The subjects this page shows, from settings-structure.ts: the groups, the jump row and the search
-  // are built from them, and every subject below is one of them.
-  const structure = settingsStructure({ admin, owner, team, servers: hasServers() })
-  // A link written for one of the old tabs (Settings › Servers) opens its group at that subject.
-  const aliased = kept && settingsTabAliases[kept] ? structure.find((s) => s.id === settingsTabAliases[kept!]) : undefined
-  const open = useTab('settings', tabs)
-  const tab = aliased ? aliased.page : open
-  const [query, setQuery] = useState('')
-  const [landing, setLanding] = useState<SettingsSectionId | null>(null)
-  const body = useRef<HTMLDivElement>(null)
-  const glide = useRef<number | null>(null)
-  useEffect(() => {
-    if (!aliased) return
-    setTab('settings', aliased.page)
-    setLanding(aliased.id)
-  }, [aliased?.id])
-  // After a search pick or an old link, the group opens at that subject.
-  useEffect(() => {
-    if (!landing) return
-    const scroller = body.current?.closest<HTMLElement>('.page__scroll')
-    if (scroller) glideTo(scroller, landing, false, glide)
-    setLanding(null)
-  }, [landing, tab])
-  const pickGroup = (group: SettingsPageId): void => {
-    setQuery('')
-    setTab('settings', group)
-    const scroller = body.current?.closest<HTMLElement>('.page__scroll')
-    if (scroller) scroller.scrollTop = 0
-  }
-  const pickHit = (section: SettingsSection): void => {
-    setQuery('')
-    setTab('settings', section.page)
-    setLanding(section.id)
-  }
-  const searching = query.trim().length > 0
-  const on = (group: SettingsPageId): boolean => !searching && tab === group
-  const [numberOpen, setNumberOpen] = useState(false)
-  return (
-    <Page title={L('ui.pages.settings')} actions={<SettingsSearchField value={query} onChange={setQuery} />}>
-      <div className="settings-page" ref={body}>
-        <div className="settings-sticky">
-          <SettingsGroups groups={tabs.map(([id]) => id as SettingsPageId)} current={searching ? null : tab} onPick={pickGroup} />
-          {!searching && <SettingsJumps key={tab} sections={settingsTabStructure(tab, structure)} />}
-        </div>
-        {searching && <SettingsResults hits={searchSettings(structure, query)} query={query} onPick={pickHit} />}
-        {windowless() && <SettingsWhere />}
-
-        {/* ---------- You ---------- */}
-        {on('geral') && admin && (
-          <SectionAnchor id="workspace-context" sections={structure}>
-            <Card title={L('ui.pages.workspace')} section="workspace-context" lead={L('ui.pages.agentsConversationsConnectors')}>
-              <div className="settings-pair">
-                {window.tucano.workspaces && (
-                  <Field label={L('ui.pages.workspaceName')}>
-                    <input value={settings.workspaceLabel ?? ''} placeholder={settings.workspaceName} maxLength={120} onChange={(e) => updateSettings({ workspaceLabel: e.target.value })} />
-                  </Field>
-                )}
-                {owner && (
-                  <Field label={L('ui.pages.whatTheAgentsCallYou')}>
-                    <input value={settings.workspaceName} onChange={(e) => updateSettings({ workspaceName: e.target.value })} />
-                  </Field>
-                )}
-              </div>
-              {windowless() && <ServerPictureRow />}
-              <div className="field">
-                <span className="field__label">Idioma · Language</span>
-                <LanguagePicker />
-                <span className="hint">{L('ui.pages.appLanguageAndTheAgentsReply')}</span>
-              </div>
-              <Field label={L('ui.pages.context')} hint={L('ui.pages.includedInEveryAgentConversation')}>
-                <textarea rows={5} value={settings.context} onChange={(e) => updateSettings({ context: e.target.value })} />
-              </Field>
-              <div className="row">
-                {/* What the person already set (the short sidebar, the tour) stays as it was. */}
-                <button className="btn btn--sm" onClick={() => updateSettings({ onboarding: { ...settings.onboarding, done: false } })}>
-                  {L('ui.pages.seeTheIntroductionAgain')}
-                </button>
-                {settings.onboarding?.checklistHidden && (
-                  <button className="btn btn--sm" onClick={() => updateSettings({ onboarding: { ...settings.onboarding, done: true, checklistHidden: false } })}>
-                    {L('ui.pages.showTheMissions')}
-                  </button>
-                )}
-                {settings.onboarding?.fresh && !settings.onboarding.showAll && (
-                  <button className="btn btn--sm" onClick={() => updateSettings({ onboarding: { ...settings.onboarding!, showAll: true } })}>
-                    {L('ui.pages.showTheWholeSidebar')}
-                  </button>
-                )}
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('geral') && admin && <SectionAnchor id="app-account" sections={structure}><AccountCard /></SectionAnchor>}
-        {on('geral') && (
-          <SectionAnchor id="app-appearance" sections={structure}>
-            <Card title={L('ui.pages.appearance')} section="app-appearance" lead={L('ui.pages.tucanosAppearanceForYouOnly')}>
-              <div className="key-row">
-                <Icon name="sun" />
-                <div className="grow">
-                  <strong>{L('ui.pages.theme')}</strong>
-                  <p className="muted small">{L('ui.pages.systemFollowsTheComputers')}</p>
-                </div>
-                <div className="segmented" role="radiogroup" aria-label={L('ui.pages.theme')}>
-                  {(['system', 'light', 'dark'] as const).map((t) => (
-                    <button key={t} type="button" role="radio" aria-checked={(settings.theme ?? 'system') === t} className={(settings.theme ?? 'system') === t ? 'is-active' : ''} onClick={() => updateSettings({ theme: t })}>
-                      {t === 'system' ? L('ui.pages.system') : t === 'light' ? L('ui.pages.light') : L('ui.pages.dark')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {/* Leve has a look of its own. */}
-              {settings.viewMode !== 'leve' && <SkinPicker />}
-              {settings.viewMode !== 'leve' && <DensityRow />}
-              {/* Only while it lasts: out of season there's nothing to turn off. */}
-              {isHolidaySeason(new Date()) && (
-                <div className="key-row">
-                  <Icon name="spark" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.christmasDecoration')}</strong>
-                    <p className="muted small">{L('ui.pages.hatOnTucaAndTheAgentsLights')}</p>
-                  </div>
-                  <Toggle on={settings.holidayDecor !== false} onChange={(v) => updateSettings({ holidayDecor: v })} label={L('ui.pages.christmasDecoration')} />
-                </div>
-              )}
-              <div className="key-row">
-                <Icon name="eye" />
-                <div className="grow">
-                  <strong>{L('ui.pages.howItLooks')}</strong>
-                  <p className="muted small">{L('ui.pages.simpleShowsOnlyTheDayToDay')}</p>
-                </div>
-                <div className="segmented" role="radiogroup" aria-label={L('ui.pages.howItLooks')}>
-                  {(['leve', 'completo'] as const).map((m) => (
-                    <button key={m} type="button" role="radio" aria-checked={(settings.viewMode ?? 'completo') === m} className={(settings.viewMode ?? 'completo') === m ? 'is-active' : ''} onClick={() => setViewMode(m)}>
-                      {m === 'leve' ? L('ui.pages.simple') : L('ui.pages.complete')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {/* The Completo sidebar's parts, taken out and brought back (sidebar-top.ts): Leve has no such sidebar. */}
-              {settings.viewMode !== 'leve' && (
-                <div className="key-row sidebar-parts-row">
-                  <Icon name="panel" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.inTheSidebar')}</strong>
-                    <p className="muted small">{L('ui.pages.whatShowsInTheSidebarUnticked')}</p>
-                    <SidebarParts />
-                  </div>
-                </div>
-              )}
-              {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
-              {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
-                <div className="key-row">
-                  <Icon name="eye" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.menuBarOnly')}</strong>
-                    <p className="muted small">{L('ui.pages.takesTucanoOutOfTheDockThe')}</p>
-                  </div>
-                  <Toggle on={!!settings.menuBarOnly} onChange={(v) => updateSettings({ menuBarOnly: v })} />
-                </div>
-              )}
-              {/* A member's language is their own; an admin's is the workspace's, in Geral. */}
-              {!admin && (
-                <div className="field">
-                  <span className="field__label">Idioma · Language</span>
-                  <LanguagePicker />
-                  <span className="hint">{L('ui.pages.yourAppLanguageAgentsReply')}</span>
-                </div>
-              )}
-              {!admin && <AdminOnly>{L('ui.pages.onlyAnAdminChangesTheModels')}</AdminOnly>}
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('geral') && (
-          <SectionAnchor id="app-notifications" sections={structure}>
-            <Card title={L('ui.pages.notifications')} section="app-notifications">
-              <div className="key-row">
-                <Icon name="volume" />
-                <div className="grow">
-                  <strong>{L('ui.pages.sounds')}</strong>
-                  <p className="muted small">{L('ui.pages.playsASoundWhenAnAgentNeeds')}</p>
-                </div>
-                <Toggle on={settings.sounds !== false} onChange={(v) => updateSettings({ sounds: v })} />
-              </div>
-              <div className="key-row">
-                <Icon name="thread" />
-                <div className="grow">
-                  <strong>{L('ui.pages.agentsWriteToYouFirst')}</strong>
-                  <p className="muted small">{L('ui.pages.aboutADeadlineYouSet', { n: REACH_PER_DAY })}</p>
-                </div>
-                <Toggle on={settings.reachOut !== false} onChange={(v) => updateSettings({ reachOut: v })} />
-              </div>
-              <NotifyTest />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('geral') && admin && <SectionAnchor id="app-dictation" sections={structure}><VoiceCard /></SectionAnchor>}
-
-        {on('geral') && (
-          <SectionAnchor id="app-conversation" sections={structure}>
-            <Card title={L('ui.pages.conversations')} section="app-conversation">
-              <div className="key-row">
-                <Icon name="layers" />
-                <div className="grow">
-                  <strong>{L('ui.pages.showEveryStepWhileTheAgent')}</strong>
-                  <p className="muted small">{L('ui.pages.opensTheWholeListOfWhatThe')}</p>
-                </div>
-                <Toggle on={settings.stepsOpen === true} onChange={(v) => updateSettings({ stepsOpen: v })} />
-              </div>
-              <div className="key-row">
-                <Icon name="spark" />
-                <div className="grow">
-                  <strong>{L('ui.pages.showReasoning')}</strong>
-                  <p className="muted small">
-                    {L('ui.pages.showsReasoningBelowTheSteps')}
-                  </p>
-                </div>
-                <Toggle on={settings.showThinking === true} onChange={(v) => updateSettings({ showThinking: v })} />
-              </div>
-            </Card>
-            <Card title={L('ui.pages.talkToThePeopleWhoMakeTucano')}>
-              {owner && (
-                <div className="key-row">
-                  <Icon name="ask" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.surveys')}</strong>
-                    <p className="muted small">{L('ui.pages.occasionallyShowsASidebar')}</p>
-                  </div>
-                  <Toggle on={settings.surveys !== false} onChange={(v) => updateSettings({ surveys: v })} label={L('ui.pages.surveys')} />
-                </div>
-              )}
-              {owner && <UsageRow />}
-              <div className="key-row">
-                <Icon name="send" />
-                <div className="grow">
-                  <strong>{L('ui.pages.sendFeedback')}</strong>
-                  <p className="muted small">{L('ui.pages.sendABugReportIdeaOrOther')}</p>
-                </div>
-                <button className="btn btn--sm" onClick={() => void openFeedback()}>
-                  {L('ui.pages.write2')}
-                </button>
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {/* ---------- Agents ---------- */}
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-permissions" sections={structure}>
-            <Card
-              title={L('ui.pages.autonomy')}
-              section="agents-permissions"
-              lead={L('ui.pages.setDefaultAutonomyAndApprovals')}
-            >
-              <AutonomyControls own={{ autonomy: settings.autonomy, actionRules: settings.actionRules, outsideGuard: settings.outsideGuard }} onChange={(p) => updateSettings(p)} />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-replies" sections={structure}>
-            <Card title={L('ui.pages.replies')} section="agents-replies">
-              <Field
-                label={L('ui.pages.concurrentRepliesPerConversation')}
-                hint={L('ui.pages.newPromptsStartSeparateReplies')}
-              >
-                <Select
-                  aria-label={L('ui.pages.concurrentRepliesPerConversation')}
-                  value={String(settings.repliesAtOnce ?? 6)}
-                  onChange={(v) => { if (v) updateSettings({ repliesAtOnce: Number(v) }) }}
-                  options={[
-                    { value: '1', label: L('ui.pages.oneAtATime') },
-                    { value: '2', label: L('ui.pages.upTo2') },
-                    { value: '3', label: L('ui.pages.upTo3') },
-                    { value: '4', label: L('ui.pages.upTo4') },
-                    { value: '6', label: L('ui.pages.upTo6AppMaximum') }
-                  ]}
-                  placeholder={L('ui.pages.pick')}
-                />
-              </Field>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-limits" sections={structure}>
-            <Card title={L('ui.pages.limits')} section="agents-limits">
-              <div className="grid2">
-                <Field label={L('ui.pages.monthlyLimitForNewAgents')} hint={L('ui.pages.forAgentsCreatedFromNowOn')}>
-                  <span className="limit-field">
-                    <Toggle label={L('ui.pages.capTheMonth')} on={hasMonthlyLimit(settings.defaultLimit)} onChange={(v) => updateSettings({ defaultLimit: v ? SUGGESTED_LIMIT : 0 })} />
-                    {hasMonthlyLimit(settings.defaultLimit) ? (
-                      <span className="unit-input">
-                        <NumberInput aria-label={L('ui.pages.monthlyLimitMillionsOfTokens')} min={0.1} step={0.5} value={settings.defaultLimit / 1_000_000} onChange={(n) => n > 0 && updateSettings({ defaultLimit: safeLimit(n * 1_000_000) })} />
-                        <span className="unit-input__unit" aria-hidden>
-                          {L('ui.pages.mTokens')}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="limit-field__none">{L('ui.ui.noLimit')}</span>
-                    )}
-                  </span>
-                </Field>
-                <Field label={L('ui.pages.limitPerReplyOfTheMonthly')} hint={L('ui.pages.pausesAtTheLimitWithNoMonthly')}>
-                  <NumberInput
-                    min={1}
-                    max={100}
-                    value={settings.runBudgetPct ?? RUN_BUDGET_PCT}
-                    onChange={(n) => updateSettings({ runBudgetPct: Math.min(100, Math.max(1, Math.round(n))) })}
-                  />
-                </Field>
-                <Field label={L('ui.pages.treatAsStuckAfterMinutes')} hint={L('ui.pages.noTextAppearsAndNoToolFinishes')}>
-                  <NumberInput
-                    min={5}
-                    value={settings.runStallMinutes ?? RUN_STALL_MINUTES}
-                    onChange={(n) => updateSettings({ runStallMinutes: Math.max(5, Math.round(n)) })}
-                  />
-                </Field>
-                <Field label={L('ui.pages.approvalsExpireAfter')}>
-                  <Select
-                    value={settings.approvalTtlHours ? String(settings.approvalTtlHours) : null}
-                    onChange={(v) => { if (v) updateSettings({ approvalTtlHours: Number(v) }) }}
-                    options={[
-                      { value: '1', label: L('ui.pages.n1Hour') },
-                      { value: '24', label: L('ui.pages.n24Hours') },
-                      { value: '168', label: L('ui.pages.n7Days') }
-                    ]}
-                    placeholder={L('ui.pages.pick')}
-                  />
-                </Field>
-              </div>
-              <div className="key-row">
-                <Icon name="play" />
-                <div className="grow">
-                  <strong>{L('ui.pages.keepGoingOnItsOwn')}</strong>
-                  <p className="muted small">
-                    {L('ui.pages.atTheReplyLimitProgressAllows', { autoContinues: AUTO_CONTINUES })}
-                  </p>
-                </div>
-                <Toggle on={settings.autoContinue !== false} onChange={(v) => updateSettings({ autoContinue: v })} />
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-routines" sections={structure}>
-            <Card title={L('ui.pages.routines')} section="agents-routines" lead={L('ui.pages.routinesRunWhileTheAppIs')}>
-              <div className="key-row">
-                <Icon name="clock" />
-                <div className="grow">
-                  <strong>{L('ui.pages.openWhenTheComputerStarts')}</strong>
-                  <p className="muted small">{packaged ? L('ui.pages.startsTucanoSoScheduledRoutines') : L('ui.pages.onlyInTheInstalledAppRunning')}</p>
-                </div>
-                <Toggle on={!!settings.openAtLogin && packaged && defaultWorkspace} onChange={(v) => packaged && defaultWorkspace && updateSettings({ openAtLogin: v })} />
-              </div>
-              {!defaultWorkspace && <p className="muted small">{L('ui.pages.openingAtLoginIsAnAppSetting')}</p>}
-              <div className="key-row">
-                <Icon name="moon" />
-                <div className="grow">
-                  <strong>{L('ui.pages.quietHours')}</strong>
-                  <p className="muted small">{L('ui.pages.routinesAndTriggersWaitUntil')}</p>
-                  {settings.quietHours && (
-                    <div className="row row--center quiet">
-                      <span className="small">{L('ui.pages.from')}</span>
-                      <input type="time" value={settings.quietHours.from} onChange={(e) => updateSettings({ quietHours: { ...settings.quietHours!, from: e.target.value } })} />
-                      <span className="small">{L('ui.pages.to')}</span>
-                      <input type="time" value={settings.quietHours.to} onChange={(e) => updateSettings({ quietHours: { ...settings.quietHours!, to: e.target.value } })} />
-                    </div>
-                  )}
-                </div>
-                <Toggle on={!!settings.quietHours} onChange={(v) => updateSettings({ quietHours: v ? { from: '22:00', to: '07:00' } : null })} />
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-tuca" sections={structure}>
-            <Card title="Tuca" section="agents-tuca" lead={L('ui.pages.whatTucaChangesInsideThe')}>
-              <div className="key-row">
-                <Icon name="spark" />
-                <div className="grow">
-                  <strong>{L('ui.pages.applyTucasChangesRightAway')}</strong>
-                  <p className="muted small">
-                    {L('ui.pages.tucasChangesApplyAfterHis', { undoHours: UNDO_HOURS })}
-                  </p>
-                </div>
-                <Toggle on={settings.tucaApplyNow !== false} onChange={(v) => updateSettings({ tucaApplyNow: v })} />
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-browser" sections={structure}>
-            <BrowserClickCard />
-          </SectionAnchor>
-        )}
-
-        {/* ---------- Models ---------- */}
-        {on('modelos') && admin && <SectionAnchor id="models-agents" sections={structure}><AgentModelsPanel /></SectionAnchor>}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-runtimes" sections={structure}>
-            <Card
-              title="Harnesses"
-              section="models-runtimes"
-              lead={L('ui.pages.useYourEndpointWithoutInstalling')}
-              action={
-                <button className="btn btn--ghost btn--sm" onClick={refreshEngines}>
-                  {L('ui.pages.checkAgain')}
-                </button>
-              }
-            >
-              <HarnessList />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-accounts" sections={structure}>
-            <Card
-              title={L('ui.pages.accounts')}
-              section="models-accounts"
-              lead={L('ui.pages.moreThanOneClaudeCodeCodex')}
-            >
-              <AccountsCard />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-classifiers" sections={structure}>
-            <Card
-              title={L('ui.pages.classifiers')}
-              section="models-classifiers"
-              lead={L('ui.pages.modelsThatAnswerClosedQuestions')}
-            >
-              <ClassifiersCard />
-            </Card>
-            <Card
-              title={L('ui.pages.classifierUses')}
-              lead={L('ui.pages.whichJobEachClassifierDoes')}
-            >
-              <ClassifierUsesCard />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-router" sections={structure}>
-            <Card title={L('ui.pages.router')} section="models-router" lead={L('ui.pages.whatReadsTheConversation')}>
-              {routingClassifier ? (
-                <div className="key-row">
-                  <Icon name="spark" />
-                  <div className="grow">
-                    <strong>{classifierLabel(routingClassifier)}</strong>
-                    <p className="muted small">
-                      {L('ui.pages.classifierPicksWhoReplies')}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <Field label={L('ui.pages.routerModel')} hint={L('ui.pages.chooseAFastModelItRunsBefore')}>
-                  <ModelSelect value={settings.routerModel} onChange={(routerModel) => updateSettings({ routerModel })} />
-                </Field>
-              )}
-            </Card>
-            {/* One reserve for the whole team, instead of setting it agent by agent. */}
-            <Card
-              title={L('ui.pages.reserveModel')}
-              lead={L('ui.pages.whenAnAgentsModelRunsOut')}
-            >
-              <div className="key-row">
-                <Toggle
-                  label={L('ui.pages.defaultReserveModel')}
-                  on={!!settings.defaultFallbackModel}
-                  onChange={(v) => updateSettings({ defaultFallbackModel: v ? (MODELS.find((m) => m.engine !== modelInfo(settings.routerModel)?.engine && settings.engines[m.engine]?.loggedIn)?.id ?? MODELS[0]!.id) : null } as unknown as Partial<typeof settings>)}
-                />
-                <div className="grow">
-                  {settings.defaultFallbackModel ? (
-                    <ModelSelect value={settings.defaultFallbackModel} onChange={(defaultFallbackModel) => updateSettings({ defaultFallbackModel })} />
-                  ) : (
-                    <span className="muted small">{L('ui.pages.offOnlyAgentsWithAReserve')}</span>
-                  )}
-                </div>
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="knowledge-memory" sections={structure}>
-            <Card title={L('ui.pages.memory')} section="knowledge-memory" lead={L('ui.pages.smallModelSummarizesWhat')}>
-              <div className="grid2">
-                <Field label={L('ui.pages.memoryModel')} hint={L('ui.pages.runsEvery20MessagesInALong')}>
-                  <ModelSelect value={settings.memoryModel} onChange={(memoryModel) => updateSettings({ memoryModel })} />
-                </Field>
-                <Field label={L('ui.pages.whatItLearnsAboutYou')} hint={L('ui.pages.onlyWhatYouSaidCountsNever')}>
-                  <Select
-                    value={settings.memoryLearning ?? null}
-                    onChange={(v) => { if (v) updateSettings({ memoryLearning: v as typeof settings.memoryLearning }) }}
-                    options={[
-                      { value: 'approve', label: L('ui.pages.suggestionForYouToApprove') },
-                      { value: 'auto', label: L('ui.pages.savedOnItsOwn') },
-                      { value: 'off', label: L('ui.pages.nothingJustSummarizes') }
-                    ]}
-                    placeholder={L('ui.pages.pick')}
-                  />
-                </Field>
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {/* ---------- Connections ---------- */}
-        {on('conexoes') && owner && (
-          <SectionAnchor id="connections-phone" sections={structure}>
-            {work && !numberOpen && <OutsideGateway what={L('ui.pages.approvalsTheAgentsQuestions')} />}
-            {!numberOpen && window.tucano.phone && <HomePhoneCard />}
-            {!numberOpen && (defaultWorkspace ? <PhoneCard info={settings.telegram} /> : <WorkspaceTelegramNotice />)}
-            {/* One number's screen takes the whole group: the owner's own phone cards step aside while it is open. */}
-            <WhatsAppPane onOpen={setNumberOpen} />
-          </SectionAnchor>
-        )}
-        {on('conexoes') && admin && hasServers() && (
-          <SectionAnchor id="connections-servers" sections={structure}>
-            <ServersCard />
-            <NodeCard />
-          </SectionAnchor>
-        )}
-        {on('conexoes') && admin && <SectionAnchor id="connections-traces" sections={structure}><TracesPane /></SectionAnchor>}
-        {on('conexoes') && <SectionAnchor id="harnesses-keys" sections={structure}><HarnessesPane /></SectionAnchor>}
-
-        {/* ---------- Workspace ---------- */}
-        {on('workspace') && team && <SectionAnchor id="workspace-people" sections={structure}><PeoplePane /></SectionAnchor>}
-        {on('workspace') && team && admin && <SectionAnchor id="workspace-activity" sections={structure}><ActivityPane /></SectionAnchor>}
-        {on('workspace') && admin && <SectionAnchor id="workspace-team" sections={structure}><TeamCard /></SectionAnchor>}
-        {on('workspace') && owner && <SectionAnchor id="workspace-backups" sections={structure}><BackupCard /></SectionAnchor>}
-        {on('workspace') && admin && (
-          <SectionAnchor id="app-updates" sections={structure}>
-            <Card title={L('ui.pages.updates')} section="app-updates">
-              <UpdateSettings />
-            </Card>
-          </SectionAnchor>
-        )}
-        {on('workspace') && owner && <SectionAnchor id="workspace-danger" sections={structure}><WorkspaceDangerArea /></SectionAnchor>}
-      </div>
-    </Page>
-  )
-}
-
-// On a server, over its settings: whose they are, and that what belongs to the person's own computer
-// (lending it to the agents) is set in the Tucano app there. In the desktop app, one click to it.
-export function SettingsWhere(): ReactNode {
-  const host = typeof location === 'undefined' ? '' : location.host
-  const open = typeof window === 'undefined' ? undefined : window.tucano?.openLending
-  return (
-    <div className="settings-where" role="note">
-      <Icon name="laptop" size={16} />
-      <span className="grow">
-        {L('ui.pages.settingsForServer')}
-        <b>{host}</b>
-        {L('ui.pages.manageLocalSettingsAndAgent')}
-      </span>
-      {open && (
-        <button className="btn btn--sm" onClick={() => open()}>
-          {L('ui.pages.openComputerSettings')}
-        </button>
-      )}
-      {!open && <OpenInAppButton />}
-    </div>
-  )
-}
-
 // Why notifications can't come here, or what to check when one was sent and didn't show.
 export function notifyHint(state: NotifyState | 'shown', mac: boolean): string | null {
   const elsewhere = L('ui.pages.orUseTheDesktopAppSettings')
@@ -4958,29 +3472,8 @@ export function notifyHint(state: NotifyState | 'shown', mac: boolean): string |
   return null
 }
 
-function NotifyTest(): ReactNode {
-  const [state, setState] = useState<NotifyState | 'shown' | null>(() => window.tucano.notifyState?.() ?? null)
-  if (!window.tucano.testNotify) return null
-  const hint = state ? notifyHint(state, /Mac/i.test(navigator.userAgent)) : null
-  const off = state === 'insecure' || state === 'unsupported'
-  return (
-    <div className="key-row">
-      <Icon name="send" />
-      <div className="grow">
-        <strong>{L('ui.pages.test')}</strong>
-        <p className="muted small">{hint ?? L('ui.pages.sendATestNotification')}</p>
-      </div>
-      {!off && (
-        <button className="btn btn--sm" onClick={() => void window.tucano.testNotify?.().then(setState, () => setState('unsupported'))}>
-          {L('ui.pages.sendOne')}
-        </button>
-      )}
-    </div>
-  )
-}
-
 // On a server: the picture at the top of everyone's sidebar, in place of the workspace's initial.
-function ServerPictureRow(): ReactNode {
+export function ServerPictureRow(): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const pic = useWorkspacePicture()
   return (
@@ -4999,39 +3492,6 @@ function ServerPictureRow(): ReactNode {
         </button>
       )}
       {pic.field}
-    </div>
-  )
-}
-
-function DensityRow(): ReactNode {
-  const layout = useDesktopLayout()
-  if (!layout) return null
-  const options: { value: Density; label: string }[] = [
-    { value: 'compact', label: L('ui.desktop.compact') },
-    { value: 'normal', label: L('ui.desktop.normal') },
-    { value: 'roomy', label: L('ui.desktop.roomy') }
-  ]
-  return (
-    <div className="key-row">
-      <Icon name="lines" />
-      <div className="grow">
-        <strong>{L('ui.desktop.density')}</strong>
-        <p className="muted small">{L('ui.desktop.densityHint')}</p>
-      </div>
-      <div className="segmented" role="radiogroup" aria-label={L('ui.desktop.density')}>
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={layout.density === o.value}
-            className={layout.density === o.value ? 'is-active' : ''}
-            onClick={() => layout.resize(o.value)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }

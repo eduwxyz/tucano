@@ -389,6 +389,8 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   if (url.pathname === '/pair' && req.method === 'POST') return void pairPost(pairDoor, req, res, ip)
   const offeredCode = url.searchParams.get('code')
   if (offeredCode !== null && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return pairLinkPage(pairDoor, req, res, ip, offeredCode)
+  // tucano.sh asking whether an email is in this Tucano: no sign-in, its signed ticket is what counts.
+  if (accountsEnabled && url.pathname === '/conta/participo') return void accounts.member(req, res).catch(() => res.destroy())
   const callback = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/volta'
   const linking = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/vincular'
   // Account linking requires the existing cookie, never a token in the URL.
@@ -421,9 +423,11 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
       if (r.status === 'owner') return authed(req, res, url, { owner: true, role: 'owner' })
       if (r.status === 'person') return authed(req, res, url, { person: r.person.id, role: r.person.role })
       if (r.status === 'blocked') return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
+      // Before "no access": a removed key is a device its person signed out too, and their email signs them in again.
+      // For someone taken out of the team, the way back says the email isn't in it.
+      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       // Someone removed: their page says so (the bridge reads the 401), and nothing more.
       if (r.status === 'removed') return htmlPage(res, NO_ACCESS_PAGE, 401)
-      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       res.writeHead(401, { ...BASE_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end(UNAUTHORIZED_TEXT)
     })
     .catch((e: unknown) => {
@@ -551,7 +555,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
     if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    // Compressed for a page or a phone that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
     const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()
@@ -732,7 +736,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     fetch('./viewing?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: looking }) }).catch(() => {})
   }
   // Starting fresh is how this page reconnects, once the server answers (reloader). What's typed in
-  // the message field is kept first (Conversation.tsx listens), so a reload on its own never costs a draft.
+  // the message field is already kept (the renderer's drafts.ts), so a reload on its own never costs a draft.
   // Once: the old line is closed first, so a slow reload doesn't keep two streams pulling at once.
   let stream = null
   let restarting = false
@@ -740,7 +744,6 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     if (access.gone || restarting) return
     restarting = true
     if (stream) stream.close()
-    window.dispatchEvent(new Event('tucano:reloading'))
     reloader.start()
   }
   // A line that went quiet without closing (the computer slept, the Wi-Fi changed) never says so:
@@ -882,7 +885,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       head.append(el('strong', '', t('Escolher pasta no servidor', 'Choose a folder on the server')))
       const where = el('p', 'small muted mono modal__lead')
       // The person's own folders aren't here: they're lent from the app on their computer.
-      const mine = el('p', 'small muted', t('Estas são as pastas do servidor. Pra uma pasta do seu computador, ligue no app do Tucano nele Configurações › Servidores › Deixar este servidor usar este computador e empreste a pasta por lá.', "These are the server's folders. For a folder on your computer, turn on Settings › Servers › Let this server use this computer in the Tucano app there, and lend the folder from it."))
+      const mine = el('p', 'small muted', t('Estas são as pastas do servidor. Pra uma pasta do seu computador, abra este Tucano no app dele e libere o computador em Configurações › Computador.', "These are the server's folders. For a folder on your computer, open this Tucano in the app there and lend the computer in Settings › Computer."))
       const list = el('div', 'folder-pick')
       list.style.cssText = 'max-height:320px;overflow:auto;display:grid;gap:2px;margin:8px 0'
       const foot = el('footer', 'modal__foot')
@@ -963,7 +966,11 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     // In the desktop app: its workspaces and servers, in this page's own workspace menu (the app's bar
     // over the page goes away while the menu draws them). An older app has none of it: the bar stays.
     places: desktop && desktop.places
-      ? { list: () => desktop.places(), onChanged: (cb) => desktop.onPlaces(cb), go: (p) => desktop.go(p), own: (on) => desktop.own(on), os: desktop.os }
+      ? { list: () => desktop.places(), onChanged: (cb) => desktop.onPlaces(cb), go: (p) => desktop.go(p), own: (on, name) => desktop.own(on, name), os: desktop.os }
+      : undefined,
+    // In the desktop app: this computer, lent to this server without leaving the page (an older app: openLending).
+    lending: desktop && desktop.lending
+      ? { get: () => desktop.lending(), onChanged: (cb) => desktop.onLending(cb), ask: (a) => desktop.askLending(a) }
       : undefined
   }
 })()

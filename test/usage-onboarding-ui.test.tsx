@@ -59,7 +59,7 @@ describe("the introduction's last screen", () => {
     await render(<PickView recommend="leve" onEnter={onEnter} />)
     const t = document.body.textContent ?? ''
     expect(t).toContain('Ajudar a melhorar o Tucano')
-    expect(t).toContain('Manda números de uso: quantos agentes você tem, quantas tarefas eles fazem, quanto tempo levam, quais telas e botões são usados e quais erros aparecem. Nunca o que você escreve, nomes, arquivos ou quem você é.')
+    expect(t).toContain('Manda como o app é usado: as telas e os botões que você usa, em ordem, o tema, os modelos de IA, o tipo do seu computador, quantas tarefas os agentes fazem e quais erros aparecem. Nunca o que você escreve, os nomes que você dá, arquivos ou quem você é.')
     expect(t).toContain('Ver tudo o que é enviado')
     expect(t).toContain('Dá pra mudar quando quiser em Ajustes.')
     expect(box().checked).toBe(true)
@@ -118,10 +118,10 @@ describe('what the introduction kept', () => {
         method: 'trackUsage',
         params: {
           events: [
-            { name: 'onboarding_step', props: { step: 'welcome', action: 'viewed', flow: 'leve' } },
-            { name: 'onboarding_step', props: { step: 'welcome', action: 'next', flow: 'leve' } },
-            { name: 'onboarding_step', props: { step: 'ai', action: 'viewed', flow: 'leve' } },
-            { name: 'onboarding_completed', props: { flow: 'leve', engine: 'codex' } }
+            { name: 'onboarding_step', props: { step: 'welcome', action: 'viewed', flow: 'leve' }, ago: expect.any(Number) },
+            { name: 'onboarding_step', props: { step: 'welcome', action: 'next', flow: 'leve' }, ago: expect.any(Number) },
+            { name: 'onboarding_step', props: { step: 'ai', action: 'viewed', flow: 'leve' }, ago: expect.any(Number) },
+            { name: 'onboarding_completed', props: { flow: 'leve', engine: 'codex' }, ago: 0 }
           ]
         }
       }

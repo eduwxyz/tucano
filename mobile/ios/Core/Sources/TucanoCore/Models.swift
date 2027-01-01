@@ -33,7 +33,7 @@ public enum JSON: Codable, Hashable, Sendable {
     public var plain: String? {
         switch self {
         case .string(let s): return s
-        case .number(let n): return n.rounded() == n ? String(Int(n)) : String(n)
+        case .number(let n): return Int(exactly: n).map { String($0) } ?? String(n)
         case .bool(let b): return b ? String(localized: "sim", bundle: .main, comment: "a yes/no value, as an approval shows it") : String(localized: "não", bundle: .main, comment: "a yes/no value, as an approval shows it")
         case .array(let a): let parts = a.compactMap(\.plain); return parts.count == a.count ? parts.joined(separator: ", ") : nil
         default: return nil
@@ -67,10 +67,11 @@ public struct Agent: Decodable, Identifiable, Hashable, Sendable {
     public var sectorDoes: String? // on a sector's head: what the sector solves, in a line, read by the other heads
     public var entry: Bool // the person chose it as an entry point (Org.entries): over the sectors, in none
     public var avatar: JSON? // a drawn character (open-bot-avatar), as its page draws it
+    public var avatarFinish: AvatarFinish? // plush (.felt) or .glass; nil: flat
 
     /// Everything the server sent, kept so a save sends back the fields the app doesn't show.
     public var raw: [String: JSON] = [:]
-    enum K: String, CodingKey { case id, name, handle, role, color, customColor, picture, modelId, limit, used, archived, computer, computerKind, browser, kind, avatar, reportsTo, sectorName, sectorDoes, entry }
+    enum K: String, CodingKey { case id, name, handle, role, color, customColor, picture, modelId, limit, used, archived, computer, computerKind, browser, kind, avatar, avatarFinish, reportsTo, sectorName, sectorDoes, entry }
     public init(from d: Decoder) throws {
         if case .object(let o)? = try? JSON(from: d) { raw = o }
         let c = try d.container(keyedBy: K.self)
@@ -94,11 +95,13 @@ public struct Agent: Decodable, Identifiable, Hashable, Sendable {
         sectorDoes = c.maybe(.sectorDoes)
         entry = c.value(.entry, false)
         avatar = c.maybe(.avatar)
+        avatarFinish = AvatarFinish.parse(c.maybe(.avatarFinish))
     }
 
-    public init(id: String, name: String, role: String = "", color: String = "graphite", reportsTo: String? = nil, archived: Bool = false, kind: String? = nil, sectorName: String? = nil, entry: Bool = false) {
+    public init(id: String, name: String, role: String = "", color: String = "graphite", reportsTo: String? = nil, archived: Bool = false, kind: String? = nil, sectorName: String? = nil, entry: Bool = false, avatar: JSON? = nil, avatarFinish: AvatarFinish? = nil) {
         self.id = id; self.name = name; handle = name.lowercased(); self.role = role; self.color = color
         self.reportsTo = reportsTo; self.kind = kind; self.sectorName = sectorName; self.entry = entry
+        self.avatar = avatar; self.avatarFinish = avatarFinish
         modelId = ""; limit = 0; used = 0; self.archived = archived; computer = false; browser = false
     }
 
@@ -287,6 +290,7 @@ public struct Run: Decodable, Hashable, Sendable {
     public var askedTo: String? // the person the question is for (unset: whoever asked the agent)
     public var replyTo: String? // the person's message it answers
     public var answeredBy: String? // who answered its question
+    public var proposals: [Proposal]
     public var agentDraft: AgentDraft? // an agent the Tuca proposes, shown as a card
     public var ask: AskRef? // handed work this message belongs to (the request itself, or what came back from it)
     public var asks: [AskRef] // what this reply handed to the agents below
@@ -297,7 +301,7 @@ public struct Run: Decodable, Hashable, Sendable {
     public var retryAt: Double? // it tries again by itself then: not over yet
     public var blocked: Bool // it ended saying it couldn't
 
-    enum K: String, CodingKey { case job, handed, startedAt, endedAt, retryAt, blocked, status, steps, receipt, approvalId, error, question, questions, answers, answeredInText, answerMessage, answerTyped, askedTo, replyTo, answeredBy, agentDraft, ask = "delegation", asks = "delegations" }
+    enum K: String, CodingKey { case job, handed, startedAt, endedAt, retryAt, blocked, status, steps, receipt, approvalId, error, question, questions, answers, answeredInText, answerMessage, answerTyped, askedTo, replyTo, answeredBy, agentDraft, proposal, proposals, ask = "delegation", asks = "delegations" }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         status = c.value(.status, "done")
@@ -315,6 +319,10 @@ public struct Run: Decodable, Hashable, Sendable {
         replyTo = c.maybe(.replyTo)
         answeredBy = c.maybe(.answeredBy)
         agentDraft = c.maybe(.agentDraft)
+        // Keep every array position, including a card from a newer server. RPCs address the original index.
+        if let list: [Proposal] = c.maybe(.proposals) { proposals = list }
+        else if let single: Proposal = c.maybe(.proposal) { proposals = [single] }
+        else { proposals = [] }
         ask = c.maybe(.ask)
         asks = c.value(.asks, [])
         job = c.maybe(.job)
@@ -371,6 +379,9 @@ public struct Approval: Decodable, Identifiable, Hashable, Sendable {
     public var agentId: String
     public var conversationId: String
     public var messageId: String
+    public var connectorId: String
+    public var computerOwner: String?
+    public var account: String? // a personal account may only be used and decided by that person
     public var connectorName: String
     public var tool: String
     public var args: [String: JSON]
@@ -378,6 +389,10 @@ public struct Approval: Decodable, Identifiable, Hashable, Sendable {
     public var highRisk: Bool
     public var state: String // pending | approved | refused | expired …
     public var outcome: String?
+    public var reason: String?
+    public var result: String?
+    public var checked: String?
+    public var sources: [JSON]
     public var createdAt: Double
     public var expiresAt: Double
     public var requestedBy: String? // the person whose request the agent was working on
@@ -385,13 +400,16 @@ public struct Approval: Decodable, Identifiable, Hashable, Sendable {
     public var behalf: String? // what it's for, when not a person's message: "rotina da Ana"
     public var canAlways: Bool // whether "always allow" means anything for it; a Tucano that doesn't say (before 0.8.6): yes, as it was
 
-    enum K: String, CodingKey { case id, agentId, conversationId, messageId, connectorName, tool, args, why, highRisk, state, outcome, createdAt, expiresAt, requestedBy, decidedBy, behalf, canAlways }
+    enum K: String, CodingKey { case id, agentId, conversationId, messageId, connectorId, account, computerOwner, connectorName, tool, args, why, highRisk, state, outcome, reason, result, checked, sources, createdAt, expiresAt, requestedBy, decidedBy, behalf, canAlways }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id)
         agentId = c.value(.agentId, "")
         conversationId = c.value(.conversationId, "")
         messageId = c.value(.messageId, "")
+        connectorId = c.value(.connectorId, "")
+        account = c.maybe(.account)
+        computerOwner = c.maybe(.computerOwner)
         connectorName = c.value(.connectorName, "")
         tool = c.value(.tool, "")
         args = c.value(.args, [:])
@@ -399,6 +417,10 @@ public struct Approval: Decodable, Identifiable, Hashable, Sendable {
         highRisk = c.value(.highRisk, false)
         state = c.value(.state, "pending")
         outcome = c.maybe(.outcome)
+        reason = c.maybe(.reason)
+        result = c.maybe(.result)
+        checked = c.maybe(.checked)
+        sources = c.value(.sources, [])
         createdAt = c.value(.createdAt, 0)
         expiresAt = c.value(.expiresAt, 0)
         requestedBy = c.maybe(.requestedBy)
@@ -554,7 +576,13 @@ public struct AgentDraft: Decodable, Hashable, Sendable {
     public var reason: String?
     public var state: String?
     public var agentId: String?
-    enum K: String, CodingKey { case name, role, color, instructions, modelId, effort, web, grants, task, reason, state, agentId }
+    public var id: String?
+    public var rehearsal: String?
+    public var maxRoutines: Int?
+    public var auto: Bool
+    public var undo: ProposalUndo?
+    public let supported: Bool
+    enum K: String, CodingKey { case id, name, role, color, instructions, modelId, effort, web, grants, task, reason, state, agentId, rehearsal, maxRoutines, auto, undo }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         name = c.value(.name, "")
@@ -565,10 +593,19 @@ public struct AgentDraft: Decodable, Hashable, Sendable {
         effort = c.value(.effort, "medium")
         web = c.value(.web, true)
         grants = c.value(.grants, [:])
+        id = c.maybe(.id)
+        rehearsal = c.maybe(.rehearsal)
+        maxRoutines = c.maybe(.maxRoutines)
+        auto = c.value(.auto, false)
+        undo = c.maybe(.undo)
         task = c.maybe(.task)
         reason = c.maybe(.reason)
         state = c.maybe(.state)
         agentId = c.maybe(.agentId)
+        let access: [String: String]? = c.maybe(.grants)
+        supported = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            (try? c.decode(String.self, forKey: .instructions)) != nil && (try? c.decode(Bool.self, forKey: .web)) != nil &&
+            access?.values.allSatisfy { ["none", "read", "read_write"].contains($0) } == true
     }
 }
 
@@ -713,7 +750,7 @@ public struct Snapshot: Decodable, Sendable {
         agents = c.value(.agents, [])
         conversations = c.value(.conversations, [])
         messages = c.value(.messages, [])
-        approvals = c.value(.approvals, [])
+        approvals = c.value(.approvals, [JSON]()).compactMap { try? $0.decode(Approval.self) }
         routines = c.value(.routines, [])
         memories = c.value(.memories, [])
         connectors = c.value(.connectors, [])
@@ -744,10 +781,11 @@ public struct Person: Decodable, Identifiable, Hashable, Sendable {
     public var about: String
     public var delegateTo: String? // someone answering and approving for them…
     public var delegateUntil: Double? // …until then
+    public private(set) var restricted = false
     public var seenAt: Double?
     public var devices: Int?
 
-    enum K: String, CodingKey { case id, name, role, about, delegateTo, delegateUntil, seenAt, devices }
+    enum K: String, CodingKey { case id, name, role, about, delegateTo, delegateUntil, seenAt, devices, access }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id)
@@ -756,6 +794,8 @@ public struct Person: Decodable, Identifiable, Hashable, Sendable {
         about = c.value(.about, "")
         delegateTo = c.maybe(.delegateTo)
         delegateUntil = c.maybe(.delegateUntil)
+        let access: [String: JSON]? = c.maybe(.access)
+        restricted = role == "member" && access?["mode"] == .string("picked")
         seenAt = c.maybe(.seenAt)
         devices = c.maybe(.devices)
     }
@@ -826,18 +866,19 @@ public struct Inbox: Decodable, Hashable, Sendable {
     public var approvals: [Approval]
     public var questions: [Question]
     public var documents: [WaitingDocument]
-    public var proposals: Int // members' Tuca cards waiting for an admin (shown on the page)
+    public var proposals: [InboxProposal] // the forwarded cards alone, without anyone else's conversation
 
     enum K: String, CodingKey { case approvals, questions, proposals, documents }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
-        approvals = c.value(.approvals, [])
+        approvals = c.value(.approvals, [JSON]()).compactMap { try? $0.decode(Approval.self) }
         questions = c.value(.questions, [])
         documents = c.value(.documents, [JSON]()).compactMap { try? $0.decode(WaitingDocument.self) }
-        proposals = (c.value(.proposals, [JSON]())).count
+        var seen = Set<String>()
+        proposals = c.value(.proposals, [JSON]()).compactMap { try? $0.decode(InboxProposal.self) }.filter { seen.insert($0.id).inserted }
     }
 
-    public init() { approvals = []; questions = []; documents = []; proposals = 0 }
+    public init() { approvals = []; questions = []; documents = []; proposals = [] }
 }
 
 public struct WikiPageInfo: Decodable, Identifiable, Hashable, Sendable {

@@ -65,7 +65,7 @@ describe('the page shim for a browser outside a secure context', () => {
 // A page whose person was removed (or whose key stopped opening anything): the server answers 401.
 // The page says so plainly and stops, instead of keeping what it showed and dropping what's sent.
 type Node = { tag: string; textContent: string; style: { cssText: string }; children: Node[]; append: (...n: Node[]) => void }
-function page(lang: string, answer: () => Promise<{ status: number }>): { access: { gone: boolean; answer: (s: number) => boolean; check: () => Promise<boolean> }; body: Node[]; asked: string[] } {
+function page(lang: string, answer: () => Promise<{ status: number }>, account = false): { access: { gone: boolean; answer: (s: number) => boolean; check: () => Promise<boolean> }; body: Node[]; asked: string[] } {
   const body: Node[] = []
   const asked: string[] = []
   const el = (tag: string): Node => {
@@ -74,7 +74,7 @@ function page(lang: string, answer: () => Promise<{ status: number }>): { access
   }
   const document = { documentElement: { lang }, title: 'Tucano', createElement: el, body: { replaceChildren: (...n: Node[]) => void body.splice(0, body.length, ...n) } }
   const fetch = (url: string) => (asked.push(url), answer())
-  const access = new Function('document', 'fetch', `${ACCESS_SHIM}; return access`)(document, fetch)
+  const access = new Function('document', 'fetch', 'window', `${ACCESS_SHIM}; return access`)(document, fetch, { __TUCANO_ACCOUNT__: account })
   return { access, body, asked }
 }
 const text = (n: Node): string => [n.textContent, ...n.children.map(text)].join(' ')
@@ -90,6 +90,16 @@ describe('the page when its access ends', () => {
     const en = page('en', async () => ({ status: 200 }))
     en.access.answer(401)
     expect(text(en.body[0]!)).toContain('You no longer have access to this Tucano')
+  })
+
+  it('offers the email sign-in where people sign in with their account, and only there', () => {
+    const seen = (account: boolean): string => {
+      const p = page('pt-BR', async () => ({ status: 200 }), account)
+      p.access.answer(401)
+      return text(p.body[0]!)
+    }
+    expect(seen(true)).toContain('Entrar com o e-mail')
+    expect(seen(false)).not.toContain('Entrar com o e-mail')
   })
 
   it('a dropped line asks the server whether it still gets in; a network error is not a refusal', async () => {

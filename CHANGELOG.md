@@ -5,22 +5,149 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ## [Unreleased]
 
 > **Em português:**
+> - **Melhorado:** o texto que você digitou e não enviou agora continua no campo depois de fechar ou recarregar o Tucano. Imagens e arquivos anexados ainda precisam ser anexados de novo.
+
+### Changed
+
+- **Unsent text survives closing the app.** What you typed in a conversation or thread and didn't send is kept on your computer and is back in the field after a restart or a reload. Attached pictures and files still have to be added again.
+
+## [0.9.6] - 2027-01-01
+
+> **Em português:**
+> - **Novo:** Configurações e Conectores abrem numa janela por cima da conversa, com um menu curto e uma linha para cada coisa. Tudo o que você já tinha escolhido continua igual.
+> - **Novo:** o que vale para todos os agentes fica em Configurações, e o que é de um só fica na página dele. Agora dá para trocar o modelo ou o limite mensal de todos de uma vez; quem tem uma escolha própria aparece logo embaixo e não muda.
+> - **Melhorado:** para os agentes de um Tucano no servidor usarem o seu computador, é uma página só: Liberar, quem usa e quais pastas. Antes era preciso ir ao Tucano do computador e voltar.
+> - **Novo:** Entrar em outro computador, em Configurações › Computador, dá um link que vale uma vez.
+> - **Melhorado:** a lista de workspaces é a mesma em todo lugar, com o nome de cada um e onde ele fica, neste computador ou no servidor.
+> - **Novo:** ao conectar um serviço, o Tucano pergunta na hora quem vai usar. E um agente que precisa de um serviço que ainda não está conectado pede por ele na conversa, com o botão de conectar ali mesmo.
+> - **Segurança:** corrigidas 14 falhas encontradas numa auditoria. Recomendamos atualizar, principalmente num servidor ou com mais pessoas no time.
+> - **Corrigido:** o link de conectar um aparelho vale mesmo uma vez só.
+
+### Added
+
+- **Settings in a window.** It opens over the conversation: nine pages in a short menu, one line per thing, and a page of its own behind what needs more room. The search also finds agents by name. Nothing you had chosen changes.
+- **A model for the whole team.** Changing it in Settings › AI models changes every agent that follows the team. On the first start it is the model most of your agents already use, and no agent changes what it runs on.
+- **Open on another computer.** Settings › Computer, on a Tucano on a server, gives one link that signs in there, good once, in a browser or pasted in the app.
+- **An agent asks for a service that isn't connected yet.** A card in the conversation connects it right there. The yes counts only once it is connected, and gives the access to that agent alone. Only an admin can connect it.
+
+### Changed
+
+- **Connectors in the same kind of window.** One list with a search. Right after the sign-in it asks who will use the service, and what it may do is three lines: read, change, send and delete. Tool by tool is still there, folded.
+- **The team's monthly limit reaches every agent that follows it.** It was only for agents created later. One with a limit of its own keeps it.
+- **An agent's page is the same window.** Its model, how far it goes alone and its limit say whether they follow the team. Whoever is out of a team rule shows right under it.
+- **Lending your computer to a server, on one page.** In the desktop app, Settings › Computer on the server lends it, picks its agents, folders and internet, and takes it back. The server's page only asks: the app confirms each thing in a dialog of its own, naming the server by its address. A computer that was set up again takes its agents over in one click ([docs](docs/local-node.md)).
+- **One list of workspaces.** The same order wherever you are, each with its name and where it is. With more than one, the foot of the sidebar says which one is on screen.
+
+### Security
+
+- **Fourteen findings of an audit (#1280), each with a test.** Commands hidden behind another (`sudo`, `xargs`, `env` and others) are read for what they do; agents' page fetches can't reach this computer's network by another way of writing an address; who can see or approve what was tightened on a team, the lent computers included; and the wiki's links, `.zip` files, webhooks, Telegram pairing and the Store had gaps closed. Updating is recommended, above all on a server or with a team.
+
+### Fixed
+
+- **A link that connects a device works once.** Used at the same moment by two processes, it could work twice.
+- **Renewing a GitHub sign-in** asked for twice at the same time no longer signs it out.
+- **The limit of five lent computers** holds when several connect at once.
+
+## [0.9.5] - 2027-01-01
+
+> **Em português:**
+> - **Corrigido:** o Gemini (Antigravity CLI) volta a responder pra quem entrou na conta há pouco tempo. O app dizia "Demorou demais pra responder" mesmo com o login feito no terminal: o login novo do Google não chegava ao agente. Vale no Mac, no Linux e no Windows.
+> - **Corrigido:** o agente no Gemini trabalhava e terminava sem escrever nada quando tentava abrir um arquivo fora do alcance dele. Agora ele continua de onde parou, sem refazer o que já fez.
+> - **Corrigido:** agentes que ainda estavam no Gemini 4 Argon ou no Gemini 3.8 Flash, que o Google tirou do Antigravity, seguem sozinhos no modelo que veio depois.
+> - **Melhorado:** o modelo reserva agora assume também quando o login do principal cai ou o serviço dele sai do ar, e não só quando o limite acaba. O passo da resposta diz o motivo e qual modelo respondeu.
+> - **Corrigido:** uma resposta não fica mais presa em "Pensando" numa tarefa cancelada, e o Parar funciona nela.
+> - **Corrigido:** o agente volta a responder depois que você aprova ou recusa algo numa tarefa que já tinha terminado.
+> - **Corrigido:** um clique duplo responde uma coisa só. Antes ele podia aprovar dois pedidos, ou apagar sem perguntar.
+> - **Corrigido:** o arquivo alterado aparece na resposta que mexeu nele, e não na de antes.
+
+### Added
+
+- **The reserve model over MCP.** `get_state` shows each agent's `reserve_models`, and `create_agent` and `update_agent` take a `reserve_model`.
+
+### Changed
+
+- **The reserve model steps in for more than a plan's limit.** It also takes a reply when the main model is signed out, isn't installed or its service is down, as long as the reply has done and said nothing yet. The step says why, and which model answered. With no internet on this computer, the reply still waits and tries again.
+
+### Fixed
+
+- **Gemini, through the Antigravity CLI, for a recent sign-in.** Each reply runs in a folder of its own, and the marker newer versions of `agy` ask for wasn't taken there: the reply failed with "It took too long to answer", though the terminal was signed in. It is now, also on a Windows without Developer Mode, and a missing sign-in is called that.
+- **Agents on Antigravity that worked and ended without an answer.** A built-in tool aimed at a file out of its reach, such as one on the agent's own computer, made `agy` end the turn. The reply now goes on in the same conversation, without doing anything twice.
+- **Agents on models Google took out of Antigravity.** Gemini 4 Argon goes on as Gemini 4 Carbon, and Gemini 3.8 Flash as Gemini 4 Hydrogen. A model with nothing to go on with is named in the error.
+- **A reply stuck in "Thinking" in a thread whose request was cancelled.** It runs as any other, and Stop clears one that was already stuck.
+- **An approval decided in a thread whose request had already ended.** The agent goes on with your answer instead of staying silent.
+- **A double click answers one thing.** The second click used to land on what took the first one's place: another request to approve, or the "are you sure?" itself.
+- **A changed file shows in the reply that wrote it.** With replies close together, it could show under the one before, which had only read.
+
+## [0.9.4] - 2026-12-31
+
+> **Em português:**
+> - **Corrigido:** no Mac, o agente entra em sites que pedem "Confirme que é humano" no meio do login, como o ERP da Olist. Quando o site recusa o navegador sem janela, o Tucano abre a página numa janela de verdade, por trás das suas e sem tirar o foco do que você está fazendo. Vale também no Windows e no Linux.
+> - **Corrigido:** o Tucano dizia ao agente que a caixinha do Cloudflare tinha passado quando ela só tinha sumido por dois segundos, e ele travava no login sem saber por quê.
+> - **Corrigido:** o agente clica em botões que o site desenha como uma caixa comum, como o seletor de loja do Gestão Click. Antes ele via na tela e não conseguia clicar. O que ainda assim não entra na lista, como um mapa, ele clica pelo ponto do print; quando a página não diz o que há ali, ou o clique compra, envia ou apaga, ele pede antes.
+> - **Corrigido:** o login que você faz ao assumir o navegador continua valendo quando você devolve ao agente, também nos sites que só guardam a sessão até o navegador fechar.
+> - **Corrigido:** quando algo de fora inicia uma rotina, como um aviso do GitHub, o agente recebe o conteúdo quase sempre inteiro. Se ainda assim faltar um pedaço, ele fica sabendo, em vez de responder como se tivesse lido tudo.
+> - **Novo:** na conversa, uma linha mostra onde o dia muda: Hoje, Ontem ou a data.
+> - **Melhorado:** ligados a um Tucano num servidor, os apps de iPhone e Android abrem bem mais rápido, principalmente no 3G e no 4G: baixam menos de um terço do que baixavam.
+> - **Corrigido:** os números de 1 a 5 de uma pesquisa ficam no meio dos botões, e não encostados à esquerda.
+> - **Corrigido:** num servidor (o Tucano Pro também), conectar Gmail, Agenda, Drive, Docs ou Sheets parava no Google com "Erro 400: redirect_uri_mismatch". O passo a passo pedia o tipo errado de cliente: agora pede o certo e mostra o endereço pra copiar. Se você já criou o cliente do jeito antigo, ele também funciona: depois de permitir, copie o endereço em que a página terminou e cole no Tucano.
+
+### Added
+
+- **Where the day turns in a conversation.** A thin line over the first message of each day says Today, Yesterday or the date, in channels, DMs and threads.
+- **Your Tucanos, on tucano.sh.** On a Tucano we host with sign-in by email, tucano.sh/entrar opened by itself lists every Tucano your email is in, with your role and how many people it has. tucano.sh keeps no team's list: it asks each Tucano when you open the page, so one you left is gone from it at once.
+
+### Changed
+
+- **The phone apps open faster on a server.** The server now compresses what it sends them, as it did for browsers: less than a third of the bytes on an account like a real one. The apps already installed gain from it as they are. `TUCANO_PHONE_GZIP=0` turns it off ([docs](docs/server.md)).
+
+### Fixed
+
+- **A captcha inside a login form, on a Mac.** A Cloudflare box that refuses a browser with no window now has the page opened again in a real one, as a page that is only the check already did; many sites then show no box. On a Mac no window ever opened by itself, because it took the focus: it now starts behind the others and never comes to the front. The agent is told the page is a new one, to fill it in again.
+- **An agent clicks what a page draws as a button without saying so.** Many systems make theirs from a plain box a script listens to: the agent saw it in the screenshot and had no way to press it. Those are on its list now, by the hand the cursor turns into over them, after the page's own controls and never in their place. For what no list can have (a map, a drawing, a frame), `browser_click` takes a point of the last screenshot. The click is judged by the page's words under it, never the agent's: with none there, or one that buys, sends or deletes, it asks first, and once approved it only goes ahead if the same thing is still there. A captcha still has its own tool and permission.
+- **A Cloudflare box that goes away while it thinks is not taken for passed.** Refused, it comes back unticked some two seconds later.
+- **A login survives the browser being handed back.** Sessions a site ends when the browser closes were lost each time the app started Chrome again: taking over, handing back, a window for a site, closing for idling. They now go along, in memory only. Closing the agent's browser still ends them. A window a site needed stays open, out of sight, when it is handed back.
+- **The numbers of a panel's 1 to 5 rating** are in the middle of their buttons, not at the left edge.
+- **Google's connectors on a server with its https address.** Signing in ended on Google's "Error 400: redirect_uri_mismatch": the steps asked for a Desktop app client, which takes no address but the computer's own. On such a server they now ask for a Web application client and give the address to add, with a button to copy it. A Desktop app client already made works too: the person pastes the address the page ended on. A client that takes neither is told which address to add, instead of being sent to Google's error page.
+- **A long event that starts a routine.** What came from outside was cut at 6,000 characters and nobody was told, so the agent could answer without the comment that mattered. The limit is now 16,000, a GitHub call arrives without its API addresses, and when something is still missing the agent is told how much, to fetch it or say so.
+- **A device you signed out can sign in again.** On a Tucano with sign-in by email, opening it there said "You no longer have access", with no way back. It now asks for your email.
+
+## [0.9.3] - 2026-12-30
+
+> **Em português:**
+> - **Corrigido:** o Cursor virou Grok Build, e quem migrou aparecia como "não conectado" no Tucano, por mais que entrasse de novo. Agora ele é reconhecido, e os seus agentes seguem com os mesmos modelos.
+> - **Novo:** quando algo muda (o produto chegou, o problema foi resolvido, o preço baixou), o agente lembra de quem tinha ficado sem resposta e traz a mensagem pronta. Você envia, muda o texto ou deixa pra depois: nada vai sem o seu sim.
 > - **Novo:** os agentes passam por captcha. O agente espera o teste passar, marca a caixinha uma vez e, se sobrar um enigma, pede pra resolver os captchas daquele site; no Sem travas, resolve sem pedir. Depois de 3 respostas erradas, ele chama você. Nada vai pra um serviço de resolver captcha, e alguns sites continuam recusando o navegador.
 > - **Novo:** num servidor, você arrasta na página do navegador do agente, também pelos apps de celular: antes só dava pra clicar, e um captcha de deslizar era impossível.
 > - **Melhorado:** num servidor, o navegador dos agentes é uma janela de verdade e abre os sites no idioma do seu workspace, então menos sites desconfiam dele. A verificação do Cloudflare é reconhecida em qualquer idioma: antes, só em inglês.
 > - **Novo:** deixe o seu Tucano no servidor usar a internet do seu computador, em Configurações › Servidores. Muitos sites recusam o endereço de um servidor: Reddit, Instagram, OLX, Mercado Livre e YouTube, por exemplo. Com o app aberto, o agente abre os sites pelo seu computador, só nos seus pedidos, sem alcançar a rede da sua casa. O navegador e os logins continuam no servidor.
 > - **Novo:** se você contrata um proxy, cole o endereço em Configurações › Agentes › Navegador. O app testa antes de salvar e usa só quando um site recusar, ou sempre.
+> - **Novo:** painéis dentro do app. De vez em quando, no máximo uma vez por dia, quem faz o Tucano pode avisar de uma novidade ou fazer uma pergunta, sem precisar de atualização. O app decide sozinho se o painel serve pra você, sem mandar nada, e dá pra desligar em Configurações › Pesquisas e avisos.
+> - **Mudou:** se você deixou ligado "Ajudar a melhorar o Tucano", agora vai também o caminho que você faz no app: os botões que usa, em ordem, o nome dos modelos de IA e o tipo do computador. O que você escreve, os nomes que você dá e os arquivos continuam sem ir. Para desligar: Configurações › Geral.
+> - **Corrigido:** no Mac, com a barra lateral escondida, o botão que traz ela de volta não funcionava em Conhecimento, Operação, Loja e Configurações.
+> - **Corrigido:** quando uma tela não carrega, o app continua aberto, com a barra lateral e um botão de recarregar. Antes, a janela ficava em branco.
+> - **Corrigido:** ao arquivar ou apagar um agente, a pergunta usa o nome que ele tem, e não o que está no campo sem salvar.
 
 ### Added
 
+- **Going back to who left without.** Someone hears "we're out of it", and days later it arrives. An agent now notices who would get a better answer today and brings the message written, with what changed and who was waiting. Send it, change the text or say not now: nothing goes without a yes. It follows the switch and the limits of agents writing first, reads no conversation from before the update, and never takes a text from outside the team as news.
 - **Agents get past captchas.** `browser_captcha` waits for a check to pass, ticks its box once and, when a puzzle is left (reCAPTCHA, hCaptcha, a slider), gives the agent a picture of it to answer. A puzzle asks first, site by site, on an approval card that can allow it for good; an agent with No guardrails doesn't ask. One that goes on asking after right answers is answered on, up to 16 times, and a box that comes back unticked is ticked again. Three wrong answers hand it to the person. When a solved one expires before the person approves the click that follows, it is solved again and the app makes that click, with no second question; a form that changed meanwhile asks again. Presses land on the captcha or nowhere, and nothing goes to a solving service.
 - **Dragging in an agent's browser on a server.** Taken over, its picture takes a press, its moves and its release, on the web and in the phone apps: a slider can be solved by hand.
 - **A real window on a server.** Where Xvfb is installed (the Docker image has it), the agents' browsers are windows from the start, on a screen in memory with a password of its own, and ask for pages in the workspace's language. With no window, Chrome told sites of a screen smaller than itself and of no mouse, and captchas got harder for it. It costs about 70 MB more for each agent browsing.
 - **A server's agents can use your computer's internet.** Many sites refuse a data center's address. With **Use this computer's internet** on (Settings › Servers), every site opens through your computer while the app is open, and through the server while it isn't. The browser and its sign-ins stay on the server, the bytes stay encrypted end to end, and only public addresses on ports 80 and 443 are reached, never your own network. It works without lending the computer, and only for agents working for you ([docs](docs/local-node.md)).
 - **Your own proxy for the agents' browsers.** HTTP, HTTPS or SOCKS5, with or without a password, in Settings › Agents › Browser. Tried before it is saved; used only on the sites that refuse, or always. When it fails, the page doesn't open another way.
+- **Panels in the app.** A notice, an invitation or a short form from the people who make Tucano, with no update: one a day at most, only in a quiet moment, and only to the owner. The list is the same for everyone and is matched on your computer, so nothing about you is sent unless you answer; an email you leave is stored apart from the answers. Off in Settings › Surveys and notices ([docs](docs/panels.md)).
+
+### Changed
+
+- **The usage data tells the path.** With "Help improve Tucano" on, it also tells each control used, in order and by its name in the code, the visit it was in, whether a new agent got to its first reply, the kind of computer, and the model's name, less whatever isn't from a published one. That includes whoever already had it on: nobody is asked again, and it can be turned off in Settings › General ([docs](docs/telemetry.md)).
 
 ### Fixed
 
+- **Cursor after it became Grok Build.** Whoever moved showed as not signed in, however many times they signed in, and replies failed. The new CLI is now recognized, also when it changes with the app open, and Cursor agents keep the models they had. On it they run with Grok's limits: Cursor's own no longer held there, and an agent could create a file outside what Tucano allows. When only the list of models fails, Settings says so instead of "not signed in".
+- **The button that brings the sidebar back on a Mac.** With the sidebar hidden, it did nothing in Knowledge, Operations, Store and Settings: the window took the click as a drag.
+- **A screen that doesn't load no longer takes the app down.** The sidebar stays, and in the screen's place there is a message with a button to reload.
+- **Archiving or deleting an agent asks by the name it has.** The question used what was in the name field, even when it wasn't saved; with the field empty, deleting for good asked for no name.
+- **The order of what people do in the usage data.** Everything a window saw in ten seconds took the same time as it was handed over; now each has the time it happened.
 - **Cloudflare's check in any language.** The page of the check was recognized by its English words, so a browser in Portuguese never got the window that passes it. It now goes by the script that runs it.
 
 ## [0.9.2] - 2026-12-28

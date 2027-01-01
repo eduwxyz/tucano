@@ -117,7 +117,7 @@ function LanguageRow(): ReactNode {
 function ShareUsageRow(): ReactNode {
   const owner = useStore(amOwner)
   if (!owner) return null
-  return <Row icon="chart" color="#0f8a86" title={L('ui.leve.leveSettings.helpImproveTucano')} sub={L('ui.leve.leveSettings.usageNumbersNeverWhatYou')} right={<UsageToggle />} />
+  return <Row icon="chart" color="#0f8a86" title={L('ui.leve.leveSettings.helpImproveTucano')} sub={L('ui.leve.leveSettings.screensAndButtonsInOrder')} right={<UsageToggle />} />
 }
 
 function SoundRow(): ReactNode {

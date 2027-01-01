@@ -32,7 +32,8 @@ export const INSECURE_CONTEXT_SHIM = `(() => {
 
 // A page whose access ended (its person removed, its key no longer opening anything): the server
 // answers 401. The page then says so, plainly, in place of everything, and the bridge stops
-// reconnecting, so nothing seems to work while it silently doesn't. Defines `access` for the bridge:
+// reconnecting, so nothing seems to work while it silently doesn't. Where people sign in with their account, it
+// offers that: the device may only have been signed out. Defines `access` for the bridge:
 // `answer(status)` with a server's answer (true: access is gone), `check()` after the line dropped
 // for good (asks the server once; a network error is not a refusal).
 export const ACCESS_SHIM = `const access = (() => {
@@ -50,6 +51,13 @@ export const ACCESS_SHIM = `const access = (() => {
     why.style.cssText = 'opacity:.8;margin:0'
     why.textContent = pt ? 'Se foi engano, peça um novo convite a quem cuida dele.' : 'If that’s a mistake, ask whoever runs it for a new invite.'
     main.append(title, why)
+    if (window.__TUCANO_ACCOUNT__) {
+      const again = document.createElement('a')
+      again.href = './'
+      again.style.cssText = 'display:inline-block;margin-top:16px;color:inherit'
+      again.textContent = pt ? 'Entrar com o e-mail' : 'Sign in with your email'
+      main.append(again)
+    }
     document.body.replaceChildren(main)
     document.title = 'Tucano'
   }

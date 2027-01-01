@@ -72,6 +72,7 @@ import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Background } from './background'
 import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
+import type { RoutineEvent } from './runs'
 import type { ReachRow } from './reach'
 import type { Change, Match, Stretch, Waiting } from './stale'
 import { isWorkplace } from '../shared/workplace'
@@ -978,6 +979,9 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'specialty', 'TEXT'],
   ['agents', 'autonomy', 'TEXT'],
   ['agents', 'outside_guard', 'INTEGER'],
+  // It goes by the team's model and by the team's monthly limit (src/core/team-defaults.ts).
+  ['agents', 'follows_model', 'INTEGER'],
+  ['agents', 'follows_limit', 'INTEGER'],
   // A phone's push handle (src/core/push.ts), on its device key: {"handle", "tag"} as JSON.
   ['person_keys', 'push', 'TEXT'],
   // A routine on a date ("2026-11-17", once) or on a day of every month (1–31).
@@ -1673,6 +1677,8 @@ export class Db {
       ...(str(r['fallback_model']) && moreReserves(r['more_reserves']).length ? { moreReserves: moreReserves(r['more_reserves']) } : {}),
       effort: str(r['effort']) as Effort,
       limit: Number(r['limit_tokens']),
+      ...(r['follows_model'] === 1 ? { followsModel: true } : {}),
+      ...(r['follows_limit'] === 1 ? { followsLimit: true } : {}),
       maxRoutines: routineCap(Number(r['max_routines'])),
       // Added up the first time someone looks at it (the window, the phones), not at every read: it goes through the
       // agent's receipts of the month, and a reply reads the whole team many times only for names and grants.
@@ -1767,6 +1773,7 @@ export class Db {
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
     this.db.prepare('UPDATE agents SET skills_auto = ? WHERE id = ?').run(a.skillsAuto ? 1 : null, a.id)
+    this.db.prepare('UPDATE agents SET follows_model = ?, follows_limit = ? WHERE id = ?').run(a.followsModel ? 1 : null, a.followsLimit ? 1 : null, a.id)
     this.db.prepare('UPDATE agents SET workplace = ? WHERE id = ?').run(isWorkplace(a.workplace) ? a.workplace : null, a.id)
     this.db.prepare('UPDATE agents SET ask_first = ? WHERE id = ?').run(a.askFirst?.length ? JSON.stringify([...new Set(a.askFirst)]) : null, a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
@@ -2312,6 +2319,11 @@ export class Db {
   // before the work itself is.
   repliesOfJob(job: string, since: number): Message[] {
     return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since - 60_000, job) as Row[]).map((r) => this.toMessage(r))
+  }
+
+  // Every agent's replies written down since then that say this anywhere in what they ran, in any work.
+  repliesSaying(text: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND instr(lower(run), lower(?)) > 0 ORDER BY at").all(since, JSON.stringify(text).slice(1, -1)) as Row[]).map((r) => this.toMessage(r))
   }
 
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
@@ -3446,14 +3458,14 @@ export class Db {
 
   // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
 
-  enqueueRoutineEvent(id: string, event: { source: string; title: string; body: string }, at: number, limit: number): boolean {
+  enqueueRoutineEvent(id: string, event: RoutineEvent, at: number, limit: number): boolean {
     const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM routine_inbox WHERE routine_id = ?').get(id)?.['n'])
     if (count >= limit) return false
     this.db.prepare('INSERT INTO routine_inbox (routine_id, ask_id, at, event) VALUES (?, ?, ?, ?)').run(id, randomUUID(), at, JSON.stringify(event))
     return true
   }
 
-  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: { source: string; title: string; body: string } } | undefined {
+  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: RoutineEvent } | undefined {
     const row = this.db.prepare('SELECT * FROM routine_inbox WHERE routine_id = ? ORDER BY seq LIMIT 1').get(id)
     if (!row) return undefined
     return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }
@@ -3709,6 +3721,23 @@ export class Db {
   // Whether the owner has said their name (a server asks once).
   ownerNamed(): boolean {
     return (this.db.prepare("SELECT named FROM people WHERE role = 'owner'").get() as Row | undefined)?.['named'] === 1
+  }
+
+  // What decides whether a panel is for this Tucano (core/panels.ts). It stays here. `here`: on the person's computer,
+  // where each key of theirs is a phone; on a server a key may be a browser, so only the ones that take notifications.
+  panelFacts(here: boolean, now = Date.now()): { days: number; sent: number; phone: boolean; routines: boolean; failing: boolean; happy: boolean } {
+    const you = this.ownerId()
+    const n = (sql: string, ...args: string[]): number => Number((this.db.prepare(sql).get(...args) as Row)['n'] ?? 0)
+    const last = (this.db.prepare("SELECT json_extract(run, '$.status') AS status, json_extract(run, '$.endedAt') AS ended FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL ORDER BY at DESC, id DESC LIMIT 4").all() as Row[]).filter((r) => r['ended'])
+    const wrong = last.filter((r) => r['status'] === 'failed').length
+    return {
+      days: Math.floor((now - (n('SELECT MIN(at) AS n FROM messages WHERE author_id = ?', you) || now)) / 86_400_000), // since the first thing they wrote
+      sent: n('SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE author_id = ? LIMIT 10000)', you),
+      phone: here ? n('SELECT COUNT(*) AS n FROM person_keys WHERE person_id = ?', you) > 0 : this.pushTargets([you]).length > 0,
+      routines: n('SELECT COUNT(*) AS n FROM routines WHERE enabled = 1') > 0,
+      failing: last[0]?.['status'] === 'failed' && wrong >= 2 && now - Number(last[0]['ended']) < 86_400_000,
+      happy: last[0]?.['status'] === 'done' && now - Number(last[0]['ended']) < 5 * 60_000
+    }
   }
 
   // Who has access now; `removed`: also those whose access ended (kept for 30 days). With when each

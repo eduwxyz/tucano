@@ -1,4 +1,4 @@
-// The top of an agent's page: who it is, large, over a band of its own color (as on its card). The name, the
+// The top of an agent's page: who it is; on a new one, large, over a band of its own color (as on its card). The name, the
 // role and the @handle are typed right there; the face opens how it looks. Whoever may only look sees the same,
 // with nothing to change.
 import { useId, useState, type ReactNode } from 'react'
@@ -12,10 +12,8 @@ export function AgentHero({
   edits,
   handleError,
   badge,
-  back,
   saying,
   action,
-  onMore,
   onType,
   onLeave,
   look
@@ -25,35 +23,25 @@ export function AgentHero({
   edits: boolean // whether this person may change it
   handleError: string | null
   badge?: ReactNode
-  back?: { label: string; onClick: () => void }
-  saying?: ReactNode // "Salvando…", or why it wasn't saved
+  saying?: ReactNode // why a new one couldn't be created
   action?: ReactNode // what to do with it: talk, or create it
-  onMore?: (button: HTMLElement) => void
   onType: (field: 'name' | 'role' | 'handle', value: string) => void
   onLeave: () => void // left a field: what was typed is saved now
   look: ReactNode // its color, face and finish
 }): ReactNode {
   const [open, setOpen] = useState(false)
   const panel = useId()
-  const face = <AgentAvatar agent={{ ...agent, name: agent.name || '?' }} size={104} />
+  const face = <AgentAvatar agent={{ ...agent, name: agent.name || '?' }} size={isNew ? 104 : 68} />
   const name = agent.name || L('ui.pages.newAgent')
   return (
     <header className={`agent-hero c-${agent.color}`} style={ownColor(agent)}>
       <h1 className="sr-only">{name}</h1>
-      <div className="agent-hero__band">
-        {back && (
-          <button className="agent-hero__back" onClick={back.onClick}>
-            ‹ {back.label}
-          </button>
-        )}
-        <span className="grow" />
-        {saying}
-        {onMore && (
-          <button className="agent-hero__more" aria-label={L('ui.pages.moreActions')} aria-haspopup="menu" onClick={(e) => onMore(e.currentTarget)}>
-            <Icon name="more" size={17} />
-          </button>
-        )}
-      </div>
+      {isNew && (
+        <div className="agent-hero__band">
+          <span className="grow" />
+          {saying}
+        </div>
+      )}
       <div className="agent-hero__body">
         {edits ? (
           <button type="button" className="agent-hero__face" data-use="agent_face" title={L('ui.pages.changeTheLook')} aria-label={L('ui.pages.changeTheLook')} aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>

@@ -1,4 +1,4 @@
-// Anonymous usage data (Settings › "Ajudar a melhorar o Tucano"): what each event may carry, checked
+// Usage data (Settings › "Ajudar a melhorar o Tucano"): what each event may carry, checked
 // right before it leaves. Every property is from a closed list, a bounded count, a version or a yes/no;
 // anything else is dropped, so a name, a text, a path, an id or an error message can't get through even
 // by mistake. docs/telemetry.md lists the same, for people.
@@ -6,10 +6,14 @@ import { CAPTCHA_VENDORS } from './captcha'
 import { LANGS } from './lang'
 import { SKINS } from './skins'
 import { CATALOG } from './connector-catalog'
-import { ENGINE_IDS, MODELS } from './types'
+import { ENGINE_IDS, modelInfo, MODELS } from './types'
+import { cardForUsage, chipForUsage } from './usage-hardware'
+import { modelNameForUsage } from './usage-model'
 import { DOORS, FEATURES, LOST_SIGNS, SCREENS, USAGE_ACTIONS, USAGE_SETTINGS, WINDOWS } from './usage-actions'
 
-export const USAGE_SCHEMA = 1
+// Which events and properties there are, told by every event as its `schema`. 1: until 0.9.2, numbers, screens and marked
+// buttons. 2: also the path (each control used, in order, in one visit), the computer and the model's name.
+export const USAGE_SCHEMA = 2
 
 // Where the link the onboarding and Settings show goes.
 export const USAGE_PRIVACY_URL = 'https://tucano.sh/privacidade#telemetria'
@@ -40,6 +44,9 @@ export const BOT_CHECK_RESULTS = ['passed', 'ticked', 'solved', 'stuck'] as cons
 export const TRIGGERS = ['schedule', 'webhook', 'manual', 'event'] as const
 // What a person pointed at to ask for a change: a line of code or a spot on a picture.
 export const CHANGE_ON = ['code', 'picture'] as const
+// How a control was used: pressed, by the keyboard, typed in (once each time it's gone into), or picked from a list.
+export const HOWS = ['press', 'keyboard', 'type', 'choose'] as const
+export const ARCHS = ['arm64', 'x64'] as const
 export const ERROR_AREAS = ['turn', 'action', 'connector', 'engine'] as const
 // What kind of error a person was shown, never its text (shared/errors.ts errorKind).
 export const ERROR_CODES = [
@@ -73,6 +80,12 @@ type Rule =
   | { kind: 'bool' }
   | { kind: 'version' }
   | { kind: 'uuid' }
+  | { kind: 'control' } // the name of a control in the code, one of those of this version (nameControls)
+  | { kind: 'model' } // a model's name, less what isn't from a published one (usage-model.ts)
+  | { kind: 'chip' }
+  | { kind: 'card' }
+  | { kind: 'release' } // a system's version: 26.1, 11
+  | { kind: 'slug' } // the name of a panel or of a step in it, as tucano.sh wrote it (shared/panels.ts); the core alone fills it
 
 const oneOf = (values: readonly string[]): Rule => ({ kind: 'enum', values })
 const count = (max: number): Rule => ({ kind: 'count', max })
@@ -90,23 +103,37 @@ const COMMON: Record<string, Rule> = {
   surface: oneOf(SURFACES),
   app_version: { kind: 'version' },
   os: oneOf(OSES),
-  schema: count(1_000)
+  schema: count(1_000),
+  session: { kind: 'uuid' }
 }
+
+const MODEL_NAME: Rule = { kind: 'model' }
+// What came of a panel: which one and on which step, never what was answered.
+export const PANEL_DEEDS = ['shown', 'answered', 'button', 'finished', 'closed'] as const
 
 // The events and what each may carry. Read once, when first asked (the lists come from other modules).
 let events: Record<string, Record<string, Rule>> | undefined
 function eventRules(): Record<string, Record<string, Rule>> {
   return (events ??= {
+    session_started: { client: oneOf(CLIENTS), mode: oneOf(MODES), lang: oneOf(LANGS), theme: oneOf(THEMES), skin: oneOf(SKINS) },
+    screen_opened: { screen: oneOf(SCREENS), from: oneOf(SCREENS), door: oneOf(DOORS), mode: oneOf(MODES) },
+    window_opened: { window: oneOf(WINDOWS), screen: oneOf(SCREENS) },
+    control_used: { control: { kind: 'control' }, of: { kind: 'control' }, how: oneOf(HOWS), screen: oneOf(SCREENS), window: oneOf(WINDOWS), step: oneOf(ONBOARDING_STEPS) },
+    agent_first_reply: { engine: oneOf(engines()), model: oneOf(models()), model_name: MODEL_NAME, status: oneOf(END_STATES), source: oneOf(SOURCES), since_ms: count(30 * 24 * HOUR_MS) },
+    computer_daily: { os_version: { kind: 'release' }, arch: oneOf(ARCHS), chip: { kind: 'chip' }, cores: count(1_024), memory_gb: count(1_024) },
+    display_daily: { client: oneOf(CLIENTS), width: count(20_000), height: count(20_000), scale: count(1_000), card: { kind: 'card' }, touch: { kind: 'bool' } },
+    panel: { panel: { kind: 'slug' }, step: { kind: 'slug' }, what: oneOf(PANEL_DEEDS) },
     app_opened: { client: oneOf(CLIENTS), mode: oneOf(MODES), lang: oneOf(LANGS), skin: oneOf(SKINS), theme: oneOf(THEMES) },
     skin_chosen: { skin: oneOf(SKINS) },
     person_action: { kind: oneOf(ACTION_KINDS), where: oneOf(WHERES), attachment_kinds: { kind: 'set', values: ATTACHMENT_KINDS } },
     onboarding_step: { step: oneOf(ONBOARDING_STEPS), action: oneOf(ONBOARDING_ACTIONS), flow: oneOf(MODES) },
     onboarding_completed: { flow: oneOf(MODES), engine: oneOf([...engines(), 'none']) },
     engine_connected: { engine: oneOf(engines()), method: oneOf(METHODS), result: oneOf(RESULTS) },
-    agent_created: { engine: oneOf(engines()), model: oneOf(models()), computer: oneOf(COMPUTERS), source: oneOf(SOURCES) },
+    agent_created: { engine: oneOf(engines()), model: oneOf(models()), model_name: MODEL_NAME, computer: oneOf(COMPUTERS), source: oneOf(SOURCES) },
     turn_completed: {
       engine: oneOf(engines()),
       model: oneOf(models()),
+      model_name: MODEL_NAME,
       effort: oneOf(EFFORT_IDS),
       origin: oneOf(ORIGINS),
       status: oneOf(END_STATES),
@@ -162,7 +189,19 @@ function eventRules(): Record<string, Record<string, Rule>> {
   })
 }
 
+// The controls there are, told by the core when it starts (its build lists them): none until then, and so none leaves.
+let controls: ReadonlySet<string> = new Set()
+export const knowControls = (ids: readonly string[]): void => void (controls = new Set(ids))
+
 export type UsageEventName =
+  | 'session_started'
+  | 'screen_opened'
+  | 'window_opened'
+  | 'control_used'
+  | 'agent_first_reply'
+  | 'computer_daily'
+  | 'display_daily'
+  | 'panel'
   | 'app_opened'
   | 'skin_chosen'
   | 'person_action'
@@ -191,11 +230,13 @@ export type UsageEventName =
 export const isUsageEvent = (name: unknown): name is UsageEventName => typeof name === 'string' && Object.hasOwn(eventRules(), name)
 
 // The only events a window may hand the core (trackUsage): the rest the core sees for itself.
-export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onboarding_completed', 'screen_viewed', 'window_closed', 'feature_used', 'change_asked', 'lost_signal']
+export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onboarding_completed', 'screen_viewed', 'window_closed', 'feature_used', 'change_asked', 'lost_signal', 'screen_opened', 'window_opened', 'control_used', 'display_daily']
 
 export type UsageProps = Record<string, string | number | boolean | string[]>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const SLUG = /^[a-z0-9-]{1,40}$/
+const RELEASE = /^\d{1,3}(\.\d{1,3})?$/
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
 
 function clean(rule: Rule, v: unknown): string | number | boolean | string[] | undefined {
@@ -214,6 +255,18 @@ function clean(rule: Rule, v: unknown): string | number | boolean | string[] | u
       return typeof v === 'string' && VERSION.test(v) ? v : undefined
     case 'uuid':
       return typeof v === 'string' && UUID.test(v) ? v : undefined
+    case 'control':
+      return typeof v === 'string' && controls.has(v) ? v : undefined
+    case 'model':
+      return typeof v === 'string' ? modelNameForUsage(v) : undefined
+    case 'chip':
+      return typeof v === 'string' ? chipForUsage(v) : undefined
+    case 'card':
+      return typeof v === 'string' ? cardForUsage(v) : undefined
+    case 'slug':
+      return typeof v === 'string' && SLUG.test(v) ? v : undefined
+    case 'release':
+      return typeof v === 'string' && RELEASE.test(v) ? v : undefined
   }
 }
 
@@ -235,6 +288,9 @@ export function cleanUsageEvent(name: unknown, props: unknown, common = false): 
 
 // A model as it may be named: one of the app's own, or 'custom' (whatever someone typed or a gateway calls it).
 export const modelForUsage = (modelId: string | undefined): string => (modelId && MODELS.some((m) => m.id === modelId) ? modelId : 'custom')
+
+// The same model by its name, the part that says which published one it is ("llama-3-*").
+export const modelNameOf = (modelId: string | undefined): string => modelNameForUsage(modelId && (modelInfo(modelId)?.id ?? modelId))
 
 // A file's kind by its name's ending or its type: never the name itself.
 export function attachmentKind(name: string, mime?: string): (typeof ATTACHMENT_KINDS)[number] {

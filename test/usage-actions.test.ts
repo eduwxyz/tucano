@@ -31,7 +31,7 @@ describe('the lists', () => {
   })
 
   it('hold every window, and nothing no window is', () => {
-    for (const w of WINDOWS) expect(source.includes(`usage="${w}"`) || source.includes(`window: '${w}'`), `${w} is no window`).toBe(true)
+    for (const w of WINDOWS) expect(source.includes(`usage="${w}"`) || source.includes(`window: '${w}'`) || source.includes(`openedWindow('${w}')`), `${w} is no window`).toBe(true)
   })
 
   it('are in the document people are pointed to', () => {
