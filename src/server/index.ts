@@ -36,7 +36,7 @@ import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile, bridgeFile } from './app-files'
-import { messageJson, openEventStream } from './event-stream'
+import { DEFAULT_SSE_GRACE_MS, EventReplayBuffer, formatSseEvent, isReplayableEvent, messageJson, openEventStream, parseResumeCursor } from './event-stream'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -109,11 +109,22 @@ const localKey = randomBytes(32).toString('base64url')
 
 // Electron's MessagePortMain and parentPort, as far as the core uses them.
 class Port extends EventEmitter {
-  constructor(readonly postMessage: (msg: unknown) => void) {
+  private sink: (msg: unknown) => void
+  closed = false
+  constructor(sink: (msg: unknown) => void) {
     super()
+    this.sink = sink
+  }
+  postMessage = (msg: unknown): void => {
+    if (!this.closed) this.sink(msg)
+  }
+  setSink(sink: (msg: unknown) => void): void {
+    this.sink = sink
   }
   start(): void {}
   close(): void {
+    if (this.closed) return
+    this.closed = true
     this.emit('close')
   }
 }
@@ -166,7 +177,13 @@ function fromCore(msg: CoreRequest): void {
   // Removed, or their role changed: what the server remembered of them goes (see personNotice).
   // A person removed, or one of their keys (or their role) changed: their computers' lines end at once. Each
   // computer calls again in a moment, with its key checked anew: a removed one is turned away.
-  if ((msg.type === 'person-removed' || msg.type === 'person-changed') && msg.id) (nodeLinks.closeAll(msg.id), netLinks.closeAll(msg.id))
+  if ((msg.type === 'person-removed' || msg.type === 'person-changed') && msg.id) {
+    const pKey = `person:${msg.id}`
+    dropRetained(pKey, 'revoke')
+    replay.invalidate(pKey)
+    nodeLinks.closeAll(msg.id)
+    netLinks.closeAll(msg.id)
+  }
   if (personNotice(msg, { signins, grants, viewers, streams })) return
   // Only to the pages of the people it's for.
   if (msg.type === 'notify') {
@@ -199,6 +216,40 @@ function clientKind(ua: string | undefined): 'desktop' | 'web' | 'ios' | 'androi
 // The page's connections: each one a port of the core, events down its stream, and someone's.
 type Client = Stream & { port: Port }
 const streams = new Streams<Client>()
+// Per-principal SSE replay buffers for `?since=<cursor>` / `Last-Event-ID` delta resume.
+const replay = new EventReplayBuffer()
+const sseGraceMs = (() => {
+  const raw = process.env['TUCANO_SSE_GRACE_MS']
+  if (raw === undefined || raw.trim() === '') return DEFAULT_SSE_GRACE_MS
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_SSE_GRACE_MS
+})()
+const activeByPrincipal = new Map<string, number>()
+type RetainedPort = {
+  port: Port
+  device: string | undefined
+  timer: ReturnType<typeof setTimeout>
+  graceExpired: boolean
+  detachOnClose: () => void
+}
+const retainedPorts = new Map<string, RetainedPort>()
+
+function dropRetained(principal: string, mode: 'reuse' | 'revoke' | 'expire'): RetainedPort | undefined {
+  const held = retainedPorts.get(principal)
+  if (!held) return undefined
+  retainedPorts.delete(principal)
+  clearTimeout(held.timer)
+  held.detachOnClose()
+  if (mode === 'revoke') {
+    held.port.close()
+    replay.invalidate(principal)
+  } else if (mode === 'expire') {
+    held.graceExpired = true
+    held.port.close()
+    replay.expire(principal)
+  }
+  return held
+}
 // What each page has open: the core marks it read for that page's person, as on a desktop.
 const viewers = new Viewers()
 // '' is the owner's token, which the core takes for the owner (as a desktop's window).
@@ -554,34 +605,110 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   if (url.pathname === '/events') {
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
     if (req.destroyed || res.destroyed || res.closed) return
-    // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    // Compressed for a page or a phone that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
-    const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
-    const id = randomUUID()
-    // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
-    const end = (): void => {
-      streams.delete(id)
-      line.end()
-    }
-    streams.add(id, { who, port, send: (msg) => port.postMessage(msg), end })
-    port.once('close', end)
-    line.write(`event: hello\ndata: ${id}\n\n`)
-    // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
-    const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
-    // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
-    // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
+    const resumeCursor = parseResumeCursor(url.searchParams.get('since'), req.headers['last-event-id'])
+    const principal = who.owner ? 'owner' : `person:${who.person}`
     const device = keyHash(req)
     // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
     const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(device ? { device } : {}) }, [port])
-    req.on('close', () => {
+    let clientClosed = false
+    let detached = false
+    // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
+    // Compressed for a page or a phone that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
+    const liveSink = (msg: unknown): void => {
+      const text = messageJson(msg)
+      if (isReplayableEvent(msg)) {
+        const cursor = replay.record(principal, msg)
+        line.write(formatSseEvent(text, cursor))
+      } else {
+        line.write(formatSseEvent(text))
+      }
+    }
+    const held = dropRetained(principal, 'reuse')
+    const reuseHeld = held && !held.port.closed && held.device === device ? held.port : undefined
+    const port = reuseHeld ?? new Port(liveSink)
+    const id = randomUUID()
+    const decrementActive = (): void => {
+      const next = (activeByPrincipal.get(principal) ?? 1) - 1
+      if (next <= 0) activeByPrincipal.delete(principal)
+      else activeByPrincipal.set(principal, next)
+    }
+    // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
+    const end = (): void => {
+      if (detached) return
+      detached = true
       clearInterval(beat)
+      if (!clientClosed) replay.invalidate(principal)
       streams.delete(id)
-      port.close()
+      decrementActive()
+      line.end()
+    }
+    activeByPrincipal.set(principal, (activeByPrincipal.get(principal) ?? 0) + 1)
+    streams.add(id, { who, port, send: (msg) => port.postMessage(msg), end })
+    port.once('close', end)
+    line.write(`event: hello\ndata: ${id}\n\n`)
+    if (resumeCursor !== undefined) {
+      const r = replay.resume(principal, resumeCursor)
+      if (r.ok) {
+        line.write(`event: resumed\ndata: ${JSON.stringify({ since: resumeCursor, cursor: r.cursor, count: r.events.length })}\n\n`)
+        for (const e of r.events) line.write(formatSseEvent(e.json, e.cursor))
+      } else {
+        line.write(`event: reset\ndata: ${JSON.stringify({ reason: r.reason, cursor: r.cursor })}\n\n`)
+      }
+    }
+    // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
+    const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
+    if (reuseHeld) {
+      // Atomic handoff: events recorded while buffering-only were emitted above, live events go straight to this stream.
+      port.setSink(liveSink)
+    } else {
+      if (held && !held.port.closed) held.port.close()
+      // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
+      // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
+      toCore(who.owner ? { client } : { person: who.person, client, ...(device ? { device } : {}) }, [port])
+    }
+    req.on('close', () => {
+      clientClosed = true
+      clearInterval(beat)
+      if (!detached) {
+        detached = true
+        port.removeListener('close', end)
+        streams.delete(id)
+        decrementActive()
+      }
       // A closed page isn't looking at anything: its person's other page, if any, still is.
       const left = viewers.drop(id)
       if (left) tellViewing(left.person, left.conversation)
+      if (port.closed) return
+      // Keep the last client's port alive in buffering-only mode for `sseGraceMs` so events emitted while offline
+      // land in the replay buffer (and core-side revocation still invalidates the cursor).
+      if ((activeByPrincipal.get(principal) ?? 0) === 0) {
+        if (sseGraceMs > 0) {
+          port.setSink((msg) => void replay.record(principal, msg))
+          const onRetainedClose = (): void => {
+            const cur = retainedPorts.get(principal)
+            if (!cur || cur.port !== port) return
+            retainedPorts.delete(principal)
+            clearTimeout(cur.timer)
+            if (!cur.graceExpired) replay.invalidate(principal)
+          }
+          port.once('close', onRetainedClose)
+          const timer = setTimeout(() => void dropRetained(principal, 'expire'), sseGraceMs)
+          timer.unref?.()
+          retainedPorts.set(principal, {
+            port,
+            device,
+            timer,
+            graceExpired: false,
+            detachOnClose: () => port.removeListener('close', onRetainedClose)
+          })
+        } else {
+          port.close()
+          replay.expire(principal)
+        }
+      } else {
+        port.close()
+      }
     })
     return
   }
