@@ -11,10 +11,10 @@ const GROUND = 'var(--bar)'
 
 const Land = ({ d, c }: { d: string; c: string }): ReactNode => <path d={`${d}V${H}H0Z`} fill={c} />
 const Sun = ({ x, y, r }: { x: number; y: number; r: number }): ReactNode => (
-  <>
+  <g className="landscape__sun">
     <circle cx={x} cy={y} r={r * 1.4} fill={art('sun')} opacity=".16" />
     <circle cx={x} cy={y} r={r} fill={art('sun')} />
-  </>
+  </g>
 )
 const Birds = ({ x, y }: { x: number; y: number }): ReactNode => (
   <path className="landscape__day" transform={`translate(${x} ${y})`} d="M0 13q5-1 8 3 2-6 8-7M20 0q3 0 5 3 1-4 5-5" fill="none" stroke={art('5')} strokeWidth="1.55" strokeLinecap="round" />
@@ -241,6 +241,50 @@ export function Landscape({ skin }: { skin: Skin | null }): ReactNode {
       <Stars />
       <Place />
       <rect width={W} height="128" filter={`url(#grain-${id})`} opacity=".12" style={{ mixBlendMode: 'soft-light' }} />
+    </svg>
+  )
+}
+
+// The same place behind who did a finished piece of work (components/ResultCard.tsx): in the colors of the card
+// (work.css fades them), coming out of plain hills on the right, over a ground that is the card itself. The sky is the
+// one of the hour it ended: the sun high or low, or the moon.
+export function WorkScene({ skin, at }: { skin: Skin | null; at: number }): ReactNode {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+  if (!skin || skin === 'papel') return null
+  const Place = PLACES[skin]
+  const hour = new Date(at).getHours() + new Date(at).getMinutes() / 60
+  const night = hour >= 18.5 || hour < 5.5
+  const y = night ? 40 : 42 + Math.min(18, Math.abs(hour - 12.5) * 3)
+  return (
+    <svg className={`work-scene ${night ? 'is-night' : ''}`} viewBox="0 0 560 112" preserveAspectRatio="xMaxYMax slice" aria-hidden>
+      <defs>
+        <linearGradient id={`in-${id}`} x1="0" x2="1">
+          <stop offset=".14" stopColor="#000" />
+          <stop offset=".42" stopColor="#fff" />
+        </linearGradient>
+        <mask id={`place-${id}`} maskUnits="userSpaceOnUse" x="196" y="0" width="364" height="112">
+          <rect x="196" width="364" height="112" fill={`url(#in-${id})`} />
+        </mask>
+      </defs>
+      {night && (
+        <g className="work-scene__stars">
+          {([[352, 18, 1.5], [388, 44, 1], [470, 14, 1.3], [508, 42, 1], [316, 40, 1], [258, 22, 1.2], [534, 20, 1], [206, 38, 1]] as const).map(([cx, cy, r]) => (
+            <circle key={cx} cx={cx} cy={cy} r={r} />
+          ))}
+        </g>
+      )}
+      <g className="work-scene__light">
+        <circle cx="424" cy={y} r={night ? 31 : 43} className="is-glow" />
+        {night ? <path d={`M430 ${y - 22}a23 23 0 1 0 17 34a19 19 0 0 1-17-34z`} /> : <circle cx="424" cy={y} r="30" />}
+      </g>
+      <path d="M0 78Q60 58 130 72T270 76Q330 60 400 74T560 68V112H0Z" fill={art('1')} />
+      <path d="M0 86Q80 74 170 86T340 88Q420 80 560 84V112H0Z" fill={art('2')} />
+      <g mask={`url(#place-${id})`}>
+        <g transform="translate(182 -70) scale(1.5)">
+          <Place />
+        </g>
+      </g>
+      <path d="M0 98Q90 86 190 93T380 99Q470 103 560 92V113H0Z" className="work-scene__ground" />
     </svg>
   )
 }

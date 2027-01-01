@@ -105,7 +105,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   'puxar-conversa': {
     title: 'Agents that write first',
-    summary: 'An agent writes to you first about a deadline, an open question or a failing routine: when, how much, and how to turn it off.'
+    summary: 'An agent writes to you first: a deadline, an open question, a failing routine, something that changed. How to turn it off.'
   },
   rotinas: {
     title: 'Routines',

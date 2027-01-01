@@ -93,7 +93,7 @@ export function AgentWhatsApp({ agent }: { agent: Agent }): ReactNode {
         <p className="muted small">
           {L('ui.whatsAppAgent.noWhatsappNumberLinkedYet')}{' '}
           {owner && (
-            <button className="link" onClick={() => (setTab('settings', 'conexoes'), navigate({ kind: 'settings' }))}>
+            <button className="link" onClick={() => (setTab('settings', 'whatsapp'), navigate({ kind: 'settings' }))}>
               {L('ui.whatsAppAgent.linkOneInSettingsPhone')}
             </button>
           )}

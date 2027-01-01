@@ -274,6 +274,23 @@ describe('a command left running', () => {
     await runner.idle()
   })
 
+  it('stops with the request it was for, when that is cancelled', async () => {
+    const late = join(dir, 'late')
+    db.saveAgent(agent({ id: 'a2', name: 'Rui', handle: 'rui' }))
+    plays['lia'] = [async (call) => (await call('delegate', { to: 'rui', request: 'rode os testes', done_when: 'passarem' }), 'Pedi ao Rui.')]
+    plays['rui'] = [long(`sleep 60; touch '${late}'`)]
+    await runner.send('dm', 'peça os testes ao Rui')
+    await until(() => db.openBackground()[0]?.state === 'running')
+    await runner.idle()
+    const [left] = db.openBackground()
+    runner.cancelRequest(db.openDelegations()[0]!.id, db.owner())
+    await until(() => db.background(left!.id)?.state === 'stopped')
+    await runner.idle()
+    expect(db.message(left!.messageId)!.run?.background).toMatchObject([{ state: 'stopped' }])
+    expect(plays['rui']).toEqual([])
+    expect(turns).toHaveLength(2)
+  })
+
   it("work handed to a colleague isn't delivered while something of it still runs", async () => {
     db.saveAgent(agent({ id: 'a2', name: 'Rui', handle: 'rui', reportsTo: 'a1', grants: {} }))
     db.createConversation({ id: 'dm2', kind: 'dm', name: 'a2', members: ['a2'], owner: db.ownerId() })
@@ -305,7 +322,7 @@ describe('a second message while a reply works', () => {
         return 'Página pronta, com cenoura.'
       },
       async (call, turn) => {
-        expect(turn.prompt).toContain('Você tem outra resposta sua em andamento')
+        expect(turn.prompt).toContain('Você tem trabalho seu em andamento')
         expect(turn.prompt).toContain('"faz a página" · agora: Montar a página')
         await call('tell_running_reply', { text: 'também quer bolo de cenoura' })
         return 'Coloquei junto.'

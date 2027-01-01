@@ -54,6 +54,7 @@ describe.skipIf(process.platform === 'win32' || !hasChrome())('a lane switching 
   let bin = ''
   let realHits = 0
   let cookieInWindow = false
+  const sessions: string[] = [] // what came back of a cookie kept only until the browser closes, page by page
   const shown: string[] = []
   const lanes: ChromeBrowsers[] = []
 
@@ -74,6 +75,11 @@ describe.skipIf(process.platform === 'win32' || !hasChrome())('a lane switching 
     writeFileSync(bin, stand_in(log, refuse))
     chmodSync(bin, 0o755)
     server = createServer((req, res) => {
+      if (req.url === '/session') {
+        const got = /until-closed=(\w+)/.exec(req.headers.cookie ?? '')?.[1]
+        sessions.push(got ?? 'none')
+        return void res.writeHead(200, { 'content-type': 'text/html', ...(got ? {} : { 'set-cookie': 'until-closed=yes; Path=/; HttpOnly' }) }).end(SITE)
+      }
       if (req.url !== '/') return void res.writeHead(404).end()
       if (req.headers['user-agent']?.includes(WINDOW_UA)) {
         realHits++
@@ -95,7 +101,6 @@ describe.skipIf(process.platform === 'win32' || !hasChrome())('a lane switching 
   })
 
 
-  // On a Mac the window comes to the front and takes the focus, so a wall opens none there by itself.
   it('opens no window for a wall where windows are off, and the lane stays as it was', async () => {
     const lane = browsers('no-wall-windows', false)
     await lane.run('a', 'open', { url })
@@ -130,14 +135,34 @@ describe.skipIf(process.platform === 'win32' || !hasChrome())('a lane switching 
     expect(realHits).toBe(hits)
     expect(windows('one/a')).toHaveLength(1)
 
-    await b.run('a', 'hide')
+    // Handed back, it is the same window out of sight, on the same page: with none, the site would stop it again.
+    expect((await b.run('a', 'hide')).shown).toBe(false)
     const back = await b.run('a', 'snapshot')
-    expect(back.title).toMatch(/moment/)
-    expect(back.headful).toBeUndefined()
-    expect((await b.run('a', 'headful')).headful).toBe(false)
+    expect(back).toMatchObject({ title: 'the site', headful: true, shown: false })
+    expect(realHits).toBe(hits)
+    expect(shown.at(-1)).toBe('a:false')
     expect(windows('one/a')).toHaveLength(1)
     await b.run('a', 'close')
     expect(await until(() => pids('one/a').every(dead))).toBe(true)
+  }, 120_000)
+
+  it('keeps a login a site ends when the browser closes, for as long as the app only starts Chrome again', async () => {
+    const b = browsers('six')
+    const at = url + 'session'
+    const last = async (): Promise<string | undefined> => (await b.run('f', 'open', { url: at }), sessions.at(-1))
+    expect(await last()).toBe('none')
+    expect((await b.run('f', 'headful')).headful).toBe(true)
+    expect(sessions.at(-1)).toBe('yes') // on the very page the window opens on
+    await b.run('f', 'close')
+    expect(await last()).toBe('none') // closed for good, it ends as in any browser
+
+    // Taken over and handed back: two more Chromes.
+    await b.run('f', 'show')
+    expect(sessions.at(-1)).toBe('yes')
+    await b.run('f', 'hide')
+    expect((await b.run('f', 'snapshot')).title).toBe('the site')
+    expect(sessions.at(-1)).toBe('yes')
+    await b.run('f', 'close')
   }, 120_000)
 
   it('opens one window for calls that meet the wall together, and they all get an answer', async () => {

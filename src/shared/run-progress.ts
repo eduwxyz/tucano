@@ -2,8 +2,12 @@
 // draws the button from it: one reading, so the button the person sees is the one the core will take.
 import type { Run, RunStatus, Step } from './types'
 
-// It ended, but left something running that it waits for (src/core/background.ts): its work isn't done.
-export const stillWaits = (run: Pick<Run, 'background'> | undefined): boolean => !!run?.background?.some((b) => b.state === 'running')
+// A call the person approved, which the app makes after the reply that asked for it is over (Runner.finishApproval).
+export const carriesOut = (run: Pick<Run, 'steps'> | undefined): boolean => !!run?.steps?.some((s) => !!s.approvalId && s.status === 'running')
+
+// It ended, but left something running that it waits for (src/core/background.ts), or what it asked for was approved
+// and is running now: its work isn't done.
+export const stillWaits = (run: Pick<Run, 'background' | 'steps'> | undefined): boolean => !!run?.background?.some((b) => b.state === 'running') || carriesOut(run)
 
 // A step that only says the model is working is not work the reply got done: it is the same step
 // every reply has before anything came back. Legacy labels cover runs saved before `work` existed.

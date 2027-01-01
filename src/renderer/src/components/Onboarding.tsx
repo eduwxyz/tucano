@@ -662,7 +662,7 @@ function MeetTuca({ conv: session, setConv, onUse, onManual, subject, onBuild, o
         <div className={`onb-tc__chat ${said ? '' : 'is-fresh'}`}>
           {conv && tuca ? (
             <UseDraft.Provider value={onUse}>
-              <MessageList messages={messages} conversationId={conv} />
+              <MessageList messages={messages} conversationId={conv} days={false} />
               {!said && (
                 <div className="onb-tc__ideas" aria-label={L('ui.onboarding.ideasToStartWith')}>
                   {(building ? SUGGESTIONS() : REQUESTS()).map((s) => (

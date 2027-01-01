@@ -247,7 +247,7 @@ export function NewColleague(): ReactNode {
             )}
           </div>
         ) : (
-          id && <MessageList messages={messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages} conversationId={id} />
+          id && <MessageList messages={messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages} conversationId={id} days={false} />
         )}
       </div>
       {id && asked && (

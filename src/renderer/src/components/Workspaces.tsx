@@ -4,7 +4,7 @@ import { sortWorkspaces, workspaceLabel, type WorkspaceList } from '../../../sha
 import type { DesktopPlaces } from '../../../shared/servers'
 import { canInvite, amAdmin, amOwner, getState, initials, navigate, openDialog, setTab, shortcut, teamMode, updateSettings, useStore, windowless, type Person, type State } from '../store'
 import { useDark } from '../skin'
-import { AccountHead, AccountPlaces, AccountServerPlaces } from './AccountMenu'
+import { AccountHead, AccountPlaces, AccountServerPlaces, thisComputer } from './AccountMenu'
 import { useDesktopLayout } from './DesktopBar'
 import { NoticesButton } from './Notices'
 import { Icon, MeAvatar } from './ui'
@@ -99,15 +99,18 @@ export function WorkspaceMenu({ leve, account, me }: { leve?: { face: ReactNode;
   const selectedPicture = onServer ? serverPicture : list?.workspaces.find((w) => w.id === selectedId)?.picture
   useEffect(() => {
     if (!desktop || !places) return
-    desktop.own(true)
+    desktop.own(true, name)
     return () => desktop.own(false)
-  }, [desktop, !!places])
+  }, [desktop, !!places, name])
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const api = window.tucano.workspaces
+  // With more than one place to go to, the foot of the sidebar says which one this is: on this computer or on a server.
+  const mac = useStore((s) => s.platform === 'mac')
+  const where = places ? L('ui.workspaces.onAServer') : api && workspaces.length + servers.length > 1 ? thisComputer(mac) : ''
   useEffect(() => {
     if (!open) return
     const outside = (event: MouseEvent): void => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
@@ -130,11 +133,12 @@ export function WorkspaceMenu({ leve, account, me }: { leve?: { face: ReactNode;
   return (
     <div className="workspace-picker ws-menu" ref={root}>
       <button ref={button} className="workspace-picker__button" title={name} aria-label={L('ui.workspaces.nameWorkspacesAndSettings', { name })} aria-haspopup="menu" aria-expanded={open} onClick={() => (open || used('account_menu'), setOpen(!open))}>
-        {me ? <MeAvatar initials={initials(me.name)} picture={me.picture} size={30} /> : <WorkspaceMark key={selectedPicture ?? ''} className="workspace__logo" name={name} picture={selectedPicture} />}
+        {me && !where ? <MeAvatar initials={initials(me.name)} picture={me.picture} size={30} /> : <WorkspaceMark key={selectedPicture ?? ''} className="workspace__logo" name={name} picture={selectedPicture} />}
         {me ? (
           <span className="workspace__text">
-            <span className="workspace__name">{me.name}</span>
-            <span className="workspace__where">{onServer && <Icon name="globe" size={11} />} <span className="truncate">{name}</span></span>
+            {/* Somewhere to switch to: the place, not the person, who is at the top of the menu. */}
+            <span className="workspace__name">{where ? name : me.name}</span>
+            <span className="workspace__where"><span className="truncate">{where || name}</span></span>
           </span>
         ) : leve ? (
           <>
@@ -150,6 +154,11 @@ export function WorkspaceMenu({ leve, account, me }: { leve?: { face: ReactNode;
           <span className="workspace__text">
             <span className="workspace__name">{name}</span>
             <span className="workspace__where"><Icon name="globe" size={11} /> {L('ui.workspaces.onTheServer')}</span>
+          </span>
+        ) : where ? (
+          <span className="workspace__text">
+            <span className="workspace__name">{name}</span>
+            <span className="workspace__where"><span className="truncate">{where}</span></span>
           </span>
         ) : (
           <span className="workspace__name">{name}</span>
@@ -208,7 +217,7 @@ export function WorkspaceMenu({ leve, account, me }: { leve?: { face: ReactNode;
             <div className="workspace-picker__head workspace-picker__head--servers"><span className="ws-menu__label">{L('ui.workspaces.servers')}</span></div>
             {servers.map((s) => <button key={s.id} className="menu__item" role="menuitemradio" aria-checked={s.open} disabled={busy} onClick={pick(() => window.tucano.servers!.open(s.id))}>
               <span className="ws-menu__logo is-server" aria-hidden="true"><Icon name="globe" size={12} /></span>
-              <span className="grow">{s.name}</span>
+              <span className="grow">{s.label ?? s.name}</span>
             </button>)}
           </>}
           <button className="menu__item ws-menu__quiet" role="menuitem" disabled={busy} onClick={pick(() => openDialog({ kind: 'workspaces' }))}>

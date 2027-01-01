@@ -36,7 +36,8 @@ of the screen, so the next try can use a name that exists.
 
 ## What it opens
 
-Temporary data, the sample team, fake engines, no account and no telemetry, on a port of its own. It
+Temporary data, the sample team, fake engines, no account and no telemetry (unless
+`TUCANO_TELEMETRY_URL` points at a capture server on this computer), on a port of its own. It
 never touches an installed Tucano. Each checkout has its own app, so two worktrees don't share one.
 
 `--size 390x844`, `--locale pt-BR` and `--seed 0` (start empty) count when it opens: `stop` it first to

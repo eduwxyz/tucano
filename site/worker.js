@@ -1,10 +1,11 @@
 // tucano.sh: the static pages (dist/, served as assets), the push relay for iPhone and Android (push.js,
-// /api/push/*), the app's feedback and surveys (feedback.js, /api/feedback and /api/surveys*) and
+// /api/push/*), the app's feedback and surveys (feedback.js, /api/feedback and /api/surveys*), the
+// panels the app shows (paineis.js, /api/paineis*) and
 // /api/empresa (the company form, below), /api/stripe (payments, to the owner: stripe.js), /api/gatilho/*
 // (the relay for routines' addresses from outside: hook-relay.js) and /api/lista, where
-// the email forms land: a plan's waitlist (pro.html) and, on a phone, "send me the download link"
-// (the home page's hero, `send: 'download'`), which also mails that link. It checks the anti-robot token (Cloudflare
-// Turnstile), then saves the sign-up in Supabase (supabase/migrations/0001_waitlist.sql) with the
+// the email forms land: a plan's waitlist and, on an Android phone, the list for its app (the home page's
+// hero, `list: 'android'`). It checks the anti-robot token (Cloudflare Turnstile), then saves the sign-up
+// in Supabase (supabase/migrations/0001_waitlist.sql and 0010_android_waitlist.sql) with the
 // project's secret key, which only this worker holds:
 //   npx wrangler secret put SUPABASE_SECRET_KEY
 //   npx wrangler secret put TURNSTILE_SECRET
@@ -15,8 +16,9 @@ import { empresaCheckout, recharge } from './checkout.js'
 import { conta } from './conta.js'
 import { loja } from './loja.js'
 import { answer as surveyAnswer, feedback, surveys, sweep } from './feedback.js'
+import { paineis } from './paineis.js'
 import { register as pushRegister, send as pushSend } from './push.js'
-import { email as sendEmail, tell } from './notify.js'
+import { tell } from './notify.js'
 import { stripe } from './stripe.js'
 import { hookRelay } from './hook-relay.js'
 
@@ -49,11 +51,11 @@ async function human(token, ip, env) {
   return out.success === true
 }
 
-// One row in public.waitlist; a second sign-up with the same email changes nothing.
-async function save(row, env) {
+// One row in its list; a second sign-up with the same email changes nothing.
+async function save(table, row, env) {
   const key = env.SUPABASE_SECRET_KEY
   if (!key || !env.SUPABASE_URL) throw new Error('no SUPABASE_SECRET_KEY or SUPABASE_URL')
-  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/waitlist?on_conflict=email`, {
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?on_conflict=email`, {
     method: 'POST',
     headers: {
       apikey: key,
@@ -65,48 +67,6 @@ async function save(row, env) {
     body: JSON.stringify(row),
   })
   if (!r.ok) throw new Error(`supabase ${r.status}: ${(await r.text()).slice(0, 200)}`)
-}
-
-// The email a visitor on a phone asked for: the download link, to open at the computer.
-function downloadMail(lang) {
-  if (lang === 'en') {
-    return {
-      subject: 'Your link to download Tucano',
-      text: [
-        'Hi,',
-        '',
-        'You asked for the Tucano link from your phone. Open this email on your computer and download it here:',
-        'https://tucano.sh/en/#instalar',
-        '',
-        'For Mac, Windows and Linux. Free and open source, with no account and no card.',
-        '',
-        'Would rather not install anything? Tucano Pro runs in the cloud and works in the browser and on your phone:',
-        'https://tucano.sh/en/#precos',
-        '',
-        'Any questions, just reply to this email.',
-        '',
-        '— Eduardo · Tucano',
-      ].join('\n'),
-    }
-  }
-  return {
-    subject: 'Seu link pra baixar o Tucano',
-    text: [
-      'Oi,',
-      '',
-      'Você pediu o link do Tucano pelo celular. Abra este e-mail no computador e baixe por aqui:',
-      'https://tucano.sh/#instalar',
-      '',
-      'Pra Mac, Windows e Linux. Grátis e open source, sem conta e sem cartão.',
-      '',
-      'Prefere não instalar nada? O Tucano Pro roda na nuvem e funciona no navegador e no celular:',
-      'https://tucano.sh/#precos',
-      '',
-      'Qualquer dúvida, é só responder este e-mail.',
-      '',
-      '— Eduardo · Tucano',
-    ].join('\n'),
-  }
 }
 
 export async function lista(request, env) {
@@ -131,25 +91,19 @@ export async function lista(request, env) {
   if (!(await human(b?.turnstile, request.headers.get('cf-connecting-ip'), env)))
     return json(400, { error: words(lang, 'Não conseguimos confirmar que você não é um robô. Recarregue a página e tente de novo.', "We couldn't confirm you're not a robot. Reload the page and try again.") })
   try {
-    await save(
-      {
-        email,
-        name: name || null,
-        use_case: clip(b?.use_case, 1000) || null,
-        has_iphone: b?.has_iphone === 'yes' ? true : b?.has_iphone === 'no' ? false : null,
-        lang,
-        source: clip(b?.source, 200) || null,
-        consent_at: new Date().toISOString(),
-      },
-      env
-    )
+    const row = { email, lang, source: clip(b?.source, 200) || null, consent_at: new Date().toISOString() }
+    // The Android app's list is a table of its own: an email already in the other one still gets in.
+    if (b?.list === 'android') await save('android_waitlist', row, env)
+    else
+      await save(
+        'waitlist',
+        { ...row, name: name || null, use_case: clip(b?.use_case, 1000) || null, has_iphone: b?.has_iphone === 'yes' ? true : b?.has_iphone === 'no' ? false : null },
+        env
+      )
   } catch (e) {
     console.error('waitlist:', e instanceof Error ? e.message : e)
     return json(502, { error: words(lang, 'Não deu pra salvar agora. Tente de novo em um minuto.', "Couldn't save it right now. Try again in a minute.") })
   }
-  // "Send me the link": the visitor is waiting for this email, so a send that fails says so.
-  if (b?.send === 'download' && !(await sendEmail(env, { to: email, ...downloadMail(lang) })))
-    return json(502, { error: words(lang, 'Não deu pra mandar o e-mail agora. Tente de novo em um minuto.', "Couldn't send the email right now. Try again in a minute.") })
   return json(200, { ok: true })
 }
 
@@ -235,6 +189,8 @@ export default {
     if (url.pathname === '/api/feedback') return feedback(request, env)
     if (url.pathname === '/api/surveys') return surveys(request, env)
     if (url.pathname === '/api/surveys/answer') return surveyAnswer(request, env)
+    // What the app shows with no update, and the answers (paineis.js).
+    if (url.pathname === '/api/paineis' || url.pathname.startsWith('/api/paineis/')) return paineis(request, env, ctx)
     // A routine's address from outside, and the app's line to it (hook-relay.js).
     if (url.pathname.startsWith('/api/gatilho/')) return hookRelay(request, env)
     // The Tucano account, optional: sign-in by email code and the Tucanos linked to it (conta.js).
