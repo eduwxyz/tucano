@@ -1,6 +1,6 @@
 {
   "name": "tucano",
-  "version": "0.9.3",
+  "version": "0.9.6",
   "private": true,
   "description": "Tucano: your team of AI agents on your computer, with scopes, approvals and budgets.",
   "homepage": "https://tucano.sh",
@@ -20,7 +20,7 @@
     "dist:win": "npm run build && node scripts/whisper.mjs win x64 && electron-builder --win nsis --x64 --publish never",
     "install-app": "npm run dist && sh scripts/install-app.sh",
     "release": "sh scripts/release.sh",
-    "check:settings": "node scripts/check-settings-placement.mjs && vitest run test/settings-structure.test.ts test/settings-navigation.test.tsx",
+    "check:settings": "node scripts/check-settings-placement.mjs && vitest run test/settings-structure.test.ts test/settings-window-ui.test.tsx",
     "i18n:check": "vitest run test/i18n.test.ts test/i18n-migrate.test.ts",
     "i18n:migrate": "node scripts/i18n/migrate.mjs"
   },

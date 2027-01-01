@@ -146,3 +146,19 @@ test('only a reviewer publishes as official, and the review sees it first, in re
   await call('publicar', { slug: r.slug, kind: 'agent', lang: 'pt', data: { ...ITEM, title: 'Do Tucano' }, official: false }, dono)
   assert.equal(item.official, false)
 })
+
+test('resubmitting a taken-down item does not restore it to the catalog before review', async () => {
+  const ana = await signIn('ana@exemplo.com', 'Ana')
+  const dono = await signIn('dono@tucano.sh')
+  const pub = await (await call('publicar', { kind: 'agent', lang: 'pt', data: ITEM }, ana)).json()
+  const v1 = tables.loja_versions[0]
+  await call('revisar', { version: v1.id, approve: true }, dono)
+  assert.equal((await (await call('catalogo')).json()).items.length, 1)
+
+  await call('retirar', { slug: pub.slug }, dono)
+  assert.equal((await (await call('catalogo')).json()).items.length, 0)
+
+  const pub2 = await (await call('publicar', { slug: pub.slug, kind: 'agent', lang: 'pt', data: { ...ITEM, title: 'v2' } }, ana)).json()
+  assert.equal(pub2.status, 'pending')
+  assert.equal((await (await call('catalogo')).json()).items.length, 0)
+})

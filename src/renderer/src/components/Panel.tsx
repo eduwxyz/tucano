@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { agentById, amAdmin, amOwner, canSaveArtifact, getState, isLeve, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
 import { openImageMenu } from '../image-menu'
+import { closeBeside } from '../keep-keyboard'
 import { call } from '../rpc'
 import { Icon, ownColor, type IconName } from './ui'
 import { Picture } from './Picture'
@@ -729,7 +730,7 @@ export function SidePanel(): ReactNode {
           </button>
         )}
         <WidenButton />
-        <button className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={closePanel}>
+        <button className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={(e) => closeBeside(closePanel, e)}>
           <Icon name="x" size={14} />
         </button>
       </header>

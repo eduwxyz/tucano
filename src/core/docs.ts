@@ -18,6 +18,7 @@ import { DocsFiling } from './docs-filing'
 import { looseName, safeJoin } from './docs-fs'
 import { ensureRoots, scanDocs } from './docs-scan'
 import { ftsQuery } from './wiki'
+import { writtenText } from './written-text'
 
 const isAdmin = (p: Pick<Person, 'role'>): boolean => p.role === 'owner' || p.role === 'admin'
 const onlyAdmin = (): UserError => new UserError(L('core.docs.onlyTheOwnerOrAnAdminCan'))
@@ -291,7 +292,7 @@ export class Docs extends DocsFiling {
     const d = this.docFor(person, docId)
     const data = this.bytes(d, version)
     // The page draws these three itself (a table, Markdown, plain text), so it gets the file as written; the rest is read into text.
-    if (d.kind === 'csv' || d.kind === 'markdown' || d.kind === 'text') return { text: data.toString('utf8') }
+    if (d.kind === 'csv' || d.kind === 'markdown' || d.kind === 'text') return { text: writtenText(data) }
     return { text: await this.textOf(d.name, d.kind, data) }
   }
 

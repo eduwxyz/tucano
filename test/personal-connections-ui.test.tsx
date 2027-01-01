@@ -27,7 +27,8 @@ vi.mock('../src/renderer/src/components/Dialogs', async (original) => ({ ...(awa
 vi.mock('../src/renderer/src/components/Modal', () => ({ Modal: ({ title, children }: { title: string; children: ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
 const { getState, openDialog } = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
-const { ConnectorsPage, AgentPage } = await import('../src/renderer/src/components/Pages')
+const { AgentPage } = await import('../src/renderer/src/components/Pages')
+const { ConnectorsPage } = await import('../src/renderer/src/components/Connectors')
 
 const renata: Person = { id: 'renata', name: 'Renata Costa', role: 'owner', about: '' }
 const julia: Person = { id: 'julia', name: 'Júlia Souza', role: 'member', about: '' }
@@ -45,7 +46,7 @@ const forMember = (c: Connector, mine?: Connector['mine']): Connector => ({ id: 
 
 let root: Root
 const show = async (node: ReactNode, s: Partial<State>): Promise<void> => {
-  fake = { ...getState(), ready: true, people: [renata, julia, marcos], you: 'renata', agents: [ana], connectors: [tasks, gmail, agenda, notes], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true, ...s }
+  fake = { ...getState(), ready: true, people: [renata, julia, marcos], you: 'renata', agents: [ana], connectors: [tasks, gmail, agenda, notes], tabs: { agent: 'conectores' }, computers: [], isolatedComputers: true, ...s }
   await act(async () => root.render(node))
   await act(async () => new Promise((r) => setTimeout(r, 5)))
 }
@@ -54,8 +55,8 @@ const rerender = async (node: ReactNode): Promise<void> => {
   await act(async () => new Promise((r) => setTimeout(r, 5)))
 }
 const text = (el: Element | Document = document): string => (el instanceof window.Element ? el.textContent : document.body.textContent) ?? ''
-const group = (title: string): Element => [...document.querySelectorAll('.catalog__group')].find((g) => g.querySelector('h3')?.textContent?.startsWith(title))!
-const card = (name: string): Element => [...document.querySelectorAll('.catalog__card, .table__row')].find((c) => c.querySelector('strong')?.textContent === name)!
+const group = (title: string): Element => [...document.querySelectorAll('.catalog__group, .cx-sec')].find((g) => g.querySelector('h2, h3')?.textContent?.startsWith(title))!
+const card = (name: string): Element => [...document.querySelectorAll('.cx-row, .table__row')].find((c) => c.querySelector('strong')?.textContent === name)!
 const button = (label: string, within: Element | Document = document): HTMLElement => [...within.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as HTMLElement
 const click = async (el: Element): Promise<void> => {
   await act(async () => void el.dispatchEvent(new window.Event('click', { bubbles: true })))
@@ -69,6 +70,16 @@ const type = async (input: Element, value: string): Promise<void> => {
     set!.call(input, value)
     input.dispatchEvent(new window.Event('input', { bubbles: true }))
   })
+}
+// What's connected is a page of the window, a click from its head.
+const showAdded = async (s: Partial<State> = {}): Promise<void> => {
+  await show(<ConnectorsPage />, s)
+  await click(document.querySelector('.cx-added')!)
+}
+// A row opens from its button, which covers it.
+const open = async (name: string): Promise<Element> => {
+  await click(card(name).querySelector('.cx-row__hit')!)
+  return document.querySelector('.cx-one')!
 }
 const asked = (method: string): unknown[] => call.mock.calls.filter((c) => c[0] === method).map((c) => c[1])
 
@@ -84,25 +95,22 @@ afterEach(async () => {
 
 describe('the Connectors page, for an admin', () => {
   it('what is added reads in two groups: the team’s, and each person’s', async () => {
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     expect(group('Conectados')).toBeUndefined()
-    expect(group('Do time').querySelector('h3')!.textContent).toBe('Do time 1')
     expect(text(group('Do time'))).toContain('Um admin conecta; os agentes usam em qualquer trabalho, e nos canais.')
     expect(text(group('Do time'))).toContain('Tarefas')
-    expect(group('De cada pessoa').querySelector('h3')!.textContent).toBe('De cada pessoa 3')
+    expect(group('De cada pessoa').querySelectorAll('.cx-row')).toHaveLength(3)
     expect(text(group('De cada pessoa'))).toContain('Cada pessoa conecta a sua.')
     expect(text(group('De cada pessoa'))).toContain('nunca o que está na conta de cada uma')
     expect(text(group('De cada pessoa'))).not.toContain('Tarefas')
-    // Adding is in the Marketplace, a click away: the whole store, a custom server and the harnesses' ones.
-    await click(button('Conectar'))
-    expect(getState().tabs['connectors']).toBe('market')
-    await show(<ConnectorsPage />, { tabs: { connectors: 'market' } })
-    expect(button('Adicionar personalizado')).toBeTruthy()
-    expect(button('Importar MCP')).toBeTruthy()
+    // Adding is where the window starts: the store, a custom one and the harnesses' ones.
+    await click(document.querySelector('[aria-label="Voltar"]')!)
+    expect(document.querySelector('[aria-label="Criar conector personalizado"]')).toBeTruthy()
+    expect(document.querySelector('[aria-label="Trazer do computador"]')).toBeTruthy()
   })
 
   it('one that is each person’s says how many connected and how my own is, and never reads as broken', async () => {
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     expect(text(card('Gmail'))).toContain('2 de 3 pessoas conectaram')
     expect(text(card('Gmail'))).toContain('A minha: conectada')
     expect(button('Conectar a minha', card('Gmail'))).toBeUndefined()
@@ -115,7 +123,7 @@ describe('the Connectors page, for an admin', () => {
 
   it('"Conectar a minha" connects my own account, and on a server opens the sign-in page it is handed', async () => {
     answers['connectMyAccount'] = () => ({ url: 'https://login.example/authorize?state=x' })
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     await click(button('Conectar a minha', card('Agenda')))
     expect(asked('connectMyAccount')).toEqual([{ id: 'c1' }])
     expect(asked('authorizeConnector')).toEqual([]) // never the team's sign-in
@@ -124,7 +132,7 @@ describe('the Connectors page, for an admin', () => {
 
   it('on a desktop the core opens the browser itself: nothing to open here, and a refusal shows on the card', async () => {
     answers['connectMyAccount'] = () => ({})
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     await click(button('Conectar a minha', card('Agenda')))
     expect(getState().dialog).toBeNull()
     answers['connectMyAccount'] = () => Promise.reject(new Error('Esse conector não existe mais.'))
@@ -133,10 +141,10 @@ describe('the Connectors page, for an admin', () => {
   })
 
   it('one that takes a token opens its page, where mine is pasted', async () => {
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     await click(button('Conectar a minha', card('Notas')))
     expect(asked('connectMyAccount')).toEqual([])
-    const page = document.querySelector('[role="dialog"][aria-label="Notas"]')!
+    const page = document.querySelector('.cx-one')!
     await type(page.querySelector('input[aria-label="Seu token de Notas"]')!, ' tok-renata ')
     await act(async () => void page.querySelector('form.my-account__token')!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
     expect(asked('setMyConnectorToken')).toEqual([{ id: 'n1', token: ' tok-renata ' }])
@@ -144,20 +152,19 @@ describe('the Connectors page, for an admin', () => {
   })
 
   it('with one person nothing changes: one list, no groups', async () => {
-    await show(<ConnectorsPage />, { people: [renata], connectors: [tasks] })
-    expect(document.querySelectorAll('.catalog__group h3')).toHaveLength(0)
+    await showAdded({ people: [renata], connectors: [tasks] })
+    expect(document.querySelectorAll('.cx-sec h2')).toHaveLength(1)
+    expect(document.querySelector('.cx-sec h2')!.textContent).toBe('')
     expect(card('Tarefas')).toBeTruthy()
-    expect(group('Do time')).toBeUndefined()
-    expect(group('De cada pessoa')).toBeUndefined()
     expect(text()).not.toMatch(/Conectar a minha|A minha:/)
-    await click(card('Tarefas'))
-    expect(text(document.querySelector('[role="dialog"]')!)).not.toContain('De quem é a conta')
+    expect(text(await open('Tarefas'))).not.toContain('De quem é a conta')
   })
 
   it('a service that will be each person’s is added, not signed in to: it says so, and only adds', async () => {
     answers['addConnector'] = () => 'new1'
-    await show(<ConnectorsPage />, { connectors: [tasks], tabs: { connectors: 'market' } })
-    const composio = [...document.querySelectorAll('.catalog__card')].find((c) => c.querySelector('strong')?.textContent === 'Composio')!
+    await show(<ConnectorsPage />, { connectors: [tasks] })
+    await type(document.querySelector('.cx-find input')!, 'composio')
+    const composio = card('Composio')
     expect(button('Adicionar', composio)).toBeTruthy()
     await click(button('Adicionar', composio))
     const setup = document.querySelector('[role="dialog"][aria-label="Composio"]')!
@@ -168,20 +175,16 @@ describe('the Connectors page, for an admin', () => {
     expect(asked('addConnector')).toHaveLength(1)
     expect(call.mock.calls.map((c) => c[0]).filter((m) => /authorize|connectMy/i.test(m))).toEqual([])
     // Alone, the same service connects as always.
-    await show(<ConnectorsPage />, { people: [renata], connectors: [tasks], tabs: { connectors: 'market' } })
-    expect(button('Conectar', [...document.querySelectorAll('.catalog__card')].find((c) => c.querySelector('strong')?.textContent === 'Composio')!)).toBeTruthy()
+    await show(<ConnectorsPage />, { people: [renata], connectors: [tasks] })
+    expect(button('Conectar', card('Composio'))).toBeTruthy()
   })
 })
 
 describe('a connector’s page, for an admin', () => {
-  const open = async (name: string): Promise<Element> => {
-    await click(card(name))
-    return document.querySelector(`[role="dialog"][aria-label="${name}"]`)!
-  }
   const picked = (page: Element): string => [...page.querySelectorAll('.connector-whose [role="radio"]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.textContent).join()
 
   it('one that is each person’s: who connected theirs, my own account, and nothing of a team account', async () => {
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     const page = await open('Gmail')
     expect(picked(page)).toBe('De cada pessoa')
     expect(text(page)).toContain('Cada pessoa conecta a sua. O agente usa a conta de quem pediu, numa conversa só dessa pessoa.')
@@ -198,6 +201,7 @@ describe('a connector’s page, for an admin', () => {
     expect(button('Conectar de novo', page)).toBeUndefined()
     expect(button('Atualizar ferramentas', page)).toBeUndefined()
     // Its tools stay the admin's to class.
+    await click(page.querySelector('.cx-fold')!)
     expect(text(page)).toContain('list_tasks')
     await click(button('Desconectar', page))
     expect(asked('disconnectMyAccount')).toEqual([{ id: 'g1' }])
@@ -206,7 +210,7 @@ describe('a connector’s page, for an admin', () => {
   it('whose it is: the control asks the core, and shows why when it refuses', async () => {
     const why = 'Um conector que roda um comando usa as mesmas variáveis pra todo mundo, então por enquanto ele só pode ser do time.'
     answers['setConnectorScope'] = () => Promise.reject(new Error(`Error invoking remote method 'rpc': Error: ${why}`))
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     const page = await open('Tarefas')
     expect(picked(page)).toBe('Do time')
     expect(text(page)).toContain('Uma conta só. Os agentes usam a mesma pra qualquer pessoa que pedir, e nos canais.')
@@ -223,7 +227,7 @@ describe('a connector’s page, for an admin', () => {
   })
 
   it('from each person’s to the team’s', async () => {
-    await show(<ConnectorsPage />, {})
+    await showAdded()
     const page = await open('Agenda')
     await click(button('Do time', page))
     expect(asked('setConnectorScope')).toEqual([{ id: 'c1', scope: 'team' }])
@@ -253,9 +257,9 @@ describe('the Connectors page, for someone who isn’t an admin', () => {
     // No one else's accounts, no adding, no store, no page of a connector.
     expect(text()).not.toMatch(/pessoas conectaram|Quem conectou/)
     expect(button('Adicionar personalizado')).toBeUndefined()
-    expect(document.querySelector('.catalog__search')).toBeNull()
+    expect(document.querySelector('.cx-find')).toBeNull()
     await click(card('Gmail'))
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.querySelector('.cx-one')).toBeNull()
     // And nothing was asked of the core that only an admin may ask.
     expect(call).not.toHaveBeenCalled()
   })

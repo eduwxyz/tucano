@@ -13,6 +13,7 @@ export interface PillOption<T extends string> {
   tone: PillTone
   disabled?: boolean
   title?: string // why it's disabled
+  showing?: string // what the closed pill says while this one is picked, when it isn't its name
 }
 
 // `placeholder`: what the pill says while no option is picked yet (a tool with no class).
@@ -38,19 +39,21 @@ export function AccessPill<T extends string>({ value, options, label, onChange, 
     window.addEventListener('scroll', scrolled, true)
     return () => (document.removeEventListener('mousedown', away), document.removeEventListener('keydown', esc, true), window.removeEventListener('scroll', scrolled, true))
   }, [open])
+  const says = 'showing' in current && current.showing ? current.showing : current.label
   const toggle = (): void => {
     // Placed on the window, under the pill and lined up with its right edge; near the bottom, above it.
     const box = root.current?.getBoundingClientRect?.()
     if (box && typeof window.innerHeight === 'number') {
-      const up = box.bottom + 220 > window.innerHeight
-      setAt({ position: 'fixed', right: Math.max(8, window.innerWidth - box.right), ...(up ? { top: 'auto', bottom: window.innerHeight - box.top + 6 } : { top: box.bottom + 6 }) })
+      const under = window.innerHeight - box.bottom
+      const up = under < 220 || (under < 330 && box.top > under)
+      setAt({ position: 'fixed', maxHeight: Math.min(330, (up ? box.top : under) - 14), right: Math.max(8, window.innerWidth - box.right), ...(up ? { top: 'auto', bottom: window.innerHeight - box.top + 6 } : { top: box.bottom + 6 }) })
     }
     setOpen(!open)
   }
   return (
     <span className={`pill-pick ${open ? 'is-open' : ''}`} ref={root} data-ui-of={of}>
-      <button type="button" className={`pill-pick__btn tone-${current.tone}`} aria-haspopup="true" aria-expanded={open} aria-label={`${label}: ${current.label}`} disabled={disabled} onClick={toggle}>
-        {current.label}
+      <button type="button" className={`pill-pick__btn tone-${current.tone}`} aria-haspopup="true" aria-expanded={open} aria-label={`${label}: ${says}`} disabled={disabled} onClick={toggle}>
+        {says}
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
           <path d="M2 4l3 3 3-3" />
         </svg>

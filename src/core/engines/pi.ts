@@ -8,8 +8,8 @@ import type { Engine, EngineEvent, Turn } from './types'
 // Pi has no MCP on purpose. The app's tools reach it through a small
 // extension the app writes next to its data: at startup it asks the app's
 // gateway (TUCANO_MCP_URL) for this turn's tools and registers each one; a
-// call goes back to the gateway, which decides. With TUCANO_WEB=1 it adds a
-// page reader (Pi has no web tools of its own). Plain JS, no imports beyond
+// call goes back to the gateway, which decides. Pi has no web tools of its own: it
+// reads a page with the app's read_web_page, through the gateway (core/runs.ts). Plain JS, no imports beyond
 // node, so Pi loads it as is.
 export const piSource = (): string => `// Written by Tucano: the app's tools for this turn, from its gateway.
 import { request } from 'node:http'
@@ -55,19 +55,6 @@ export default async function (pi) {
         }
       })
   }
-  if (process.env.TUCANO_WEB === '1')
-    pi.registerTool({
-      name: 'web_fetch',
-      label: 'web_fetch',
-      description: ${JSON.stringify(L('core.engines.pi.readsAWebPageAndReturnsIts'))},
-      parameters: { type: 'object', properties: { url: { type: 'string', description: ${JSON.stringify(L('core.engines.pi.fullAddressWithHttps'))} } }, required: ['url'] },
-      async execute(_callId, params, signal) {
-        const res = await fetch(params.url, { signal, headers: { 'user-agent': 'Mozilla/5.0 (Tucano)' } })
-        const html = await res.text()
-        const text = html.replace(/<script[\\s\\S]*?<\\/script>|<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim()
-        return { content: [{ type: 'text', text: \`\${res.status} \${params.url}\\n\\n\${text.slice(0, 40000)}\` }], details: {} }
-      }
-    })
 }
 `
 
@@ -223,7 +210,7 @@ export function piEngine(bin: () => string | undefined, appDir: string, shellEnv
         mkdirSync(dirOf(id), { recursive: true, mode: 0o700 }) // the conversation is in it
       }
       // Provider keys may live in the user's shell, which an app opened from Finder doesn't get.
-      const env = { ...process.env, ...(await shellEnv()), TUCANO_MCP_URL: turn.mcpUrl ?? '', TUCANO_WEB: turn.web ? '1' : '0' }
+      const env = { ...process.env, ...(await shellEnv()), TUCANO_MCP_URL: turn.mcpUrl ?? '' }
       yield* runCli({ bin: path, args: piArgs(turn, piExtension(appDir), id && dirOf(id)), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: piParser(), env })
     },
     // Called for every engine's sessions: another's has no folder here.

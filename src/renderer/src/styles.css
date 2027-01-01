@@ -715,10 +715,6 @@ h3 {
 }
 .workspace-picker { position: relative; flex: 1; min-width: 0; }
 /* On a server, over its settings: whose they are, and what's set on the person's own computer. */
-.settings-where { display: flex; align-items: center; gap: 10px; margin: 4px 0 18px; padding: 11px 14px; border-radius: 10px; background: var(--hover); font-size: 13px; line-height: 1.45; color: var(--text-2); }
-.settings-where > svg { flex: none; color: var(--text-3); }
-.settings-where b { font-weight: 500; color: var(--text); }
-.settings-where .btn { flex: none; }
 /* On a server: its name, and under it that it's on the server (the way back is in this menu). */
 .workspace__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .workspace__where { display: flex; align-items: center; gap: 4px; font-size: 11.5px; line-height: 1.1; color: var(--text-3); }
@@ -1639,6 +1635,7 @@ h3 {
   justify-content: center;
 }
 .messages__jump-btn {
+  position: relative;
   width: 32px;
   height: 32px;
   display: grid;
@@ -1654,6 +1651,21 @@ h3 {
 }
 .messages__jump-btn:hover {
   color: var(--text);
+}
+.messages__jump-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
 }
 .messages--empty {
   display: grid;
@@ -1753,6 +1765,31 @@ p.group-start__title {
 }
 .msg--grouped {
   padding-top: 1px;
+}
+/* Where the conversation turns a day: a word between two hairlines, as quiet as a thread's count of replies. */
+.day-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 14px 28px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.day-divider::before,
+.day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+/* The first thing in the list has the list's own room over it. */
+.messages > .day-divider:first-child {
+  padding-top: 0;
 }
 .msg__body {
   min-width: 0;
@@ -4512,7 +4549,6 @@ p.group-start__title {
   color: var(--text-2);
 }
 
-
 /* The pictures of one reply, as an album: one large on the left and the others in a column beside
    it, the two in the golden section (see gallery.ts). One picture keeps the shape above. */
 .artifacts-gallery {
@@ -4806,6 +4842,9 @@ body.is-resizing webview {
   padding-top: 14px;
 }
 .side-panel--thread .msg {
+  padding-inline: 16px;
+}
+.side-panel--thread .day-divider {
   padding-inline: 16px;
 }
 .side-panel--thread .system-line {
@@ -7891,165 +7930,7 @@ table.csv th {
   border-color: var(--accent);
 }
 
-/* ---------- Settings: five groups, subjects with a tile, rows in boxes ---------- */
-/* The page is one reading column, like the subjects inside it, in the middle of the window: left
-   at the edge, a narrow column leaves a wide empty strip on the right of a big window. */
-.page-body:has(> .settings-page) {
-  max-width: calc(720px + 64px);
-  margin-inline: auto;
-}
-.settings-search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 220px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
-  background: var(--active);
-  color: var(--text-2);
-  -webkit-app-region: no-drag;
-  transition: box-shadow var(--dur-fast) var(--ease-out);
-}
-.settings-search:focus-within {
-  box-shadow: 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
-}
-.settings-search input[type='search'] {
-  flex: 1;
-  min-width: 0;
-  height: auto;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  outline: none;
-  font: inherit;
-  font-size: 13.5px;
-  color: var(--text);
-  padding: 0;
-}
-.settings-search input[type='search']::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-}
-.settings-search__clear {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text-3);
-  color: var(--panel);
-}
-/* The groups and subject jumps stay at the top while the page scrolls, on the page's own background. */
-.settings-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  margin: -8px 0 0;
-  padding: 8px 0 8px;
-  background: var(--panel);
-  -webkit-app-region: no-drag;
-}
-/* Under the page's drag strip, not beneath it: macOS takes a click there as dragging the window,
-   whatever sits on top, so tabs parked at the very top could only be clicked back at the page's top.
-   The strip gets the page's background, so what scrolls by doesn't show above the tabs. */
-.page:has(> .page__drag) .settings-sticky {
-  top: 28px;
-}
-.page:has(> .page__drag):has(.settings-sticky) > .page__drag {
-  background: var(--panel);
-}
-.settings-groups {
-  display: flex;
-  justify-content: center;
-}
-.settings-groups__bar {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 11px;
-  background: var(--active);
-}
-.settings-groups__bar button {
-  padding: 6px 16px;
-  border-radius: 8px;
-  font-size: 13.5px;
-  color: var(--text-2);
-  white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
-}
-.settings-groups__bar button:hover {
-  color: var(--text);
-}
-.settings-groups__bar button.is-active {
-  background: var(--panel);
-  color: var(--text);
-  font-weight: 500;
-  box-shadow: 0 1px 2px rgba(var(--shadow-tint), 0.1), 0 0 0 1px rgba(var(--shadow-tint), 0.05);
-}
-.settings-jumps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
-  margin: 4px 0 0;
-}
-.settings-jumps > a {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 9px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: var(--text-2);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-.settings-jumps > a:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.settings-tile {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  color: var(--on-solid);
-}
-.settings-tile .icon {
-  stroke-width: 2.1;
-}
-.settings-tile--md {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-}
-.settings-tile--sm {
-  width: 17px;
-  height: 17px;
-  border-radius: 5px;
-}
-.settings-subject {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 40px;
-  outline: none;
-  scroll-margin-top: 72px;
-}
-.settings-subject__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.settings-subject__head h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
+/* ---------- Settings (settings.css): the cards of the pages behind a line ---------- */
 /* A card in a subject: a small heading, its lead, and the rows in one box. */
 .settings-group__head {
   display: flex;
@@ -8070,8 +7951,7 @@ table.csv th {
   line-height: 1.5;
   color: var(--text-2);
 }
-.settings-group__box,
-.settings-subject > .card {
+.settings-group__box {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--panel);
@@ -8096,60 +7976,6 @@ table.csv th {
 .settings-group__box > :empty {
   display: none;
 }
-/* A card drawn by another component without a settings group keeps its head, not a second title. */
-.settings-subject > .card > .card__head h2 {
-  display: none;
-}
-.settings-subject > .card {
-  padding: 16px;
-}
-.settings-results {
-  display: flex;
-  flex-direction: column;
-  margin-top: 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-  overflow: hidden;
-}
-.settings-results__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 16px;
-  text-align: left;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-.settings-results__row + .settings-results__row {
-  border-top: 1px solid var(--border);
-}
-.settings-results__row:hover {
-  background: var(--hover);
-}
-.settings-results__row .grow {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.settings-results__row strong {
-  font-size: 13.5px;
-  font-weight: 500;
-}
-.settings-results__row .grow > span {
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-.settings-results__row > .icon {
-  color: var(--text-3);
-}
-.settings-results__none {
-  margin: 24px 4px 0;
-  text-align: center;
-  font-size: 13.5px;
-  color: var(--text-2);
-}
-
 /* archived agents */
 .archived-banner {
   display: flex;
@@ -11893,8 +11719,6 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 /* The two dictation model choices sit side by side until the card gets narrow. */
 .voice-setup__choices { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 /* The workspace's name and the name the agents use share one line, each with its own label. */
-.settings-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
-.settings-pair > .field { min-width: 0; margin-bottom: 0; }
 .voice-choice, .choice { display: grid; gap: 2px; width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); font: inherit; font-size: 13px; color: var(--text); text-align: left; cursor: pointer; }
 .voice-choice small, .choice small { color: var(--text-2); font-size: 12px; }
 .voice-choice:hover, .choice:hover { border-color: var(--border-strong); }
@@ -12317,6 +12141,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   z-index: 300;
   display: grid;
   gap: 1px;
+  overflow-y: auto;
   width: max-content;
   min-width: 210px;
   max-width: 280px;
@@ -12371,48 +12196,13 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   background: var(--tone);
 }
 
-/* ---------- the connector's window: its head, three tabs, a fixed foot ---------- */
-.conn-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 2px 0 4px;
-}
-.conn-head__text {
-  display: grid;
-  gap: 1px;
-  flex: 1;
-  min-width: 0;
-}
-.conn-modal__tabs {
-  position: static;
-  margin: 8px 0 6px;
-  padding-top: 0;
-  background: none;
-}
-.conn-modal__tabs button {
-  padding: 8px 4px 9px;
-  margin-right: 14px;
-  font-size: 13px;
-}
 .tabs__n {
   margin-left: 5px;
   font-size: 11.5px;
   font-weight: 400;
   color: var(--text-3);
 }
-.conn-modal__pane {
-  min-height: 200px;
-}
-.conn-modal__pane[hidden] {
-  display: none;
-}
-.conn-modal__settings {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  padding-top: 6px;
-}
+
 .conn-modal__how {
   display: grid;
   gap: 5px;
@@ -12431,17 +12221,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   color: var(--text-2);
   word-break: break-all;
 }
-.conn-modal__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 12px -20px -18px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--text) 2%, var(--panel));
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-}
+
 .conn-modal__remove {
   color: var(--danger);
 }
@@ -12492,6 +12272,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 .steps-card__do {
   gap: 8px;
@@ -12562,69 +12343,6 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   color: var(--text-2);
 }
 
-/* ---------- the Connectors page: by service, by agent, Marketplace ---------- */
-.conn-tabs {
-  align-items: center;
-}
-.conn-tabs .conn-search {
-  margin-left: auto;
-  width: min(220px, 45%);
-}
-.conn-actions {
-  gap: 8px;
-}
-.conn-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-  gap: 12px;
-}
-.catalog__card.conn-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 18px;
-  padding: 16px;
-  border-radius: var(--radius-lg);
-  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
-}
-.catalog__card.conn-tile:hover {
-  background: color-mix(in srgb, var(--text) 3%, var(--panel));
-}
-.conn-tile__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  color: var(--text-3);
-}
-.conn-tile__head strong {
-  font-size: 14.5px;
-  color: var(--text);
-}
-.conn-tile__head .catalog__state {
-  color: var(--text-2);
-}
-.conn-tile__warn {
-  color: var(--warn);
-}
-.conn-tile__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 26px;
-}
-.conn-tile__who {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.conn-tile__names {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .conn-faces {
   display: inline-flex;
   align-items: center;
@@ -12639,184 +12357,11 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   color: var(--text-3);
   margin-left: 2px;
 }
-.conn-empty {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-  padding: 8px 0;
-}
-/* Who uses a connector, or what an agent uses: one row each, with the access to change in place. */
-.conn-access {
-  display: grid;
-  gap: 2px;
-  margin: 4px 0 6px;
-}
-.conn-access > p {
-  margin: 2px 0 6px;
-}
-.conn-access__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--border);
-}
-.conn-access__row:last-child {
-  border-bottom: 0;
-}
-.conn-access__who {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--text);
-  text-align: left;
-}
-button.conn-access__who:hover span {
-  text-decoration: underline;
-}
+
 /* The Marketplace: a big search, the categories, then tiles of services to add. */
 .market {
   display: grid;
   gap: 18px;
-}
-.market__search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--panel);
-  color: var(--text-3);
-}
-.market__search:focus-within {
-  border-color: var(--accent);
-}
-.market__search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  padding: 12px 0;
-  background: none;
-  box-shadow: none;
-  font: inherit;
-  font-size: 14px;
-  color: var(--text);
-  outline: none;
-}
-.market__cats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: -6px;
-}
-.market__cats .chip {
-  cursor: pointer;
-  padding: 5px 12px;
-}
-.market__cats .chip:not(.is-on):hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-.market__google {
-  justify-self: start;
-}
-.market__group h3 {
-  margin: 0 0 12px;
-  font-size: 15px;
-}
-.market__group h3 .muted {
-  font-weight: 400;
-  font-size: 12.5px;
-  margin-left: 4px;
-}
-.market__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.catalog__card.market-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 15px;
-  border-radius: var(--radius-lg);
-  cursor: pointer;
-}
-.catalog__card.market-tile:hover {
-  border-color: var(--border-strong);
-  background: color-mix(in srgb, var(--text) 3%, var(--panel));
-}
-.catalog__card.market-tile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.market-tile__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  align-self: stretch;
-  margin-bottom: 8px;
-}
-.market-tile strong {
-  font-size: 14px;
-}
-.market-tile .catalog__about {
-  line-height: 1.45;
-}
-.market__more {
-  justify-self: center;
-  display: flex;
-  margin: 16px auto 0;
-}
-@media (max-width: 760px) {
-  .market__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .conn-tabs .conn-search {
-    width: 100%;
-    margin: 6px 0 8px;
-    order: 9;
-  }
-  .conn-tabs {
-    flex-wrap: wrap;
-  }
-}
-@media (max-width: 520px) {
-  .market__grid {
-    grid-template-columns: 1fr;
-    gap: 9px;
-  }
-  .catalog__card.market-tile {
-    display: grid;
-    grid-template-columns: 40px 1fr auto;
-    column-gap: 12px;
-    row-gap: 2px;
-    padding: 12px;
-  }
-  .market-tile__head {
-    display: contents;
-  }
-  .market-tile__head .catalog__logo {
-    grid-row: 1 / 3;
-    align-self: center;
-  }
-  .market-tile__head .btn {
-    grid-column: 3;
-    grid-row: 1 / 3;
-    align-self: center;
-  }
-  .market-tile strong,
-  .market-tile .catalog__about {
-    grid-column: 2;
-  }
-  .conn-access__row {
-    flex-wrap: wrap;
-  }
 }
 
 /* What a catalog service asks before connecting. */
@@ -12897,14 +12442,7 @@ button.conn-access__who:hover span {
 .modal__card.connector-modal {
   width: min(680px, calc(100vw - 32px));
 }
-.connector-modal__body {
-  min-height: 0;
-  overflow-y: auto;
-}
-.connector-modal__meta {
-  gap: 10px;
-  margin-bottom: 6px;
-}
+
 /* Custom per-call timeout on a custom connector's modal. */
 .connector-timeout {
   display: grid;
@@ -16737,19 +16275,7 @@ button.agent-card__now:hover {
 .access button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 560px) { .access-modes, .access-agents { grid-template-columns: 1fr; } }
 
-/* A server it's paired with, and under it whether this computer is lent to it, with how the line is doing. */
-.server-row + .server-row { border-top: 1px solid var(--border); }
-.server-lend { display: flex; align-items: flex-start; gap: 10px; margin: -2px 0 10px 30px; }
-.server-lend .toggle { flex: none; margin-top: 1px; }
-.server-lend p { margin: 2px 0 0; }
-.server-lend__state.is-ok { color: var(--ok, var(--text-2)); }
-.server-lend__state.is-bad { color: var(--danger); }
-/* Lent: what's left, right under the switch (a folder; the agents, on the server). */
-.server-lend__next { display: grid; gap: 6px; margin-top: 8px; }
-.server-lend__step { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); }
-.server-lend__step > .grow { min-width: 0; overflow-wrap: anywhere; }
-.server-lend__step .btn { flex: none; }
-/* What this computer lends (NodeCard): folders, apps, and what the servers ran here. */
+/* What this computer lends the servers: folders, apps, and what they ran here. */
 .node-card { display: grid; gap: 10px; }
 .node-card__apps { display: grid; gap: 8px; margin-top: 6px; }
 .node-card__apps > p { margin: 0; }
@@ -20157,7 +19683,6 @@ button.agent-card__now:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-
 
 /* The open question, kept next to the field: in a long reply the card that waits for an answer is
    pages up behind later steps, so the person needs a way back to it without scrolling. */

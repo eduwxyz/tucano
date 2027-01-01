@@ -11,8 +11,10 @@ import { createPortal } from 'react-dom'
 import Markdown from 'react-markdown'
 import { safeUrl } from '../links'
 import remarkGfm from 'remark-gfm'
+import { ownClick } from '../repeat-click'
 import { call } from '../rpc'
 import { agentById, amAdmin, navigate, openExternal, personName, setTab, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion } from '../store'
+import { isPageBehind } from '../window-over'
 import { Sheet, Toggle } from './Pages'
 import { AdminOnly } from './People'
 import { confirmDialog } from './Dialogs'
@@ -144,7 +146,7 @@ export function WikiHeritage({ held, notice }: { held: { title: string; at: numb
                 <button className="text-btn" onClick={() => navigate({ kind: 'wiki', title: h.title })}>
                   {h.title}
                 </button>
-                <button className="btn btn--ghost btn--sm" disabled={busy === h.title} onClick={() => release(h.title)}>
+                <button className="btn btn--ghost btn--sm" disabled={busy === h.title} onClick={ownClick(() => release(h.title))}>
                   {L('ui.wiki.releaseToTheTeam')}
                 </button>
               </li>
@@ -885,6 +887,7 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return void (e.preventDefault(), setSearching(true))
       if (typing || e.metaKey || e.ctrlKey || e.altKey || searching || settings) return
+      if (e.key !== 'Escape' && isPageBehind()) return
       if (e.key === '/') setSearching(true)
       else if (e.key.toLowerCase() === 'n') navigate({ kind: 'wiki', edit: true, title: '' })
       else if (e.key.toLowerCase() === 'e' && view.title) navigate({ kind: 'wiki', title: view.title, edit: true })
@@ -1683,17 +1686,17 @@ export function ChangeCard({ change, compact, bare }: { change: WikiChange; comp
           {change.state === 'conflict' && (
             <>
               <small className="muted">{L('ui.wiki.thisPageHasChangedRegenerate')}</small>
-              <button className="btn btn--primary btn--sm" onClick={() => act(call('wikiRedoChange', { id: change.id }))}>
+              <button className="btn btn--primary btn--sm" onClick={ownClick(() => act(call('wikiRedoChange', { id: change.id })))}>
                 {L('ui.wiki.regenerateChange')}
               </button>
             </>
           )}
           {change.state === 'pending' && (
-            <button className="btn btn--primary btn--sm" onClick={() => act(call('wikiApplyChange', { id: change.id }))}>
+            <button className="btn btn--primary btn--sm" onClick={ownClick(() => act(call('wikiApplyChange', { id: change.id })))}>
               <Icon name="check" size={13} /> {L('ui.wiki.approve')}
             </button>
           )}
-          <button className="btn btn--ghost btn--sm" onClick={() => act(call('wikiRefuseChange', { id: change.id }))}>
+          <button className="btn btn--ghost btn--sm" onClick={ownClick(() => act(call('wikiRefuseChange', { id: change.id })))}>
             {L('ui.wiki.reject')}
           </button>
         </div>
@@ -2086,7 +2089,7 @@ function WikiSourceView({ id }: { id: string }): ReactNode {
         )}
         {canRemove &&
           (removing ? (
-            <button className="btn btn--sm btn--danger" onClick={() => void call('wikiRemoveSource', { id: src.id }).then(() => navigate({ kind: 'wiki', tab: 'sources' }))}>
+            <button className="btn btn--sm btn--danger" onClick={ownClick(() => void call('wikiRemoveSource', { id: src.id }).then(() => navigate({ kind: 'wiki', tab: 'sources' })))}>
               {L('ui.wiki.deletePermanentlyKeepPages')}
             </button>
           ) : (
