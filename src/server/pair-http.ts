@@ -57,7 +57,7 @@ export function pairPage(o: { owner: string; code: string; as?: string }): strin
 }
 
 export const USED_PAGE = shell(
-  '<h2>Este link já foi usado ou passou do prazo. · This link was already used or has expired.</h2><p>Gere outro em Configurações › Pessoas › Conectar um celular, ou com <code>node out/main/server.js pair</code>. · Make a new one in Settings › People › Connect a phone, or with <code>node out/main/server.js pair</code>.</p>'
+  '<h2>Este link já foi usado ou passou do prazo. · This link was already used or has expired.</h2><p>Gere outro em Configurações › Computador › Entrar em outro computador, ou com <code>node out/main/server.js pair</code>. · Make a new one in Settings › Computer › Open on another computer, or with <code>node out/main/server.js pair</code>.</p>'
 )
 
 const blocked = (res: ServerResponse): void => void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()

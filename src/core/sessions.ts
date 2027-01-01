@@ -34,6 +34,7 @@ export const MAX_SESSIONS = 100
 export interface Shown {
   id: string
   block: string
+  late?: true // it takes its place where it started, and may have come after what follows it: another reply of the same agent's
 }
 
 export interface SessionPlan {
@@ -232,15 +233,17 @@ export class Sessions {
     if (!input.compacts && e.context > (this.opts.maxContext ?? SESSION_MAX_CONTEXT)) return undefined
     const compact = !!input.compacts && e.context > (this.opts.compactAt ?? SESSION_COMPACT_AT)
     const send: string[] = []
+    let gap = false
     const shownIds = new Set<string>()
     for (const s of input.shown) {
       shownIds.add(s.id)
       const was = e.seen.get(s.id)
       if (was === undefined) {
         send.push(s.id)
+        if (!s.late) gap = true
         continue
       }
-      if (send.length) return undefined // a message it saw comes after one it didn't: something turned up in between
+      if (gap) return undefined // a message it saw comes after one it didn't: something turned up in between
       if (was !== OWN && was !== hash(s.block)) return undefined // edited since
     }
     // Out of the window now, or deleted.

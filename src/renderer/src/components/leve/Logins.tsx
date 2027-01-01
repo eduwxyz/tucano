@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
 import { loginOrigin, type VaultLogin } from '../../../../shared/vault'
+import { ownClick } from '../../repeat-click'
 import { amAdmin, removeVaultLogin, saveVaultLogin, teamMode, useStore, vaultLogins } from '../../store'
 import { AgentAvatar, Icon } from '../ui'
 import { Back, PageHead } from './Leve'
@@ -172,7 +173,8 @@ function LoginSheet({ login: l, mine, onClose, onDone }: { login?: VaultLogin; m
           {l &&
             (sure ? (
               <>
-                <button type="button" className="lv-btn lv-btn--bad" disabled={busy} onClick={remove}>
+                {/* It comes where Delete was: the second click of a double click there lands on it. */}
+                <button type="button" className="lv-btn lv-btn--bad" disabled={busy} onClick={ownClick(remove)}>
                   {L('ui.leve.logins.deleteIt')}
                 </button>
                 <button type="button" className="lv-link" onClick={() => setSure(false)}>

@@ -587,26 +587,26 @@ describe("an agent from the store, on its own page", () => {
 
   it('lists among its connectors the services it still waits for, with the way to connect them', async () => {
     const duda: Agent = { ...agent('a1', 'duda'), name: 'Duda', grants: { gm: 'read_write' }, awaits: [{ service: 'files', level: 'read_write' }, { service: 'sheets', level: 'read_write' }] }
-    await draw(<AgentPage id="a1" />, { agents: [duda], connectors: [gmail()], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true })
+    await draw(<AgentPage id="a1" />, { agents: [duda], connectors: [gmail()], tabs: { agent: 'conectores' }, computers: [], isolatedComputers: true })
     expect(rows().map((r) => r.querySelector('.lrow__name')!.textContent)).toEqual(['Arquivos', 'Planilhas'])
     expect(rows()[0]!.textContent).toContain('Falta ligar. Quando você ligar, o acesso entra sozinho.')
     expect(rows()[0]!.textContent).not.toContain('rotinas')
     await click(button('Ligar em Conectores', rows()[0]!))
     expect(navigate).toHaveBeenLastCalledWith({ kind: 'connectors' })
     // Once the access landed (the core stopped the wait), the row is gone.
-    await draw(<AgentPage id="a1" />, { agents: [{ ...duda, awaits: [{ service: 'sheets', level: 'read_write' }] }], connectors: [gmail()], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true })
+    await draw(<AgentPage id="a1" />, { agents: [{ ...duda, awaits: [{ service: 'sheets', level: 'read_write' }] }], connectors: [gmail()], tabs: { agent: 'conectores' }, computers: [], isolatedComputers: true })
     expect(rows().map((r) => r.querySelector('.lrow__name')!.textContent)).toEqual(['Planilhas'])
   })
 
   it('says on the waiting row that its routines, which came off, are the person’s to turn on afterwards', async () => {
     const duda: Agent = { ...agent('a1', 'duda'), name: 'Duda', awaits: [{ service: 'files', level: 'read_write' }] }
     const off = { id: 'r1', name: 'Notas do mês', agentId: 'a1', conversationId: 'd1', prompt: 'x', schedule: { days: [1], time: '08:00' }, enabled: false, createdAt: 1 }
-    await draw(<AgentPage id="a1" />, { agents: [duda], routines: [off], connectors: [gmail()], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true })
+    await draw(<AgentPage id="a1" />, { agents: [duda], routines: [off], connectors: [gmail()], tabs: { agent: 'conectores' }, computers: [], isolatedComputers: true })
     expect(rows()[0]!.textContent).toContain('Falta ligar. Quando você ligar, o acesso entra sozinho; as rotinas você liga depois, em Rotinas.')
   })
 
   it('shows nothing of it on an agent that waits for nothing', async () => {
-    await draw(<AgentPage id="a1" />, { agents: [{ ...agent('a1', 'lia'), grants: { gm: 'read' } }], connectors: [gmail()], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true })
+    await draw(<AgentPage id="a1" />, { agents: [{ ...agent('a1', 'lia'), grants: { gm: 'read' } }], connectors: [gmail()], tabs: { agent: 'conectores' }, computers: [], isolatedComputers: true })
     expect(rows()).toHaveLength(0)
   })
 })

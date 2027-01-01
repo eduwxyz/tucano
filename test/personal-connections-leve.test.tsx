@@ -37,7 +37,7 @@ const { LeveApproval } = await import('../src/renderer/src/components/leve/Messa
 const { Decide } = await import('../src/renderer/src/components/leve/Decide')
 const { Home } = await import('../src/renderer/src/components/leve/Home')
 const { MessageRow } = await import('../src/renderer/src/components/Conversation')
-const { ConnectorsPage } = await import('../src/renderer/src/components/Pages')
+const { ConnectorsPage } = await import('../src/renderer/src/components/Connectors')
 
 const renata: Person = { id: 'renata', name: 'Renata Costa', role: 'owner', about: '' }
 const julia: Person = { id: 'julia', name: 'Júlia Souza', role: 'member', about: '' }
@@ -528,24 +528,28 @@ describe('a step in Leve says whose account it ran on', () => {
 
 describe('the two fixes in Completo', () => {
   const completo = (s: Partial<State> = {}): void => as(renata, { settings: { ...real.getState().settings, viewMode: 'completo' } as Settings, computers: [], isolatedComputers: true, ...s })
-  const card = (name: string): Element => [...document.querySelectorAll('.catalog__card')].find((c) => c.querySelector('strong')?.textContent === name)!
+  const card = (name: string): Element => [...document.querySelectorAll('.cx-row')].find((c) => c.querySelector('strong')?.textContent === name)!
+  const added = async (): Promise<void> => {
+    await render(<ConnectorsPage />)
+    if (!document.querySelector('.cx-added')) for (const b of [...document.querySelectorAll('[aria-label="Voltar"]')]) await click(b)
+    if (document.querySelector('.cx-added')) await click(document.querySelector('.cx-added')!)
+  }
   const whose = async (name: string): Promise<Element> => {
-    await click(card(name))
-    return document.querySelector(`[role="dialog"][aria-label="${name}"] .connector-whose`)!
+    await click(card(name).querySelector('.cx-row__hit')!)
+    return document.querySelector('.connector-whose')!
   }
 
-  it('the card of one that is each person’s wraps, so its count reads whole beside "Conectar a minha"', async () => {
+  it('the row of one that is each person’s says how many connected, beside "Conectar a minha"', async () => {
     completo()
-    await render(<ConnectorsPage />)
-    expect(card('Agenda').classList.contains('catalog__card--person')).toBe(true)
+    await added()
     expect(text(card('Agenda'))).toContain('0 de 3 pessoas conectaram')
     expect(button('Conectar a minha', card('Agenda'))).toBeTruthy()
-    expect(card('Tarefas').classList.contains('catalog__card--person')).toBe(false)
+    expect(button('Conectar a minha', card('Tarefas'))).toBeUndefined()
   })
 
   it('"Quem conectou a sua": with no one yet, one sentence instead of everyone who did not', async () => {
     completo()
-    await render(<ConnectorsPage />)
+    await added()
     const page = await whose('Agenda')
     expect(text(page)).toContain('Ninguém conectou ainda. O agente pede a conexão a cada um quando precisar.')
     expect(text(page)).not.toMatch(/Faltam|Renata Costa|Júlia Souza|Marcos Lima/)
@@ -554,14 +558,14 @@ describe('the two fixes in Completo', () => {
   it('with some connected: who did, and how many are missing when they are more than five', async () => {
     const many = Array.from({ length: 7 }, (_, i): Person => ({ id: `p${i}`, name: `Pessoa ${i}`, role: 'member', about: '' }))
     completo({ people: [renata, julia, ...many], connectors: [{ ...agenda, people: ['renata'] }, tasks] })
-    await render(<ConnectorsPage />)
+    await added()
     const page = await whose('Agenda')
     expect([...page.querySelectorAll('.connector-whose__people .tag')].map((t) => t.textContent)).toEqual(['Renata Costa'])
     expect(text(page)).toContain('Faltam 8 pessoas. O agente pede a conexão a cada um quando precisar. Você vê quem conectou, nunca a conta.')
     expect(text(page)).not.toMatch(/Pessoa 3|Júlia Souza/)
     // A few missing are still named.
     completo({ connectors: [{ ...agenda, people: ['renata', 'julia'] }, tasks] })
-    await render(<ConnectorsPage />)
+    await added()
     expect(text(await whose('Agenda'))).toContain('Falta Marcos Lima. O agente pede a conexão a cada um quando precisar.')
   })
 })

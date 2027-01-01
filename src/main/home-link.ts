@@ -156,7 +156,7 @@ export class HomeLink {
       void core.auth(key).then(
         (who) => {
           if (!who) return this.unauthorized(res, ip)
-          if ('removed' in who) return void res.writeHead(401, BASE_HEADERS).end()
+          if ('removed' in who || who.role !== 'owner') return void res.writeHead(401, BASE_HEADERS).end()
           this.signedIn(req, res, url, who, core, key)
         },
         () => !res.headersSent && res.writeHead(503, BASE_HEADERS).end()

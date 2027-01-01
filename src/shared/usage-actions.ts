@@ -16,6 +16,7 @@ export const COUNTED: Record<Method, boolean> = {
   threadMessages: false,
   runSteps: false,
   stepOutput: false,
+  stopBackground: true,
   stopRun: true,
   editMessage: true,
   showVersion: true,
@@ -82,6 +83,9 @@ export const COUNTED: Record<Method, boolean> = {
   sendFeedback: true,
   survey: false,
   answerSurvey: true,
+  answerPanel: true,
+  panel: false,
+  panelWent: false,
   trackUsage: false,
   updateSettings: false,
   vaultKeys: false,
@@ -253,6 +257,7 @@ export const COUNTED: Record<Method, boolean> = {
   harnessMcps: false,
   importHarnessMcp: true,
   updateTool: true,
+  updateTools: true,
   shareComputer: true,
   checkTrigger: true,
   refreshEngines: false,
@@ -271,6 +276,7 @@ export const COUNTED: Record<Method, boolean> = {
   cancelEngineSetup: true,
   engineModels: false,
   testEngine: true,
+  setBrowserProxy: true,
   setJevKey: true,
   probeEndpoint: false,
   setEndpoint: true,
@@ -356,6 +362,7 @@ export const USAGE_SETTINGS = [
   'wikiEdits',
   'wikiReview',
   'wikiDir',
+  'defaultModel',
   'defaultLimit',
   'approvalTtlHours',
   'questionDeadlineHours',
@@ -446,6 +453,9 @@ export const DOORS = ['sidebar', 'account_menu', 'notices', 'search', 'tabs', 'l
 export type Door = (typeof DOORS)[number]
 
 export const WINDOWS = [
+  'settings',
+  'agent',
+  'panel',
   'looks',
   'news',
   'workspace',
@@ -455,10 +465,10 @@ export const WINDOWS = [
   'routine',
   'routine_outside',
   'skill',
-  'connector',
+  'connectors',
+  'connector_who',
   'connector_setup',
   'connector_import',
-  'agent_connectors',
   'channel',
   'channel_people',
   'channel_agents',
@@ -479,7 +489,10 @@ export const WINDOWS = [
   'mini_app',
   'import_team',
   'document',
-  'store'
+  'store',
+  // beside the conversation, not over it (usage.ts, PANELS)
+  'work',
+  'picture'
 ] as const
 export type UsageWindow = (typeof WINDOWS)[number]
 
@@ -526,6 +539,41 @@ export const FEATURES = [
   'message_menu',
   'ticket_details',
   'reach_why',
+  'result_link',
+  'result_action',
+  // a longer piece of work: its card, and the panel with its stages
+  'work_card',
+  'work_peek',
+  'work_how',
+  'work_steer',
+  'work_subject',
+  'work_subject_next',
+  'work_piece',
+  'work_lane',
+  'work_stage',
+  'work_file',
+  'work_picture',
+  'work_steps',
+  'work_answer',
+  'work_back',
+  // the code it changed, and the notes on it
+  'code_file',
+  'code_line',
+  'code_more',
+  'note_remove',
+  'notes_left',
+  // a picture an agent made
+  'picture_open',
+  'picture_spot',
+  'picture_version',
+  'picture_compare',
+  'picture_restore',
+  'picture_next',
+  'picture_full',
+  'picture_choose',
+  // the skills
+  'skills_select',
+  'skills_select_all',
   // an agent's page
   'agent_face',
   'agent_talk',

@@ -69,8 +69,12 @@ import {
 import { stricter } from '../shared/classify'
 import { canAlways } from '../shared/always'
 import { toolKey, upgradeCall } from '../shared/tool-aliases'
+import type { Background } from './background'
+import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
+import type { RoutineEvent } from './runs'
 import type { ReachRow } from './reach'
+import type { Change, Match, Stretch, Waiting } from './stale'
 import { isWorkplace } from '../shared/workplace'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
@@ -859,6 +863,75 @@ export const MIGRATIONS = [
     body TEXT NOT NULL,
     PRIMARY KEY (message_id, n)
   );
+  `,
+  // Commands the agents left running (src/core/background.ts): kept, so one the app closed on is looked at again.
+  // `told`: its agent was called back about it, or needs no calling.
+  `
+  CREATE TABLE IF NOT EXISTS background (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    state TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS background_open ON background (told, state) WHERE told = 0;
+  -- Separate copies of a project the agents opened for a piece of work (src/core/work-copies.ts). A row outlives its
+  -- conversation: it is what the copy is put away by.
+  CREATE TABLE IF NOT EXISTS work_copies (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  `,
+  // Who left without what they wanted, what changed since, and which of them it answers (src/core/stale.ts). Each
+  // goes with the message it came from: deleted, or put away with a version, takes it along. `stale_read`: how far
+  // each stretch of conversation was read (`stretch`: its thread, or '' for what is outside them).
+  `
+  CREATE TABLE IF NOT EXISTS waiting (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    agent_id TEXT,
+    who TEXT NOT NULL,
+    wants TEXT NOT NULL,
+    told TEXT NOT NULL,
+    said TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS waiting_open ON waiting (person_id, at) WHERE state = 'open';
+  CREATE INDEX IF NOT EXISTS waiting_by_message ON waiting (message_id);
+  CREATE TABLE IF NOT EXISTS changes (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    what TEXT NOT NULL,
+    said TEXT NOT NULL,
+    matched INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS changes_by_message ON changes (message_id);
+  CREATE TABLE IF NOT EXISTS change_matches (
+    change_id TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+    waiting_id TEXT NOT NULL REFERENCES waiting(id) ON DELETE CASCADE,
+    verdict TEXT NOT NULL,
+    missing TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (change_id, waiting_id)
+  );
+  CREATE INDEX IF NOT EXISTS change_matches_by_waiting ON change_matches (waiting_id);
+  CREATE TABLE IF NOT EXISTS stale_read (
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    stretch TEXT NOT NULL,
+    until INTEGER NOT NULL,
+    PRIMARY KEY (conversation_id, stretch)
+  );
   `
 ]
 
@@ -906,6 +979,9 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'specialty', 'TEXT'],
   ['agents', 'autonomy', 'TEXT'],
   ['agents', 'outside_guard', 'INTEGER'],
+  // It goes by the team's model and by the team's monthly limit (src/core/team-defaults.ts).
+  ['agents', 'follows_model', 'INTEGER'],
+  ['agents', 'follows_limit', 'INTEGER'],
   // A phone's push handle (src/core/push.ts), on its device key: {"handle", "tag"} as JSON.
   ['person_keys', 'push', 'TEXT'],
   // A routine on a date ("2026-11-17", once) or on a day of every month (1–31).
@@ -932,6 +1008,9 @@ const COLUMNS: [string, string, string][] = [
   // the one asked was knocked on after leaving no reply at all (src/core/delegations.ts).
   ['delegations', 'parked_told', 'INTEGER NOT NULL DEFAULT 0'],
   ['delegations', 'nudges', 'INTEGER NOT NULL DEFAULT 0'],
+  // Of several things asked at once, the one a request is part of, and what it delivers.
+  ['delegations', 'subject', 'TEXT'],
+  ['delegations', 'piece', 'TEXT'],
   // The approval a request's work stopped on, shown with the request where it was asked from.
   ['delegations', 'approval', 'TEXT'],
   // The thread a request is worked in, when it was asked inside another's in the same channel.
@@ -997,6 +1076,8 @@ const COLUMNS: [string, string, string][] = [
   ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
   // A request handed on from a reply for several people (requested_by ''): their ids, as JSON.
   ['delegations', 'askers', 'TEXT'],
+  // What the person wrote to whoever asked, when the work ended before reading it (Delegation.missed).
+  ['delegations', 'missed', 'TEXT'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
   ['connectors', 'timeout_seconds', 'INTEGER'],
   // When a person changed a message of theirs, and when a thread was set aside (on the message that started it).
@@ -1295,6 +1376,10 @@ export class Db {
           DELETE FROM routine_inbox;
           DELETE FROM questions;
           DELETE FROM reaches;
+          DELETE FROM waiting;
+          DELETE FROM changes;
+          DELETE FROM change_matches;
+          DELETE FROM stale_read;
           DELETE FROM tuca_leaves;
           DELETE FROM delegations;
           DELETE FROM jobs;
@@ -1592,6 +1677,8 @@ export class Db {
       ...(str(r['fallback_model']) && moreReserves(r['more_reserves']).length ? { moreReserves: moreReserves(r['more_reserves']) } : {}),
       effort: str(r['effort']) as Effort,
       limit: Number(r['limit_tokens']),
+      ...(r['follows_model'] === 1 ? { followsModel: true } : {}),
+      ...(r['follows_limit'] === 1 ? { followsLimit: true } : {}),
       maxRoutines: routineCap(Number(r['max_routines'])),
       // Added up the first time someone looks at it (the window, the phones), not at every read: it goes through the
       // agent's receipts of the month, and a reply reads the whole team many times only for names and grants.
@@ -1686,6 +1773,7 @@ export class Db {
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
     this.db.prepare('UPDATE agents SET skills_auto = ? WHERE id = ?').run(a.skillsAuto ? 1 : null, a.id)
+    this.db.prepare('UPDATE agents SET follows_model = ?, follows_limit = ? WHERE id = ?').run(a.followsModel ? 1 : null, a.followsLimit ? 1 : null, a.id)
     this.db.prepare('UPDATE agents SET workplace = ? WHERE id = ?').run(isWorkplace(a.workplace) ? a.workplace : null, a.id)
     this.db.prepare('UPDATE agents SET ask_first = ? WHERE id = ?').run(a.askFirst?.length ? JSON.stringify([...new Set(a.askFirst)]) : null, a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
@@ -2221,6 +2309,23 @@ export class Db {
     return rows.reverse().map((r) => this.toMessage(r))
   }
 
+  // When a person last wrote in a conversation, or in one of its threads (the message it hangs from counts).
+  lastWordOfPerson(conversationId: string, threadId?: string): number {
+    const r = this.db.prepare(`SELECT MAX(at) AS at FROM messages WHERE conversation_id = ? AND author_kind = 'person'${threadId ? ' AND (thread_id = ? OR id = ?)' : ''}`).get(...[conversationId, ...(threadId ? [threadId, threadId] : [])]) as { at: number | null }
+    return r.at ?? 0
+  }
+
+  // Every agent's replies of a piece of work (Run.job), since it began. Its first reply may be written down a moment
+  // before the work itself is.
+  repliesOfJob(job: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since - 60_000, job) as Row[]).map((r) => this.toMessage(r))
+  }
+
+  // Every agent's replies written down since then that say this anywhere in what they ran, in any work.
+  repliesSaying(text: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND instr(lower(run), lower(?)) > 0 ORDER BY at").all(since, JSON.stringify(text).slice(1, -1)) as Row[]).map((r) => this.toMessage(r))
+  }
+
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
   setThreadSummary(rootId: string, text: string, until?: number): void {
     const kept = until ?? this.message(rootId)?.threadSummary?.until ?? 0
@@ -2612,7 +2717,15 @@ export class Db {
         run: { ...m.run, status: 'interrupted', steps: m.run.steps.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s)) }
       })
     }
+    for (const r of this.db.prepare("SELECT id, message_id FROM approvals WHERE state = 'approved' AND outcome IS NULL").all() as Row[]) this.dropApprovedCall(str(r['id']), str(r['message_id']))
     return ids
+  }
+
+  // An approved call the app was making and never finished (it closed, or the call broke): no longer running.
+  dropApprovedCall(id: string, messageId: string): void {
+    const m = this.message(messageId)
+    const on = (s: { approvalId?: string; status: string }): boolean => s.approvalId === id && s.status === 'running'
+    if (m?.run?.steps.some(on)) this.saveMessage({ ...m, run: { ...m.run, steps: m.run.steps.map((s) => (on(s) ? { ...s, status: 'error' } : s)) } })
   }
 
   // ---------- kept sessions ----------
@@ -3345,14 +3458,14 @@ export class Db {
 
   // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
 
-  enqueueRoutineEvent(id: string, event: { source: string; title: string; body: string }, at: number, limit: number): boolean {
+  enqueueRoutineEvent(id: string, event: RoutineEvent, at: number, limit: number): boolean {
     const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM routine_inbox WHERE routine_id = ?').get(id)?.['n'])
     if (count >= limit) return false
     this.db.prepare('INSERT INTO routine_inbox (routine_id, ask_id, at, event) VALUES (?, ?, ?, ?)').run(id, randomUUID(), at, JSON.stringify(event))
     return true
   }
 
-  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: { source: string; title: string; body: string } } | undefined {
+  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: RoutineEvent } | undefined {
     const row = this.db.prepare('SELECT * FROM routine_inbox WHERE routine_id = ? ORDER BY seq LIMIT 1').get(id)
     if (!row) return undefined
     return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }
@@ -3608,6 +3721,23 @@ export class Db {
   // Whether the owner has said their name (a server asks once).
   ownerNamed(): boolean {
     return (this.db.prepare("SELECT named FROM people WHERE role = 'owner'").get() as Row | undefined)?.['named'] === 1
+  }
+
+  // What decides whether a panel is for this Tucano (core/panels.ts). It stays here. `here`: on the person's computer,
+  // where each key of theirs is a phone; on a server a key may be a browser, so only the ones that take notifications.
+  panelFacts(here: boolean, now = Date.now()): { days: number; sent: number; phone: boolean; routines: boolean; failing: boolean; happy: boolean } {
+    const you = this.ownerId()
+    const n = (sql: string, ...args: string[]): number => Number((this.db.prepare(sql).get(...args) as Row)['n'] ?? 0)
+    const last = (this.db.prepare("SELECT json_extract(run, '$.status') AS status, json_extract(run, '$.endedAt') AS ended FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL ORDER BY at DESC, id DESC LIMIT 4").all() as Row[]).filter((r) => r['ended'])
+    const wrong = last.filter((r) => r['status'] === 'failed').length
+    return {
+      days: Math.floor((now - (n('SELECT MIN(at) AS n FROM messages WHERE author_id = ?', you) || now)) / 86_400_000), // since the first thing they wrote
+      sent: n('SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE author_id = ? LIMIT 10000)', you),
+      phone: here ? n('SELECT COUNT(*) AS n FROM person_keys WHERE person_id = ?', you) > 0 : this.pushTargets([you]).length > 0,
+      routines: n('SELECT COUNT(*) AS n FROM routines WHERE enabled = 1') > 0,
+      failing: last[0]?.['status'] === 'failed' && wrong >= 2 && now - Number(last[0]['ended']) < 86_400_000,
+      happy: last[0]?.['status'] === 'done' && now - Number(last[0]['ended']) < 5 * 60_000
+    }
   }
 
   // Who has access now; `removed`: also those whose access ended (kept for 30 days). With when each
@@ -3917,6 +4047,8 @@ export class Db {
       this.db.prepare(`UPDATE routines SET owner = ? WHERE owner = ? AND NOT ${inDms}`).run(owner, personId, personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM reaches WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM waiting WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM changes WHERE person_id = ?').run(personId)
       this.db.prepare('UPDATE people SET delegate_to = NULL, delegate_until = NULL WHERE delegate_to = ?').run(personId)
       return { agents, routines: [...routines, ...channels.flatMap((c) => (this.db.prepare('SELECT id FROM routines WHERE conversation_id = ? AND owner = ?').all(c.id, c.to) as Row[]).map((r) => str(r['id'])))], channels }
     })
@@ -4080,6 +4212,91 @@ export class Db {
     })
   }
 
+  // ---------- answers that got old (src/core/stale.ts) ----------
+
+  // Stretches of conversation with something said after what was read of them, quiet since `before`. A thread is
+  // one; so is a conversation's talk outside threads, or each message that opens one where it answers in threads.
+  quietStretches(before: number, since: number): Stretch[] {
+    const rows = this.db
+      .prepare(
+        `SELECT t.conversation_id, t.stretch, t.last, COALESCE(r.until, 0) AS until FROM (
+           SELECT m.conversation_id, CASE WHEN m.thread_id IS NOT NULL THEN m.thread_id WHEN c.threads THEN m.id ELSE '' END AS stretch, MAX(m.at) AS last
+           FROM conversations c CROSS JOIN messages m ON m.conversation_id = c.id
+           WHERE COALESCE(c.archived, 0) = 0 AND m.at > ? AND m.author_kind <> 'system' GROUP BY 1, 2
+         ) t LEFT JOIN stale_read r ON r.conversation_id = t.conversation_id AND r.stretch = t.stretch
+         WHERE t.last < ? AND t.last > COALESCE(r.until, 0) ORDER BY t.last`
+      )
+      .all(since, before) as Row[]
+    return rows.map((r) => ({ conversationId: str(r['conversation_id']), stretch: str(r['stretch']), last: Number(r['last']), until: Number(r['until']) }))
+  }
+
+  saveStaleRead(s: Pick<Stretch, 'conversationId' | 'stretch'>, until: number): void {
+    this.db.prepare('INSERT INTO stale_read (conversation_id, stretch, until) VALUES (?, ?, ?) ON CONFLICT (conversation_id, stretch) DO UPDATE SET until = excluded.until').run(s.conversationId, s.stretch, until)
+  }
+
+  private toWaiting(r: Row): Waiting {
+    return { id: str(r['id']), personId: str(r['person_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']), ...(r['agent_id'] ? { agentId: str(r['agent_id']) } : {}), who: str(r['who']), wants: str(r['wants']), told: str(r['told']), said: str(r['said']), state: str(r['state']) as Waiting['state'], at: Number(r['at']) }
+  }
+
+  // Newest first.
+  openWaiting(personId: string, since: number): Waiting[] {
+    return (this.db.prepare("SELECT * FROM waiting WHERE state = 'open' AND person_id = ? AND at > ? ORDER BY at DESC").all(personId, since) as Row[]).map((r) => this.toWaiting(r))
+  }
+
+  waiting(id: string): Waiting | undefined {
+    const r = this.db.prepare('SELECT * FROM waiting WHERE id = ?').get(id) as Row | undefined
+    return r && this.toWaiting(r)
+  }
+
+  saveWaiting(w: Waiting): void {
+    this.db
+      .prepare(
+        'INSERT INTO waiting (id, person_id, conversation_id, message_id, agent_id, who, wants, told, said, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET conversation_id = excluded.conversation_id, message_id = excluded.message_id, agent_id = excluded.agent_id, who = excluded.who, wants = excluded.wants, told = excluded.told, said = excluded.said, state = excluded.state, at = excluded.at'
+      )
+      .run(w.id, w.personId, w.conversationId, w.messageId, w.agentId ?? null, w.who, w.wants, w.told, w.said, w.state, w.at)
+  }
+
+  private toChange(r: Row): Change {
+    return { id: str(r['id']), personId: str(r['person_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']), what: str(r['what']), said: str(r['said']), at: Number(r['at']) }
+  }
+
+  // The changes not looked at yet against who is waiting, oldest first.
+  newChanges(personId: string, since: number): Change[] {
+    return (this.db.prepare('SELECT * FROM changes WHERE matched = 0 AND person_id = ? AND at > ? ORDER BY at').all(personId, since) as Row[]).map((r) => this.toChange(r))
+  }
+
+  change(id: string): Change | undefined {
+    const r = this.db.prepare('SELECT * FROM changes WHERE id = ?').get(id) as Row | undefined
+    return r && this.toChange(r)
+  }
+
+  saveChange(c: Change): void {
+    this.db.prepare('INSERT OR IGNORE INTO changes (id, person_id, conversation_id, message_id, what, said, at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(c.id, c.personId, c.conversationId, c.messageId, c.what, c.said, c.at)
+  }
+
+  changeMatched(id: string): void {
+    this.db.prepare('UPDATE changes SET matched = 1 WHERE id = ?').run(id)
+  }
+
+  private toMatch(r: Row): Match {
+    return { changeId: str(r['change_id']), waitingId: str(r['waiting_id']), verdict: str(r['verdict']) as Match['verdict'], missing: str(r['missing']), state: str(r['state']) as Match['state'], at: Number(r['at']) }
+  }
+
+  // Each change and who it answers, once ever.
+  saveMatch(m: Match): void {
+    this.db.prepare('INSERT INTO change_matches (change_id, waiting_id, verdict, missing, state, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (change_id, waiting_id) DO UPDATE SET state = excluded.state, at = excluded.at').run(m.changeId, m.waitingId, m.verdict, m.missing, m.state, m.at)
+  }
+
+  matches(personId: string, state: Match['state']): Match[] {
+    return (this.db.prepare('SELECT m.* FROM change_matches m JOIN changes c ON c.id = m.change_id WHERE c.person_id = ? AND m.state = ? ORDER BY c.at, m.at').all(personId, state) as Row[]).map((r) => this.toMatch(r))
+  }
+
+  dropStaleBefore(waiting: number, changes: number): void {
+    this.db.prepare('DELETE FROM waiting WHERE at < ?').run(waiting)
+    this.db.prepare('DELETE FROM changes WHERE at < ?').run(changes)
+    this.db.prepare('DELETE FROM stale_read WHERE until < ?').run(changes)
+  }
+
   // ---------- jobs (src/core/jobs.ts) ----------
 
   saveJob(j: Job): void {
@@ -4095,6 +4312,46 @@ export class Db {
     } catch {
       return undefined
     }
+  }
+
+  // ---------- commands left running (src/core/background.ts) ----------
+
+  saveBackground(b: Background): void {
+    if (!this.conversationOwner(b.conversationId)) return
+    this.db.prepare('INSERT INTO background (id, conversation_id, state, told, data, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, told = excluded.told, data = excluded.data').run(b.id, b.conversationId, b.state, b.told ? 1 : 0, JSON.stringify(b), b.startedAt)
+  }
+
+  background(id: string): Background | undefined {
+    const r = this.db.prepare('SELECT data FROM background WHERE id = ?').get(id) as { data: string } | undefined
+    return r && (JSON.parse(r.data) as Background)
+  }
+
+  // Those still running, or ended with their agent not called back yet.
+  openBackground(): Background[] {
+    return (this.db.prepare('SELECT data FROM background WHERE told = 0 ORDER BY created_at').all() as { data: string }[]).map((r) => JSON.parse(r.data) as Background)
+  }
+
+  // ---------- separate copies of a project (src/core/work-copies.ts) ----------
+
+  // One opened already stays whose it was.
+  addWorkCopy(c: WorkCopy): void {
+    this.db.prepare('INSERT OR IGNORE INTO work_copies (id, agent_id, conversation_id, data, created_at) VALUES (?, ?, ?, ?, ?)').run(c.id, c.agentId, c.conversationId, JSON.stringify(c), c.createdAt)
+  }
+
+  workCopies(): WorkCopy[] {
+    return (this.db.prepare('SELECT data FROM work_copies ORDER BY created_at').all() as { data: string }[]).map((r) => JSON.parse(r.data) as WorkCopy)
+  }
+
+  workCopiesOf(agentId: string, conversationId: string): WorkCopy[] {
+    return (this.db.prepare('SELECT data FROM work_copies WHERE agent_id = ? AND conversation_id = ? ORDER BY created_at').all(agentId, conversationId) as { data: string }[]).map((r) => JSON.parse(r.data) as WorkCopy)
+  }
+
+  saveWorkCopy(c: WorkCopy): void {
+    this.db.prepare('UPDATE work_copies SET data = ? WHERE id = ?').run(JSON.stringify(c), c.id)
+  }
+
+  dropWorkCopy(id: string): void {
+    this.db.prepare('DELETE FROM work_copies WHERE id = ?').run(id)
   }
 
   // ---------- delegations ----------
@@ -4113,6 +4370,8 @@ export class Db {
       originMessageId: str(r['origin_message_id']),
       requestedBy: str(r['requested_by']),
       text: str(r['text']),
+      ...(r['subject'] ? { subject: str(r['subject']) } : {}),
+      ...(r['piece'] ? { piece: str(r['piece']) } : {}),
       ...(r['done'] ? { done: str(r['done']) } : {}),
       ...(r['due_at'] ? { dueAt: Number(r['due_at']) } : {}),
       state: str(r['state']) as Delegation['state'],
@@ -4126,6 +4385,7 @@ export class Db {
       ...(r['approval'] ? { approval: str(r['approval']) } : {}),
       ...(r['private'] === 1 ? { private: true as const } : {}),
       ...(r['askers'] ? { askers: idList(r['askers']) } : {}),
+      ...(r['missed'] ? { missed: str(r['missed']) } : {}),
       createdAt: Number(r['created_at']),
       ...(r['ended_at'] ? { endedAt: Number(r['ended_at']) } : {})
     }
@@ -4139,7 +4399,7 @@ export class Db {
          ON CONFLICT (id) DO UPDATE SET origin_conversation_id = excluded.origin_conversation_id, origin_thread_id = excluded.origin_thread_id, origin_message_id = excluded.origin_message_id, requested_by = excluded.requested_by, text = excluded.text, done = excluded.done, due_at = excluded.due_at, state = excluded.state, asking = excluded.asking, asking_told = excluded.asking_told, parked_told = excluded.parked_told, nudges = excluded.nudges, result = excluded.result, told = excluded.told, late_told = excluded.late_told, approval = excluded.approval, created_at = excluded.created_at, ended_at = excluded.ended_at`
       )
       .run(d.id, d.from, d.to, d.conversationId, d.rootId, d.threadId ?? null, d.originConversationId, d.originThreadId ?? null, d.originMessageId, d.requestedBy, d.text, d.done ?? null, d.dueAt ?? null, d.state, d.asking ?? null, d.asking && d.askingTold ? 1 : 0, d.parkedTold ? 1 : 0, d.nudges ?? 0, d.result ?? null, d.told ? 1 : 0, d.lateTold ? 1 : 0, d.approval ?? null, d.private ? 1 : 0, d.createdAt, d.endedAt ?? null)
-    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.id)
+    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ?, missed = ?, subject = ?, piece = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.missed ?? null, d.subject ?? null, d.piece ?? null, d.id)
   }
 
   delegation(id: string): Delegation | undefined {

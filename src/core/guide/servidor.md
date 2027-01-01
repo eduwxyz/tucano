@@ -29,10 +29,11 @@ Como serviço do systemd com seu usuário. Pra atualizar: `git pull && npm ci &&
 Variáveis: `TUCANO_DATA` (pasta de dados, padrão `~/.tucano-server`), `TUCANO_HOST`, `TUCANO_PORT` (7337) e `TUCANO_TOKEN`. Com proxy de saída, use `HTTPS_PROXY` (e `NO_PROXY`). O Tucano confia nos certificados raiz do sistema além dos do Node.
 
 ## O que muda em relação ao app
-- Notificações: no **app do computador** conectado (**Configurações › Servidores**), enquanto estiver aberto, e no iPhone. No navegador, só por HTTPS (proxy ou `tailscale serve`): em `http://` no Tailscale ou rede local não aparecem. O Telegram (**Configurações › Celular**) avisa sempre. **Configurações › Geral › Notificações** › **Mandar uma** testa.
+- Notificações: no **app do computador** conectado (**Configurações › Computador**), enquanto estiver aberto, e no iPhone. No navegador, só por HTTPS (proxy ou `tailscale serve`): em `http://` no Tailscale ou rede local não aparecem. O Telegram (**Configurações › Celular**) avisa sempre. **Configurações › Geral** › **Testar uma notificação** testa.
 - Conector com OAuth: a autorização abre no seu navegador; ao terminar, você cola o endereço em que a página parou.
 - Pastas e **Linux isolado** usam o servidor (o do Pro não tem Docker).
 - A wiki pode usar o seu cofre do Obsidian guardado num repositório git: **Ajustes da wiki** › **Sincronizar com git**. Veja **wiki-git**.
-- Apps do computador não existem no servidor (sem tela). Para os agentes usarem o seu computador (terminal, pastas, navegador e apps), ligue no app **Configurações › Servidores** › **Deixar este servidor usar este computador**. Vale só quando trabalham pra você, com as aprovações do servidor.
+- Apps do computador não existem no servidor (sem tela). Para os agentes usarem o seu computador, veja **computador-emprestado**.
+- Para entrar em outro computador: **Configurações › Computador** › **Entrar em outro computador** dá um link que vale uma vez.
 - Um Tucano por pasta de dados: não rode o app e o servidor na mesma pasta ao mesmo tempo.
 - Um servidor é um workspace só (o da pasta de dados).

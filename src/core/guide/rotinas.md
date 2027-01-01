@@ -25,7 +25,7 @@ Os agentes também agendam pra si quando você pede algo pra depois ("todo dia �
 Clique numa rotina: **Rodou** / **Vai rodar**, **Rodar agora**, **Ver a resposta**, **Editar** e **Apagar**. Setas ← → trocam a semana, T volta pra esta. **Mostrar só as de um agente** filtra.
 
 ## Quando roda (e quando não)
-- As rotinas rodam enquanto o app está aberto, mesmo com a janela fechada. Pra não depender de abrir, ligue **Abrir ao ligar o computador** em **Configurações › Agentes** › **Rotinas** (só no app instalado).
+- As rotinas rodam enquanto o app está aberto, mesmo com a janela fechada. Pra não depender de abrir, ligue **Abrir ao ligar o computador** em **Configurações › Computador** (só no app instalado).
 - App fechado no horário: roda quando abrir, até 12 h depois, marcada como atrasada.
 - **Horário de silêncio** (mesmo lugar): rotinas e gatilhos esperam e rodam quando ele acaba. O que você mandar continua sendo respondido.
 - Agentes pausados (menu da conta, na barra lateral): nenhuma rotina roda, e uma chamada pelo endereço avisa disso.

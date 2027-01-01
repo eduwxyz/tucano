@@ -6,6 +6,7 @@ import type { Agent, Connector, EngineId, Routine, Settings, Trigger } from '../
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
+import { MAX_EVENT_CHARS } from '../src/core/event-body'
 import { textResult } from '../src/core/gateway'
 import { eventItems, Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
@@ -188,6 +189,39 @@ describe('a local call', () => {
     // saving again keeps the address
     routines.save({ id: r.id, name: 'Build', agentId: 'a1', conversationId: 'c1', prompt: 'x', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true })
     expect((db.routine(r.id)!.trigger as { token: string }).token).toBe(token)
+  })
+})
+
+describe('an event too long for the agent', () => {
+  const cutNote = (prompt: string): string => prompt.slice(prompt.indexOf('</evento>'))
+
+  it('from a local call: says how much is missing, and says nothing when it all fits', async () => {
+    const r = create({ kind: 'webhook', token: '' })
+    const token = (db.routine(r.id)!.trigger as { token: string }).token
+    routines.webhook(token, 'x'.repeat(MAX_EVENT_CHARS))
+    await settle()
+    expect(cutNote(turns[0]!.prompt)).not.toContain('foi cortado')
+    routines.webhook(token, 'x'.repeat(MAX_EVENT_CHARS + 500))
+    await settle()
+    expect(cutNote(turns[1]!.prompt)).toMatch(/foi cortado.*500 caracteres/s)
+  })
+
+  it('from GitHub, forwarded by a tool on this computer: without its API links', async () => {
+    const r = create({ kind: 'webhook', token: '' })
+    const token = (db.routine(r.id)!.trigger as { token: string }).token
+    routines.webhook(token, '{"url":"https://api.github.com/repos/a/b","body":"pode refazer?"}', { 'x-github-event': 'issue_comment' })
+    await settle()
+    expect(turns[0]!.prompt).toContain('{"body":"pode refazer?"}')
+  })
+
+  it('from a connector: says so too', async () => {
+    create()
+    await settle()
+    issues = [{ ...issue(2, 'Longa'), description: 'x'.repeat(MAX_EVENT_CHARS) }, ...issues]
+    clock += 5 * 60_000
+    routines.tick()
+    await settle()
+    expect(cutNote(turns[0]!.prompt)).toContain('foi cortado')
   })
 })
 

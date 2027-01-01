@@ -8,15 +8,37 @@ Obrigado ao [@pedrojaques99](https://github.com/pedrojaques99), que desenhou e c
 
 ## Como ligar
 
-1. No app de desktop, conecte o servidor em **Configurações › Servidores** (com o link que ele dá), se ainda não conectou.
-2. Embaixo do servidor, ligue **Deixar este servidor usar este computador**. Sem nenhuma pasta emprestada, o app já pede uma: escolha a pasta dos seus projetos. Outras pastas, e os apps que ele empresta, ficam em **O que este computador empresta**.
-3. Clique em **Escolher os agentes**, logo embaixo da chave: o servidor abre em **Conectores**, com o seu computador (ex.: "MacBook Pro de Eduardo") no topo. Ligue cada agente que vai usá-lo, ou **Dar acesso a todos**.
+1. No app de desktop, abra o Tucano do servidor (o nome no pé da barra lateral lista ele; na primeira vez, **Configurações › Computador › Adicionar um Tucano do servidor**, com o link que ele dá).
+2. Nas **Configurações › Computador** dele, em **Este computador**, clique em **Liberar**. O app pede a sua confirmação.
+3. Na mesma página, ligue cada agente que vai usá-lo e escolha as pastas em que eles abrem e salvam arquivos.
+
+Para tirar, **Parar de usar este computador**, na mesma página. A página do servidor só pede: emprestar, usar a internet e cada pasta são confirmados numa janela do próprio app, que mostra o endereço do servidor. As pastas são do seu computador: todo servidor que usa ele alcança elas.
+
+O mesmo fica nas **Configurações › Computador** do app, na página do servidor, com os apps que ele empresta e o que o servidor rodou nele (**Pastas, programas e histórico**).
 
 Também dá pra liberar um agente só, na página dele (**Ferramentas › Computador › Seu computador**). Você escolhe os agentes do seu computador mesmo sem ser admin do servidor: um agente só alcança o seu computador quando trabalha pra você.
 
 Pronto. Não precisa abrir porta, configurar rede nem copiar chave: o app liga para o servidor, com o mesmo acesso que ele já usa para abrir o servidor nesta janela. Funciona de qualquer rede (casa, escritório, 4G) e atravessa qualquer roteador.
 
 O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece como não conectado no servidor (com a última vez em que foi visto), e o que o agente faz então é escolha sua (abaixo). Se você tiver outro computador conectado, o agente avisa e diz como liberar o acesso a ele. Quando o computador volta, o app liga de novo sozinho.
+
+## Só a internet dele
+
+Muitos sites recusam um endereço de datacenter, que é onde fica um servidor (ou o Tucano Pro). Medido em 28/12/2026 com 24 sites, 15 pararam o navegador dos agentes num servidor do Pro; por uma internet de casa, 12 desses abriram.
+
+**Abrir sites por esta internet**, uma chave própria na página do servidor, nas **Configurações › Computador** do app, deixa os agentes do servidor abrirem os sites pelo seu computador. Ela funciona sozinha: não precisa emprestar o computador.
+
+- **Quando é usada.** Em todos os sites, enquanto o app estiver aberto. O que uma internet de casa não abre sai pelo servidor: as páginas do próprio servidor (`localhost`, a rede dele) e endereços em outras portas.
+- **Onde a página fica.** O navegador, os logins e os cookies ficam no servidor. O seu computador só repassa os bytes e não consegue lê-los: a criptografia é entre o navegador e o site.
+- **O que ela alcança.** Endereços públicos, nas portas 80 e 443. Nunca o seu computador, a rede dele (o roteador, uma impressora, outra máquina), o Tailscale, nem o seu roteador pelo endereço público. Os nomes são resolvidos no seu computador, e o endereço conferido é o mesmo em que ele conecta.
+- **Pra quem.** Só agentes que trabalham pra você, como no resto do computador. Num time, o perfil de navegador do time não usa a internet de ninguém.
+- **O que o site vê.** O seu endereço, como se você tivesse aberto em casa. O que um agente faz ali sai da sua conexão.
+- **O que você vê.** Embaixo da chave, quanto passou e os últimos sites. No painel do navegador do agente, **Pela internet de MacBook Pro de Eduardo**.
+- **Se o app fechar** ou o computador dormir, vale a conexão do servidor até ele voltar. Um site em que o agente está logado pode notar a troca de endereço e pedir o login de novo.
+
+Nem todo site abre: alguns recusam um navegador novo de qualquer lugar. Um proxy seu faz o mesmo papel com o computador desligado: **Configurações › Avançado › Navegador**, em qualquer Tucano. O app testa antes de salvar, e usa só nos sites que recusarem, ou sempre, se você quiser. Um proxy que falha nunca volta pro endereço de sempre.
+
+Pra quem cuida do servidor: essa linha é um WebSocket em `<endereço do servidor>/node/net`. O Caddy não precisa de nada; o nginx precisa dos cabeçalhos `Upgrade` e `Connection` de sempre.
 
 ## O seu computador ou o do servidor
 
@@ -61,6 +83,11 @@ O que um agente faz no seu computador (a tela do simulador, um gráfico, um PDF)
 - **Tamanho.** Até 6 MB por arquivo. Um PNG ou JPEG com mais de 4,5 MB, ou com mais de 8000 pixels num lado, é reduzido antes. O que ainda for grande demais é recusado, com o tamanho dele e o limite, e o computador continua ligado.
 - **O que o servidor confere.** Ele se guia pelo conteúdo do arquivo, não pelo nome nem pelo tipo que o computador disse: uma página chamada `.png` abre como texto puro. HTML abre isolado, como qualquer arquivo que um agente mostra. Um valor do Cofre sai mascarado num arquivo de texto; qualquer outro arquivo com um deles não é guardado.
 - **Versões.** O app e o servidor precisam estar atualizados. Com um dos dois antigo, essas duas ferramentas não aparecem e o resto funciona como antes. Num computador que já estava emprestado, elas vêm ligadas se `node_read_file` e `node_bash` estiverem.
+
+## Trabalho demorado, e uma cópia separada do projeto
+
+- **Comandos que demoram.** Um agente pode deixar um build ou testes longos rodando no seu computador e encerrar a resposta. A conversa mostra o que ele está esperando, com um botão **Parar**, e o agente continua sozinho quando o comando termina. Se o seu computador cair ou o app fechar no meio, o comando segue rodando, e o servidor olha de novo quando o computador voltar. Depois de 12 horas ele é parado. Na lista do que o servidor rodou, cada olhada aparece como um comando que cita `tucano-background`.
+- **Uma cópia pra cada trabalho.** Antes de mudar o código de um projeto com Git, um agente pode abrir uma cópia separada dele na pasta de trabalho do nó (`copies/`), num branch novo a partir do mais recente do repositório. A sua pasta fica como está, com o que você ainda não tinha salvo no Git. O Tucano apaga a cópia, e o branch que criou, quando tudo o que há nela já está no branch principal do repositório. Uma cópia com algo não salvo ou que ainda não entrou fica, e também uma em que um programa ainda está trabalhando. As cópias precisam do Git e, no Windows, do Git Bash.
 
 ## Pastas emprestadas
 

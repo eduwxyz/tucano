@@ -148,7 +148,8 @@ async function serve(args) {
         TUCANO_FAKE_ENGINES: '1',
         TUCANO_SEED: args.seed,
         TUCANO_LOCALE: args.locale,
-        TUCANO_TELEMETRY: 'off',
+        // Usage data goes nowhere, unless a capture server on this computer was given to look at it (docs/telemetry.md).
+        TUCANO_TELEMETRY: process.env.TUCANO_TELEMETRY_URL ? 'on' : 'off',
         TUCANO_PUSH_URL: 'off'
       }
     })
