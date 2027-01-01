@@ -4,7 +4,7 @@ import { fenced, harnessSummary, LIMITS, McpDoor, type McpCaller, type McpDeps }
 import { localRequestOk } from '../src/core/mcp-http'
 import { harnessSnippets, levelAllows, mcpEntryName, type HarnessLevel } from '../src/shared/harness-keys'
 import type { Snapshot } from '../src/shared/rpc'
-import type { Agent, Conversation, Message } from '../src/shared/types'
+import type { Agent, Approval, Conversation, Message } from '../src/shared/types'
 
 const agent = (id: string, name: string, extra: Partial<Agent> = {}): Agent => ({
   id,
@@ -195,6 +195,88 @@ describe('the MCP door', () => {
       questions: [{ question: 'Qual ambiente?', kind: 'text' }],
       answers: [{ text: 'Staging' }]
     }))
+  })
+
+  it('exposes a pending approval, what it would run and for whom, in state and conversation history', async () => {
+    const t = fakeTucano('read')
+    const approval: Approval = {
+      id: 'ap1',
+      hash: 'h',
+      agentId: 'a1',
+      conversationId: 'c1',
+      messageId: 'm1',
+      connectorId: 'computador',
+      connectorName: 'Computador',
+      tool: 'bash',
+      args: { command: 'git push origin main', note: 'x'.repeat(5000) },
+      why: 'Publicar a correção',
+      highRisk: true,
+      state: 'pending',
+      createdAt: 1_000_000,
+      expiresAt: 2_000_000,
+      requestedBy: 'p1'
+    }
+    t.snap.inbox = { approvals: [approval], questions: [] }
+    // Asked mid-turn: the reply is still working, and only the approval says what it waits on.
+    t.messages.push({ id: 'm0', conversationId: 'c1', author: { kind: 'person', id: 'p1' }, text: 'Publica', at: 999_999 })
+    t.messages.push({ id: 'm1', conversationId: 'c1', threadId: 'm0', author: { kind: 'agent', id: 'a1' }, text: '', at: 1_000_001, run: { status: 'working', steps: [], approvalId: 'ap1' } })
+    // Not in this person's inbox (theirs to decide or see): nothing about it comes out.
+    t.messages.push({ id: 'm2', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Pedi.', at: 1_000_002, run: { status: 'waiting_approval', steps: [], approvalId: 'ap-other' } })
+
+    const state = t.body((await t.tool('get_state')).text) as { pending_approvals: Record<string, unknown>[] }
+    expect(state.pending_approvals).toHaveLength(1)
+    const view = state.pending_approvals[0]!
+    expect(view).toMatchObject({
+      id: 'ap1',
+      kind: 'tool_call',
+      agent: 'Lia',
+      tool: 'Computador · bash',
+      why: 'Publicar a correção',
+      high_risk: true,
+      requested_by: 'Edu',
+      conversation: '#vendas',
+      thread: 'm0',
+      message: 'm1',
+      created_at: new Date(1_000_000).toISOString(),
+      expires_at: new Date(2_000_000).toISOString()
+    })
+    const args = view['args'] as Record<string, string>
+    expect(args['command']).toBe('git push origin main')
+    expect(args['note']!.length).toBeLessThan(5000)
+    expect(args['note']).toMatch(/truncated/)
+
+    const read = t.body((await t.tool('read_conversation', { conversation: '#vendas' })).text) as { messages: { id: string; status?: string; approval?: Record<string, unknown> }[] }
+    expect(read.messages.find((m) => m.id === 'm1')).toMatchObject({ status: 'working', approval: { id: 'ap1', tool: 'Computador · bash' } })
+    expect(read.messages.find((m) => m.id === 'm2')).not.toHaveProperty('approval')
+  })
+
+  it('says what a reply waits to have approved when waiting for it', async () => {
+    const t = fakeTucano('talk')
+    const r = t.body((await t.tool('send_message', { to: 'Lia', text: 'Publica', wait_seconds: 0 })).text) as { message: string }
+    const approval = { id: 'ap1', hash: 'h', agentId: 'a1', conversationId: 'd1', messageId: 'r1', connectorId: 'k1', connectorName: 'Linear', tool: 'request_access', args: { level: 'write' }, why: 'Criar issues', highRisk: false, state: 'pending', createdAt: 1_000_000, expiresAt: 2_000_000 } satisfies Approval
+    t.snap.inbox = { approvals: [approval], questions: [] }
+    t.messages.push({ id: 'r1', conversationId: 'd1', author: { kind: 'agent', id: 'a1' }, text: 'Preciso de acesso.', at: t.now() + 1, run: { status: 'waiting_approval', steps: [], replyTo: r.message, approvalId: 'ap1' } })
+    const again = t.body((await t.tool('wait_for_reply', { message: r.message, wait_seconds: 0 })).text) as { status: string; replies: { approval?: Record<string, unknown> }[] }
+    expect(again.status).toBe('waiting_approval')
+    expect(again.replies[0]!.approval).toMatchObject({ id: 'ap1', kind: 'access_request', tool: 'Linear · request_access', conversation: 'DM with Lia' })
+  })
+
+  it('finds an approval asked while it waited, not only one that was there before', async () => {
+    const t = fakeTucano('talk')
+    const start = t.now()
+    const deps = t.deps as { messagesAfter: McpDeps['messagesAfter'] }
+    const plain = deps.messagesAfter
+    deps.messagesAfter = (c, at) => {
+      const sent = t.messages.find((m) => m.author.kind === 'person')
+      if (sent && t.now() - start >= 2000 && !t.messages.some((m) => m.author.kind === 'agent')) {
+        t.snap.inbox = { approvals: [{ id: 'ap1', hash: 'h', agentId: 'a1', conversationId: c, messageId: 'r1', connectorId: 'k1', connectorName: 'Linear', tool: 'create_issue', args: {}, why: '', highRisk: false, state: 'pending', createdAt: t.now(), expiresAt: t.now() + 1 }], questions: [] }
+        t.messages.push({ id: 'r1', conversationId: c, author: { kind: 'agent', id: 'a1' }, text: 'Pedi.', at: t.now(), run: { status: 'waiting_approval', steps: [], replyTo: sent.id, approvalId: 'ap1' } })
+      }
+      return plain(c, at)
+    }
+    const r = t.body((await t.tool('send_message', { to: 'Lia', text: 'Cria a issue', wait_seconds: 10 })).text) as { status: string; replies: { approval?: Record<string, unknown> }[] }
+    expect(r.status).toBe('waiting_approval')
+    expect(r.replies[0]!.approval).toMatchObject({ id: 'ap1', tool: 'Linear · create_issue' })
   })
 
   it('answers every decision through the existing RPCs and can skip a question', async () => {
