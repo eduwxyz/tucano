@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { executableNames } from '../src/core/platform'
-import { cleanTranscript, ModelDownload, Transcriber, voiceStatus } from '../src/core/transcribe'
+import { cleanTranscript, ModelDownload, Transcriber, VOICE_MODELS, voiceStatus } from '../src/core/transcribe'
 import { voiceRefusal } from '../src/shared/voice'
 import { encodeWav } from '../src/shared/wav'
 
@@ -167,6 +167,34 @@ describe('turning dictation on: the model download', () => {
     writeFileSync(join(bundled, executableNames('whisper-cli')[0]!), '')
     const st = voiceStatus(undefined, { PATH: '' }, join(dir, 'nohome'), { bundled, models: dir })
     expect(st).toMatchObject({ ready: true, bin: join(bundled, executableNames('whisper-cli')[0]!), model: join(dir, 'ggml-test-turbo.bin') })
+  })
+
+  // On a server the Recommended model takes minutes for a sentence, and Settings says the Light one is
+  // the fast one there: picking it has to change the model dictation runs.
+  it('the model picked last is the one in use', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'voice-'))
+    const own = { recommended: { ...models.recommended, file: VOICE_MODELS.recommended.file }, light: { ...models.recommended, file: VOICE_MODELS.light.file } }
+    const d = new ModelDownload(dir, () => {}, serve(body), own)
+    const status = () => voiceStatus(undefined, { PATH: '' }, join(dir, 'nohome'), { models: dir })
+    await d.start('recommended')
+    expect(status()).toMatchObject({ model: join(dir, VOICE_MODELS.recommended.file), ownModel: 'recommended' })
+    await d.start('light')
+    expect(d.error).toBeNull()
+    expect(status()).toMatchObject({ model: join(dir, VOICE_MODELS.light.file), ownModel: 'light' })
+    await d.start('recommended')
+    expect(status()).toMatchObject({ model: join(dir, VOICE_MODELS.recommended.file), ownModel: 'recommended' })
+  })
+
+  it("doesn't call the download a failure when the other model can't be deleted", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'voice-'))
+    const own = { recommended: { ...models.recommended, file: VOICE_MODELS.recommended.file }, light: { ...models.recommended, file: VOICE_MODELS.light.file } }
+    mkdirSync(join(dir, VOICE_MODELS.recommended.file)) // a folder: deleting it as a file fails, as one in use does on Windows
+    let told = ''
+    const d = new ModelDownload(dir, () => {}, serve(body), own, (id) => (told = id))
+    await d.start('light')
+    expect(d.error).toBeNull()
+    expect(told).toBe('light')
+    expect(existsSync(join(dir, VOICE_MODELS.light.file))).toBe(true)
   })
 
   it("throws away a file that isn't the one expected, and says so", async () => {

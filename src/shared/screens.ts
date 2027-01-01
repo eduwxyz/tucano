@@ -24,7 +24,7 @@ export const SCREENS: Record<string, Screen> = {
   settings: { label: () => L('shared.screens.settings'), view: 'settings', tab: 'geral' },
   'settings/models': { label: () => L('shared.screens.settingsModels'), view: 'settings', tab: 'modelos' },
   'settings/agents': { label: () => L('shared.screens.settingsAgents'), view: 'settings', tab: 'agentes' },
-  'settings/phone': { label: () => L('shared.screens.settingsPhoneAndGithub'), view: 'settings', tab: 'integracoes' }
+  'settings/phone': { label: () => L('shared.screens.settingsPhoneAndGithub'), view: 'settings', tab: 'celular' }
 }
 
 // The ids that came before the English ones, which messages, memories and the guide already carry.

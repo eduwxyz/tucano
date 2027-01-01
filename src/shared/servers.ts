@@ -4,7 +4,7 @@
 //   tucano://connect?url=https://ana.example.com&code=…    (a one-time code: `server.js pair`, for a phone, a browser or this app)
 
 // origin: https://ana.example.com, nothing after it. A token (the server's own, `server.js link`)
-// signs in as it; a code (`server.js pair`, Settings › Pessoas › Conectar um celular) is traded,
+// signs in as it; a code (`server.js pair`, Settings › Phone, or Computer) is traded,
 // once, for a key of this device's own (redeemCode, src/main/redeem.ts).
 import { L } from './lang'
 
@@ -45,7 +45,7 @@ export function parsePairing(link: string): Pairing | null {
 }
 
 // The link that pairs it: with the server's token (`server.js link`), or with a one-time code
-// (`server.js pair`, Settings › Pessoas › Conectar um celular) that the phone trades for a key of its own.
+// (`server.js pair`, Settings › Phone, or Computer) that the phone trades for a key of its own.
 // A computer at home (src/main/home-link.ts) adds its certificate's fingerprint (`fp`): the phone
 // talks to that certificate and no other.
 export const pairingLink = (p: { origin: string; fp?: string } & ({ token: string } | { code: string })): string =>
@@ -154,7 +154,34 @@ export function serverNote(raw: unknown): ServerNote | null {
 export type Place = { kind: 'workspace'; id: string } | { kind: 'server'; id: string }
 export interface DesktopPlaces {
   workspaces: { id: string; name: string }[] // this computer's
-  servers: { id: string; name: string; open: boolean }[] // open: the one on screen
+  servers: { id: string; name: string; host?: string; open: boolean }[] // open: the one on screen; host: its address, when `name` is what its people call it
+}
+// What a server's page calls its workspace, for the app's lists: one short line, or nothing.
+export function placeLabel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const s = raw.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+  return s || undefined
+}
+
+// This computer, as the page of the server it's (or isn't) lent to sees it, so the person lends it right there.
+// The folders go only to a server it's lent to. The page asks (LendingAsk) and the app decides with the person:
+// whatever gives the server more (lending, the internet, a folder) opens the app's own dialog, never the page's.
+export interface Lending {
+  name: string // what the computer is called
+  device?: string // its id, as in its connector on the server (shared/node-link.ts)
+  on: boolean
+  net: boolean // the server's browsers go out through its internet
+  state?: 'connecting' | 'connected' | 'refused' | 'outdated' | 'error'
+  error?: string
+  folders: string[]
+}
+export type LendingAsk = { do: 'lend' | 'stop' | 'net-on' | 'net-off' | 'add-folder' } | { do: 'remove-folder'; path: string }
+export type LendingAnswer = { done: boolean; error?: string } // done false with no error: the person said no
+export function lendingAsk(raw: unknown): LendingAsk | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (r.do === 'remove-folder') return typeof r.path === 'string' && r.path.length < 4096 ? { do: r.do, path: r.path } : null
+  return r.do === 'lend' || r.do === 'stop' || r.do === 'net-on' || r.do === 'net-off' || r.do === 'add-folder' ? { do: r.do } : null
 }
 const PLACE_ID = /^[A-Za-z0-9-]{1,64}$/ // workspaces: uuid7; servers: randomUUID
 export function placeOf(raw: unknown): Place | null {

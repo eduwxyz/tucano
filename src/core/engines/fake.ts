@@ -376,6 +376,10 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         const [, command, port] = /suba `([^`]+)` na porta (\d+)/i.exec(last)!
         const r = await callTool(turn.mcpUrl, 'start_service', { name: 'app', command, port: Number(port) })
         reply = textOf(r)
+      } else if (turn.mcpUrl && /preciso do (\w+)/i.test(last)) {
+        // A service that isn't connected here yet, asked for by name: its card connects it.
+        const r = await callTool(turn.mcpUrl, 'request_access', { connector: /preciso do (\w+)/i.exec(last)![1]!, level: 'read_write', reason: 'Pra ver o que chegou hoje e deixar as respostas prontas.' })
+        reply = textOf(r)
       } else if (turn.mcpUrl && /mostre `([^`]+)`/i.test(last)) {
         const r = await callTool(turn.mcpUrl, 'show_file', { path: /mostre `([^`]+)`/i.exec(last)![1]! })
         reply = textOf(r)

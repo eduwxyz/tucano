@@ -50,7 +50,8 @@ import {
   type SetupState
 } from '../store'
 import { HarnessList } from './Harness'
-import { BackupCard, STATUS, Toggle } from './Pages'
+import { STATUS } from './Connectors'
+import { BackupCard, Toggle } from './Pages'
 import { Select } from './Select'
 import { useEngineModels } from './Harness'
 import { Splash } from './Splash'
@@ -1557,7 +1558,7 @@ function Adjust({ agent, goal, onUse, onBack }: { agent: Agent; goal: Goal; onUs
         <div className="intro-chat">
           {conv && tuca ? (
             <UseDraft.Provider value={(d) => onUse(d)}>
-              <MessageList messages={messages} conversationId={conv} />
+              <MessageList messages={messages} conversationId={conv} days={false} />
               <Composer conversationId={conv} members={[tuca]} placeholder={L('ui.intro.writeToTuca')} />
             </UseDraft.Provider>
           ) : (

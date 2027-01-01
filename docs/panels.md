@@ -27,7 +27,7 @@ they answered in another panel.
 All of that is matched **on the person's computer** (`src/core/panels.ts`). The list is the same for everyone and asking for it
 sends nothing. A panel closed without an answer never comes back, unless it says after how many days (twice at most).
 
-**Settings › Surveys and notices** turns panels off, and `TUCANO_FEEDBACK_URL=off` does it for a whole computer.
+**Settings › General › Surveys** turns panels off, and `TUCANO_FEEDBACK_URL=off` does it for a whole computer.
 
 ## What comes back
 

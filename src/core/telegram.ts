@@ -2,10 +2,10 @@
 // buttons, agents' questions (answered by replying to them) and what routines
 // did. The app asks Telegram for updates (long polling), so nothing needs to
 // reach this Mac. It answers only the chat paired with a code shown in the app.
-import { randomInt } from 'node:crypto'
+import { randomInt, timingSafeEqual } from 'node:crypto'
 import { L } from '../shared/lang'
 import { offline, UserError } from '../shared/errors'
-import { CONNECT_ACCOUNT, type Approval, type Message, type TelegramInfo } from '../shared/types'
+import { CONNECT_ACCOUNT, CONNECT_SERVICE, type Approval, type Message, type TelegramInfo } from '../shared/types'
 import type { Secrets } from './secrets'
 import { questionsAsText, questionsOf } from '../shared/questions'
 import { COFRE } from '../shared/vault'
@@ -47,6 +47,7 @@ export class Telegram {
   private bot?: string
   private chat?: { id: number; name: string }
   private code = String(randomInt(100_000, 1_000_000))
+  private tries = 0
   private error?: string
   private loop?: AbortController
   private offset = 0
@@ -173,7 +174,19 @@ export class Telegram {
     if (m?.text !== undefined) {
       if (!this.chat) {
         // Pairing: only someone who sees the code in the app can take the bot.
-        if (m.text.replace('/start', '').trim() !== this.code) return
+        const guess = m.text.replace('/start', '').trim()
+        const a = Buffer.from(guess)
+        const b = Buffer.from(this.code)
+        if (a.length !== b.length || !timingSafeEqual(a, b)) {
+          this.tries++
+          if (this.tries >= 10) {
+            this.code = String(randomInt(100_000, 1_000_000))
+            this.tries = 0
+            this.deps.changed()
+          }
+          return
+        }
+        this.tries = 0
         this.chat = { id: m.chat.id, name: m.chat.title ?? m.chat.first_name ?? m.chat.username ?? 'Telegram' }
         await this.deps.secrets.set(CHAT, JSON.stringify(this.chat))
         this.deps.changed()
@@ -219,7 +232,7 @@ export class Telegram {
       return
     }
     // An account asked for (request_account) is connected in the app's card: a yes here would connect nothing.
-    if (approve && ap.tool === CONNECT_ACCOUNT) {
+    if (approve && (ap.tool === CONNECT_ACCOUNT || ap.tool === CONNECT_SERVICE)) {
       await this.api('answerCallbackQuery', { callback_query_id: q.id, text: L('core.telegram.connectTheAccountInTheCard') })
       return
     }
@@ -245,9 +258,9 @@ export class Telegram {
       )
       return
     }
-    if (ap.tool === CONNECT_ACCOUNT) {
+    if (ap.tool === CONNECT_ACCOUNT || ap.tool === CONNECT_SERVICE) {
       await this.send(
-        `${L('core.telegram.agentnameAsksYouToConnect', { agentName, connectorName: ap.connectorName })}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('core.telegram.connectItInTheCardInTheConversation')}`,
+        `${ap.tool === CONNECT_SERVICE ? L('core.runs.nameAsksToConnectService', { name: agentName, service: ap.connectorName }) : L('core.telegram.agentnameAsksYouToConnect', { agentName, connectorName: ap.connectorName })}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('core.telegram.connectItInTheCardInTheConversation')}`,
         { reply_markup: { inline_keyboard: [[{ text: L('core.telegram.notNow'), callback_data: `ap:${ap.id}:no` }]] } }
       )
       return

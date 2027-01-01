@@ -1,0 +1,66 @@
+{
+  "message": {
+    "id": "work",
+    "at": 42,
+    "author": { "kind": "agent", "id": "tuca" },
+    "conversationId": "planning",
+    "text": "Review the proposed changes.",
+    "run": {
+      "status": "done",
+      "steps": [],
+      "proposals": [
+        {
+          "kind": "agent", "id": "change", "agentId": "lia",
+          "before": { "role": "Engineer", "limit": 5000 },
+          "changes": { "role": "Reviewer", "limit": 8000, "grants": { "issues": "read" } },
+          "skills": [{ "skillId": "review", "on": true }],
+          "reason": "Review the next release."
+        },
+        {
+          "kind": "routine", "id": "morning",
+          "routine": {
+            "name": "Morning review", "agentId": "lia", "conversationId": "planning",
+            "prompt": "Summarize open reviews.", "schedule": { "days": [1, 3], "time": "09:00" }, "enabled": true
+          }
+        },
+        { "kind": "routines", "id": "retire", "action": "delete", "ids": ["old"], "names": ["Previous report"] },
+        { "kind": "channel", "id": "new-channel", "name": "release", "topic": "Review the release", "members": ["lia"], "threads": true, "needs": ["Nina"] },
+        { "kind": "archive", "id": "archive", "agentIds": ["old-agent"], "names": ["Theo"] },
+        {
+          "kind": "team", "id": "new-team",
+          "agents": [{ "name": "Nina", "role": "Editor", "color": "rose", "instructions": "Review copy.", "modelId": "sonnet", "effort": "medium", "web": false, "grants": {} }],
+          "channel": { "name": "copy", "topic": "Copy review" }
+        }
+      ]
+    }
+  },
+  "legacy": {
+    "id": "older", "at": 43, "conversationId": "planning", "author": { "kind": "agent", "id": "tuca" },
+    "run": { "status": "done", "steps": [], "proposal": { "kind": "channel", "name": "design", "members": ["lia"] } }
+  },
+  "mixed": {
+    "id": "mixed", "at": 44, "conversationId": "planning", "author": { "kind": "agent", "id": "tuca" },
+    "run": {
+      "status": "done", "steps": [],
+      "proposals": [
+        { "kind": "channel", "id": "settled", "name": "done", "members": [], "state": "applied", "auto": true, "undo": { "until": 4102444800000 } },
+        { "kind": "future", "id": "unknown" },
+        { "kind": "channel", "id": "retry", "name": "retry", "members": ["lia"], "error": "Name taken" }
+      ]
+    }
+  },
+  "access": {
+    "id": "permission", "agentId": "lia", "messageId": "request", "conversationId": "planning",
+    "connectorId": "issues", "connectorName": "Issues", "tool": "request_access",
+    "args": { "level": "read_write", "noReadOnly": true },
+    "why": "Update the release checklist.", "state": "pending", "highRisk": false, "createdAt": 40, "expiresAt": 4102444800000
+  },
+  "inbox": {
+    "questions": [], "approvals": [],
+    "proposals": [{ "id": "work", "index": 4, "agentId": "tuca", "by": "member", "at": 46,
+      "proposal": { "kind": "archive", "id": "archive", "agentIds": ["old-agent"], "names": ["Theo"] } }]
+  },
+  "batch": {
+    "applied": [{ "index": 1, "id": "routine-1" }], "failed": [{ "index": 3, "error": "Name taken" }], "forwarded": [4]
+  }
+}

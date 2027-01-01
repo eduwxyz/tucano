@@ -42,7 +42,7 @@ Resolvida, **Arquivar thread** (no **…** da mensagem ou no topo da thread) a d
 
 ## Anexos e ditado
 - Até 10 imagens e 5 arquivos por mensagem. De PDF, Word, planilha, texto e .zip, o agente recebe o texto e relê com read_attachment.
-- Ditado: o microfone do campo, ou ⌥ Espaço no Mac e Ctrl+Espaço nos outros. Ative em **Configurações › Geral** › **Ditado**.
+- Ditado: o microfone do campo, ou ⌥ Espaço no Mac e Ctrl+Espaço nos outros. Ative em **Configurações › Geral**.
 
 ## Quando dá errado
 - Sem internet, serviço ocupado ou a janela do plano: a resposta espera e tenta de novo sozinha (**Esperando pra tentar de novo**).

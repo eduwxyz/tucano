@@ -282,3 +282,21 @@ describe('what the agent’s page says asks', () => {
     expect(toolAsks(tool('delete_task', 'sensitive', true), 'c1', { autonomy: 'free', autoApprove: ['c1:delete_task'] }, {})).toBe(true)
   })
 })
+
+describe('shellActions wrapper bypasses', () => {
+  it('classifies wrapped commands through bash -c --, sh -c -e, find -exec, and env -S', () => {
+    expect(shellActions('bash -c -- "rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('sh -c -e "rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('find /app/data -exec rm -rf {} +')).toContain('delete')
+    expect(shellActions('env -S "rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('env --split-string="rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('env --split-string "rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('env -iS "rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('bash -c -o errexit "rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('sh -c +e "rm -rf /app/data"')).toContain('delete')
+    expect(shellActions('sudo --user root rm -rf /app/data')).toContain('delete')
+    expect(shellActions('env --unset FOO rm -rf /app/data')).toContain('delete')
+    expect(shellActions('setsid rm -rf /app/data')).toContain('delete')
+    expect(shellActions('bash -c -- "git push origin main"')).toContain('push')
+  })
+})

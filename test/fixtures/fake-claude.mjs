@@ -8,6 +8,9 @@
 // An interrupt (control_request) ends the turn as Claude Code 2.1.321 does: an error result whose
 // terminal_reason is aborted_streaming, with the process ready for the next turn. "trave" in the
 // message: it takes no interrupt.
+// "instructions" in the message: the reply is the system prompt it was started with, as JSON with the
+// file it came from (none when it came as an argument) and its process.
+// FAKE_UP: a folder where each process leaves a file with its pid as it starts.
 // Its result's total_cost_usd is what the whole session has cost so far, as Claude Code's is: the
 // nth turn of a process costs n cents, so a process's turns report 0.01, then 0.03, then 0.06; and
 // a process resuming the session starts from the total the last one reported.
@@ -18,11 +21,14 @@ import { createInterface } from 'node:readline'
 const resume = process.argv.includes('--resume')
 const flag = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined)
 const sessionId = flag('--resume') ?? flag('--session-id')
+const systemFile = flag('--system-prompt-file')
+const system = systemFile ? readFileSync(systemFile, 'utf8') : flag('--system-prompt')
 const costFile = sessionId && process.env.CLAUDE_CONFIG_DIR ? join(process.env.CLAUDE_CONFIG_DIR, `fake-cost-${sessionId}`) : undefined
 let turn = 0
 let cost = resume && costFile && existsSync(costFile) ? Number(readFileSync(costFile, 'utf8')) : 0
 const out = (ev) => process.stdout.write(`${JSON.stringify(ev)}\n`)
 let interrupt = () => {}
+if (process.env.FAKE_UP) writeFileSync(join(process.env.FAKE_UP, String(process.pid)), '')
 
 createInterface({ input: process.stdin }).on('line', async (line) => {
   if (!line.trim()) return
@@ -66,7 +72,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       return
     }
   }
-  const reply = `pid=${process.pid} turn=${turn} resume=${resume} up=${Math.round(process.uptime() * 1000)}`
+  const reply = /instructions/.test(text) ? JSON.stringify({ file: systemFile, system, pid: process.pid }) : `pid=${process.pid} turn=${turn} resume=${resume} up=${Math.round(process.uptime() * 1000)}`
   out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: reply } } })
   cost += turn / 100
   if (costFile) writeFileSync(costFile, String(cost))

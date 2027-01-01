@@ -1,7 +1,7 @@
 // Use the workspace and viewer together. A replacement snapshot must never inherit another user's position.
 let scope = ''
 export function scopeSession(workspace: string | undefined, viewer: string): void {
-  scope = workspace ? JSON.stringify([workspace, viewer]) : ''
+  scope = JSON.stringify([workspace ?? '', viewer])
 }
 
 export function readSession(key: string): string {

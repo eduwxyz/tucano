@@ -26,7 +26,7 @@ export function withoutOurCookies(cookie: string | undefined): string | undefine
   const kept = (cookie ?? '')
     .split(';')
     .map((c) => c.trim())
-    .filter((c) => c && !/^(tucano|tucano_preview)=/.test(c))
+    .filter((c) => c && !/^(tucano|tucano_preview|tucano_estado)=/.test(c))
   return kept.length ? kept.join('; ') : undefined
 }
 
@@ -35,7 +35,7 @@ export function withoutOurCookies(cookie: string | undefined): string | undefine
 export function theirCookies(set: string | string[] | undefined): string[] | undefined {
   const kept = (Array.isArray(set) ? set : set ? [set] : []).filter((c) => {
     const name = c.split('=')[0]!.trim().toLowerCase()
-    return name !== 'tucano' && name !== 'tucano_preview' && !/;\s*domain\s*=/i.test(c)
+    return name !== 'tucano' && name !== 'tucano_preview' && name !== 'tucano_estado' && !/;\s*domain\s*=/i.test(c)
   })
   return kept.length ? kept : undefined
 }

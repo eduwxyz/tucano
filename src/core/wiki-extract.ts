@@ -4,9 +4,11 @@
 // nothing leaves the computer except the fetch of the link itself.
 import type { CellValue } from 'exceljs'
 import { extname } from 'node:path'
+import { csvSeparator } from '../shared/csv'
 import { L, locale } from '../shared/lang'
 import { MAX_WIKI_FILE } from '../shared/rpc-shapes'
 import { safeFetch } from './safe-fetch'
+import { writtenText } from './written-text'
 import { zipFromBuffer } from './zip'
 
 export const MAX_FILE = MAX_WIKI_FILE
@@ -34,7 +36,7 @@ function table(rows: string[][], max = 400): string {
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
-  const sep = (text.split('\n')[0]!.match(/;/g)?.length ?? 0) > (text.split('\n')[0]!.match(/,/g)?.length ?? 0) ? ';' : ','
+  const sep = csvSeparator(text)
   let row: string[] = []
   let cur = ''
   let quoted = false
@@ -63,13 +65,16 @@ export function checkZip(data: Buffer): void {
   const tooBig = (): Error => new Error(L('core.wikiExtract.thisFileIsTooBigInsideTo'))
   let end = -1
   for (let k = data.length - 22; k >= 0 && k >= data.length - 22 - 65535; k--) if (data.readUInt32LE(k) === 0x06054b50) { end = k; break }
-  if (end < 0) return // not a zip we can read the contents of: the parser says what's wrong with it
+  // Without a list of what is inside, its size can't be known, so nothing opens it.
+  const broken = (): Error => new Error(L('core.zip.thatZipFileIsCorruptedOr'))
+  if (end < 0) throw broken()
   const entries = data.readUInt16LE(end + 10)
   let at = data.readUInt32LE(end + 16)
+  if (entries === 0) throw broken()
   if (entries === 0xffff || at === 0xffffffff || entries > MAX_ZIP_ENTRIES) throw tooBig()
   let total = 0
   for (let k = 0; k < entries; k++) {
-    if (at + 46 > data.length || data.readUInt32LE(at) !== 0x02014b50) return
+    if (at + 46 > data.length || data.readUInt32LE(at) !== 0x02014b50) throw broken()
     const size = data.readUInt32LE(at + 24)
     if (size === 0xffffffff) throw tooBig()
     total += size
@@ -159,8 +164,8 @@ export async function extractFile(name: string, data: Buffer): Promise<string> {
     })
     return clip(parts.join('\n\n'))
   }
-  if (ext === '.csv') return clip(table(parseCsv(data.toString('utf8'))))
-  if (TEXT.has(ext) || !ext) return clip(data.toString('utf8'))
+  if (ext === '.csv') return clip(table(parseCsv(writtenText(data))))
+  if (TEXT.has(ext) || !ext) return clip(writtenText(data))
   throw new Error(L('core.wikiExtract.iCantReadExtFilesYetPdfWord', { ext }))
 }
 
