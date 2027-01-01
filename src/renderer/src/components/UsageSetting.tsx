@@ -7,7 +7,7 @@ import type { PanelView } from '../../../shared/panels'
 import { useSkin } from '../skin'
 import { amOwner, openExternal, updateSettings, useStore, type State } from '../store'
 import { PanelCard } from './PanelCard'
-import { Icon } from './ui'
+import { Line } from './Lines'
 
 export function UsageLockNote({ lock }: { lock: 'do_not_track' | 'env' }): ReactNode {
   return <>{lock === 'do_not_track' ? L('ui.usageSetting.offThisComputerAsksNotTo') : L('ui.usageSetting.turnedOffByTucanoTelemetry')}</>
@@ -42,19 +42,12 @@ export function UsageAbout(): ReactNode {
   )
 }
 
-// The row in Settings › Geral › Conversas, under "Falar com quem faz o Tucano".
+// The line in Settings › Geral, under "Falar com quem faz o Tucano".
 export function UsageRow(): ReactNode {
   return (
-    <div className="key-row">
-      <Icon name="chart" />
-      <div className="grow">
-        <strong>{L('ui.usageSetting.helpImproveTucano')}</strong>
-        <p className="muted small">
-          <UsageAbout />
-        </p>
-      </div>
+    <Line name={L('ui.usageSetting.helpImproveTucano')} about={<UsageAbout />} className="set-line--wrap">
       <UsageToggle />
-    </div>
+    </Line>
   )
 }
 

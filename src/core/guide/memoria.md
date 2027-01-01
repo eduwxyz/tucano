@@ -5,12 +5,12 @@
 - **Você**: preferências, padrões e fatos que valem pra todos os agentes. Entram no prompt de cada resposta.
 - **Notas de trabalho** de um agente: só ele vê.
 
-O **Contexto** em **Configurações › Geral** é outra coisa: um texto fixo que você escreve e todo agente lê sempre.
+O texto em **Configurações › Você** › **O que eles precisam saber** é outra coisa: um texto fixo que você escreve e todo agente lê sempre.
 
 ## Como entram
 1. Você ensina: em **Memória** (Memory), no campo **Ensinar algo sobre você**, escreva e Enter guarda.
-2. Um agente guarda durante a conversa, conforme o modo dele (aba **Memória** na página do agente): **Grava sozinho** (guarda e avisa com **Guardou na memória** sob a mensagem; clique pra ler o texto e usar **Desfazer**), **Pede aprovação** (espera você guardar) ou **Só lê** (usa as memórias, mas não guarda novas).
-3. O modelo da memória aprende das conversas. Em **Configurações › Modelos** › **Memória**, **O que ele aprende sobre você**: **Vira sugestão pra você aprovar**, **Grava sozinho** ou **Nada (só resume)**. Só conta o que você disse, nunca o que um agente supôs.
+2. Um agente guarda durante a conversa, conforme o modo dele (**Memórias**, na página do agente): **Grava sozinho** (guarda e avisa com **Guardou na memória** sob a mensagem; clique pra ler o texto e usar **Desfazer**), **Pede aprovação** (espera você guardar) ou **Só lê** (usa as memórias, mas não guarda novas).
+3. O modelo da memória aprende das conversas. Em **Configurações › Avançado**, **O que ele aprende sobre você**: **Pede antes**, **Guarda sozinho** ou **Nada**. Só conta o que você disse, nunca o que um agente supôs.
 
 ## A tela Memória
 - **Novas**: as sugestões esperando você **Guardar** ou **Descartar**.

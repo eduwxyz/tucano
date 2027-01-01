@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { L, locale } from '../../../../shared/lang'
 import type { DocFolder } from '../../../../shared/docs'
 import { personScope, type WikiPageInfo } from '../../../../shared/types'
+import { ownClick } from '../../repeat-click'
 import { call } from '../../rpc'
 import { addMemory, amAdmin, decideMemory, forgetMemory, navigate, personName, teamMode, useStore } from '../../store'
 import { FileBadge } from '../docs/doc-ui'
@@ -279,10 +280,10 @@ function Knows({ page }: { page?: string }): ReactNode {
               <span className="lv-muted lv-small">{m.agentId ? L('ui.leve.files.teamNoticed', { name: agents.find((a) => a.id === m.agentId)?.name, hasName: agents.find((a) => a.id === m.agentId)?.name != null }) : L('ui.leve.files.learnedInConversations')}</span>
               <span className="lv-block-text">{m.text}</span>
             </span>
-            <button className="lv-btn lv-btn--go lv-btn--small" onClick={() => decideMemory(m.id, true)}>
+            <button className="lv-btn lv-btn--go lv-btn--small" onClick={ownClick(() => decideMemory(m.id, true))}>
               {L('ui.leve.files.keep')}
             </button>
-            <button className="lv-btn lv-btn--small lv-noticed__no" onClick={() => decideMemory(m.id, false)}>
+            <button className="lv-btn lv-btn--small lv-noticed__no" onClick={ownClick(() => decideMemory(m.id, false))}>
               {L('ui.leve.files.no')}
             </button>
           </div>
@@ -293,7 +294,7 @@ function Knows({ page }: { page?: string }): ReactNode {
             <div key={m.id} className="lv-fact">
               <span className="grow">{m.text}</span>
               <span className="lv-muted lv-small">{from(m)}</span>
-              <button className="lv-link lv-small" onClick={() => forgetMemory(m.id)}>
+              <button className="lv-link lv-small" onClick={ownClick(() => forgetMemory(m.id))}>
                 {L('ui.leve.files.forget')}
               </button>
             </div>

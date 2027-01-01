@@ -46,6 +46,7 @@ import {
   watchRoutine,
   windowless
 } from '../store'
+import { ownClick } from '../repeat-click'
 import { AdminOnly } from './People'
 import { applySource, OutsideSetup, RoutineOutside, sourceHint, sourceOf, SourcePicker, type Source } from './RoutineOutside'
 import { Field, Sheet, Toggle, MoreBox } from './Pages'
@@ -936,7 +937,7 @@ function Popover({ occ, rect, onClose, onEdit, onDuplicate }: { occ: Occ; rect: 
             <button className="btn btn--sm btn--ghost" onClick={() => setConfirm(false)}>
               {L('ui.routines.cancel')}
             </button>
-            <button className="btn btn--sm btn--danger" onClick={() => (r && removeRoutine(r.id), onClose())}>
+            <button className="btn btn--sm btn--danger" onClick={ownClick(() => (r && removeRoutine(r.id), onClose()))}>
               {L('ui.routines.delete')}
             </button>
           </>

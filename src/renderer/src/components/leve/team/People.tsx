@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import type { Invite, Person, PersonAccess } from '../../../../../shared/types'
 import { accountEnabled, amAdmin, amOwner, chatWith, createInvite, initials, inviteLink, openPair, personName, removedPeople, renewInvite, revokeInvite, setPersonAccess, setRole, toast, useInvites, useStore, youPerson } from '../../../store'
+import { ownClick } from '../../../repeat-click'
 import { AgentAvatar, Icon } from '../../ui'
 import { PersonEmail } from '../../PersonEmail'
 import { message as errorText } from '../../Invite'
@@ -263,7 +264,8 @@ function InviteDetail({ invite, removed, onRenewed, onGone }: { invite: Invite; 
           {asking ? (
             <div className="lvt-pinvite__ask">
               <span>{L('ui.leve.team.people.theLinkStopsWorkingCancel')}</span>
-              <button type="button" className="lv-btn lv-btn--small lvt-pbad" disabled={busy} onClick={cancel}>
+              {/* It comes over the button that asks: the second click of a double click there may land on it. */}
+              <button type="button" className="lv-btn lv-btn--small lvt-pbad" disabled={busy} onClick={ownClick(cancel)}>
                 {L('ui.leve.team.people.cancelTheInvite')}
               </button>
               <button type="button" className="lv-btn lv-btn--small lv-btn--quiet" onClick={() => setAsking(false)}>
