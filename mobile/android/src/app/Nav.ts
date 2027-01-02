@@ -132,6 +132,14 @@ export class Nav {
     return true
   }
 
+  /** A delayed answer can close only the screen that asked, even if the same route has opened again. */
+  closeEntry(entry: Entry): void {
+    const tab = this._stacks.findIndex(stack => stack.includes(entry))
+    if (tab < 0) return
+    this._stacks[tab] = this._stacks[tab].filter(e => e !== entry)
+    this.changed()
+  }
+
   /** A tab's top: its own first screen. */
   top(tab: number): void {
     if (this._stacks[tab].length === 0) return

@@ -849,6 +849,7 @@ export function WikiSchemaScreen() {
             placeholder=""
             value={text}
             onChange={setText}
+            enabled={!busy}
             singleLine={false}
             mono
             size={15}
@@ -884,6 +885,8 @@ export function WikiSchemaScreen() {
             enabled={text !== o}
             busy={busy}
             onClick={() => {
+              const editor = nav.current.at(-1);
+              if (editor?.route.kind !== 'wikiSchema') return;
               // Back to the wiki once the server kept it; a refusal or no connection shows here, with the text still there.
               setBusy(true);
               setError(null);
@@ -891,7 +894,7 @@ export function WikiSchemaScreen() {
                 try {
                   await store.request('wikiSaveSchema', { text });
                   setOriginal(text);
-                  nav.back();
+                  nav.closeEntry(editor);
                 } catch (e) {
                   setError(t('Não consegui salvar. %@', youWords(e)));
                 } finally {
