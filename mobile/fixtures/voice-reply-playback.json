@@ -1,0 +1,242 @@
+{
+  "sanitizeCases": [
+    {
+      "id": "pt_markdown_formatting",
+      "locale": "pt-BR",
+      "input": "# Resumo\n\n> Nota importante\n- **Concluído** com _sucesso_\n1. Veja `status_ok` e ~~antigo~~\n\n---",
+      "expected": "Resumo Nota importante Concluído com sucesso Veja status_ok e antigo"
+    },
+    {
+      "id": "en_markdown_bold_italic_inline",
+      "locale": "en-US",
+      "input": "## Update\n*All checks* __passed__ with `build_ok`.",
+      "expected": "Update All checks passed with build_ok."
+    },
+    {
+      "id": "pt_fenced_code_block",
+      "locale": "pt-BR",
+      "input": "Aqui está:\n```swift\nlet x = 1\nprint(x)\n```\nPronto.",
+      "expected": "Aqui está: Enviei um bloco de código. Pronto."
+    },
+    {
+      "id": "en_fenced_code_block_multiple",
+      "locale": "en-US",
+      "input": "First:\n```ts\nconst a = 1\n```\nSecond:\n```bash\nls\n```",
+      "expected": "First: Shared a code block. Second: Shared a code block."
+    },
+    {
+      "id": "pt_unclosed_code_block",
+      "locale": "pt-BR",
+      "input": "Veja:\n```python\nsecret = '123456'",
+      "expected": "Veja: Enviei um bloco de código."
+    },
+    {
+      "id": "pt_markdown_links_and_images",
+      "locale": "pt-BR",
+      "input": "Confira ![gráfico mensal](https://cdn.example.com/chart.png) e [o relatório](https://example.com/report).",
+      "expected": "Confira gráfico mensal e o relatório."
+    },
+    {
+      "id": "en_image_without_alt",
+      "locale": "en-US",
+      "input": "See ![](https://cdn.example.com/x.png) [docs](https://example.com/docs).",
+      "expected": "See docs."
+    },
+    {
+      "id": "pt_raw_url_replaced",
+      "locale": "pt-BR",
+      "input": "Abra https://tucano.app/status/agora.",
+      "expected": "Abra um link."
+    },
+    {
+      "id": "en_raw_url_replaced",
+      "locale": "en-US",
+      "input": "Check https://tucano.app/docs?ref=1!",
+      "expected": "Check a link!"
+    },
+    {
+      "id": "pt_long_path_replaced_and_short_kept",
+      "locale": "pt-BR",
+      "input": "Edite /home/dm/projetos/tucano/src/main.ts e mantenha /v1/ok.",
+      "expected": "Edite um caminho de arquivo e mantenha /v1/ok."
+    },
+    {
+      "id": "en_long_two_segment_path_replaced",
+      "locale": "en-US",
+      "input": "Open /very-long-directory-name-exceeding-limit/report.json now.",
+      "expected": "Open a file path now."
+    },
+    {
+      "id": "pt_secret_sk_dash",
+      "locale": "pt-BR",
+      "input": "Use sk-proj1234567890abcdef agora.",
+      "expected": "Use um dado sensível oculto agora."
+    },
+    {
+      "id": "en_secret_sk_live",
+      "locale": "en-US",
+      "input": "Key is sk_live_1234567890abcdef.",
+      "expected": "Key is a hidden sensitive credential."
+    },
+    {
+      "id": "pt_secret_ghp",
+      "locale": "pt-BR",
+      "input": "Token GitHub: ghp_1234567890abcdef1234.",
+      "expected": "Token GitHub: um dado sensível oculto."
+    },
+    {
+      "id": "en_secret_aiza_and_slack",
+      "locale": "en-US",
+      "input": "Google AIzaSyA12345678901234567890 and xoxb-123456789012-abcdef.",
+      "expected": "Google a hidden sensitive credential and a hidden sensitive credential."
+    },
+    {
+      "id": "pt_secret_person_key_tucano",
+      "locale": "pt-BR",
+      "input": "Chave pessoal p_1234567890abcdefghijKL.",
+      "expected": "Chave pessoal um dado sensível oculto."
+    },
+    {
+      "id": "pt_secret_bearer_header",
+      "locale": "pt-BR",
+      "input": "Envie bearer abcDEF1234567890xyz.",
+      "expected": "Envie um dado sensível oculto."
+    },
+    {
+      "id": "en_secret_jwt",
+      "locale": "en-US",
+      "input": "JWT eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c.",
+      "expected": "JWT a hidden sensitive credential."
+    },
+    {
+      "id": "pt_secret_key_value_pairs",
+      "locale": "pt-BR",
+      "input": "Config tucano=secret123456 e access_token=abcdef123456.",
+      "expected": "Config um dado sensível oculto e um dado sensível oculto."
+    },
+    {
+      "id": "pt_control_and_bidi_stripped",
+      "locale": "pt-BR",
+      "input": "Olá\u0007\u202E mundo\u200F\uFEFF!",
+      "expected": "Olá mundo!"
+    }
+  ],
+  "chunkCases": [
+    {
+      "id": "pt_respects_abbreviations_and_versions",
+      "maxChunkScalars": 180,
+      "input": "Dr. Silva revisou o item com o Sr. João, etc. A versão v0.9.6 está pronta!",
+      "expected": [
+        "Dr. Silva revisou o item com o Sr. João, etc. A versão v0.9.6 está pronta!"
+      ]
+    },
+    {
+      "id": "en_respects_eg_and_decimal",
+      "maxChunkScalars": 180,
+      "input": "Use a threshold, e.g. 3.14 seconds. Next sentence starts here.",
+      "expected": [
+        "Use a threshold, e.g. 3.14 seconds.",
+        "Next sentence starts here."
+      ]
+    },
+    {
+      "id": "splits_long_sentence_at_comma",
+      "maxChunkScalars": 45,
+      "input": "Primeiro passo importante, segundo passo bem claro, terceiro passo final.",
+      "expected": [
+        "Primeiro passo importante,",
+        "segundo passo bem claro,",
+        "terceiro passo final."
+      ]
+    },
+    {
+      "id": "hard_splits_long_token_without_spaces",
+      "maxChunkScalars": 10,
+      "input": "abcdefghijklmnopqrstuv",
+      "expected": [
+        "abcdefghij",
+        "klmnopqrst",
+        "uv"
+      ]
+    }
+  ],
+  "playbackCases": [
+    {
+      "id": "enqueue_play_pause_resume_complete",
+      "config": {},
+      "steps": [
+        { "op": "enqueue", "replyId": "r1", "markdown": "Primeira frase. Segunda frase.", "locale": "pt-BR" },
+        { "op": "play" },
+        { "op": "pause" },
+        { "op": "resume" },
+        { "op": "advanceCompleted" }
+      ],
+      "expected": {
+        "status": "playing",
+        "rate": 1.0,
+        "currentChunkId": "r1#1",
+        "currentChunkText": "Segunda frase.",
+        "queueCount": 0,
+        "completedChunkCount": 1
+      }
+    },
+    {
+      "id": "skip_next_drains_queue_to_idle",
+      "config": {},
+      "steps": [
+        { "op": "enqueue", "replyId": "r2", "markdown": "Um. Dois.", "locale": "pt-BR" },
+        { "op": "play" },
+        { "op": "skipNext" },
+        { "op": "skipNext" }
+      ],
+      "expected": {
+        "status": "idle",
+        "currentChunkId": null,
+        "queueCount": 0,
+        "completedChunkCount": 0
+      }
+    },
+    {
+      "id": "rate_clamped_to_bounds",
+      "config": { "minRate": 0.75, "maxRate": 1.75 },
+      "steps": [
+        { "op": "setRate", "rate": 0.2 },
+        { "op": "setRate", "rate": 3.5 }
+      ],
+      "expected": {
+        "status": "idle",
+        "rate": 1.75,
+        "queueCount": 0,
+        "completedChunkCount": 0
+      }
+    },
+    {
+      "id": "barge_in_immediately_clears_buffer",
+      "config": {},
+      "steps": [
+        { "op": "enqueue", "replyId": "r9", "markdown": "Frase longa um. Frase longa dois. Frase longa três.", "locale": "pt-BR" },
+        { "op": "play" },
+        { "op": "bargeIn" }
+      ],
+      "expected": {
+        "status": "bargedIn",
+        "currentChunkId": null,
+        "queueCount": 0,
+        "lastInterruptedReplyId": "r9",
+        "completedChunkCount": 0
+      }
+    },
+    {
+      "id": "max_queue_chunks_enforced",
+      "config": { "maxQueueChunks": 2 },
+      "steps": [
+        { "op": "enqueue", "replyId": "r3", "markdown": "Um. Dois. Três. Quatro.", "locale": "pt-BR" }
+      ],
+      "expected": {
+        "status": "idle",
+        "queueCount": 2,
+        "completedChunkCount": 0
+      }
+    }
+  ]
+}

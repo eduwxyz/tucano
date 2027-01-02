@@ -1,0 +1,401 @@
+{
+  "cases": [
+    {
+      "id": "start_authorized_builtin",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 1000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "micPermission": "authorized",
+        "speechPermission": "authorized",
+        "route": "builtIn",
+        "accumulatedText": "",
+        "currentSegmentText": "",
+        "composedText": "",
+        "segmentStartedAtMs": 1000,
+        "lastSpeechAtMs": 1000,
+        "rolloverCount": 0,
+        "needsSettings": false,
+        "fallbackToKeyboard": false,
+        "noticeCode": null,
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "start_mic_denied_fallback_typing",
+      "events": [
+        { "type": "startCapture", "mic": "denied", "speech": "authorized", "route": "builtIn", "nowMs": 1000 }
+      ],
+      "expected": {
+        "phase": "fallbackTyping",
+        "needsSettings": true,
+        "fallbackToKeyboard": true,
+        "noticeCode": "permission_denied",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "start_speech_denied_fallback_typing",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "denied", "route": "bluetooth", "nowMs": 2000 }
+      ],
+      "expected": {
+        "phase": "fallbackTyping",
+        "route": "bluetooth",
+        "needsSettings": true,
+        "fallbackToKeyboard": true,
+        "noticeCode": "permission_denied",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "start_mic_restricted_no_settings_needed",
+      "events": [
+        { "type": "startCapture", "mic": "restricted", "speech": "authorized", "route": "builtIn", "nowMs": 1500 }
+      ],
+      "expected": {
+        "phase": "fallbackTyping",
+        "needsSettings": false,
+        "fallbackToKeyboard": true,
+        "noticeCode": "permission_restricted",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "start_speech_restricted_preserves_existing_text",
+      "initial": {
+        "accumulatedText": "Rascunho anterior",
+        "composedText": "Rascunho anterior"
+      },
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "restricted", "route": "builtIn", "nowMs": 1500 }
+      ],
+      "expected": {
+        "phase": "fallbackTyping",
+        "accumulatedText": "Rascunho anterior",
+        "composedText": "Rascunho anterior",
+        "needsSettings": false,
+        "fallbackToKeyboard": true,
+        "noticeCode": "permission_restricted",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "start_mic_undetermined_waits_permission",
+      "events": [
+        { "type": "startCapture", "mic": "undetermined", "speech": "authorized", "route": "builtIn", "nowMs": 500 }
+      ],
+      "expected": {
+        "phase": "idle",
+        "needsSettings": false,
+        "fallbackToKeyboard": false,
+        "noticeCode": "request_permission",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "start_speech_undetermined_waits_permission",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "undetermined", "route": "wiredHeadset", "nowMs": 500 }
+      ],
+      "expected": {
+        "phase": "idle",
+        "route": "wiredHeadset",
+        "needsSettings": false,
+        "fallbackToKeyboard": false,
+        "noticeCode": "request_permission",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "transcript_update_sets_partial_and_timestamp",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Pede pro Atlas revisar o PR", "nowMs": 4000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "accumulatedText": "",
+        "currentSegmentText": "Pede pro Atlas revisar o PR",
+        "composedText": "Pede pro Atlas revisar o PR",
+        "lastSpeechAtMs": 4000,
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "transcript_update_ignored_when_idle",
+      "events": [
+        { "type": "transcriptUpdate", "segmentText": "fantasma", "nowMs": 4000 }
+      ],
+      "expected": {
+        "phase": "idle",
+        "currentSegmentText": "",
+        "composedText": "",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "interruption_phone_call_preserves_draft",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "bluetooth", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Avisa o time que", "nowMs": 3000 },
+        { "type": "interruptionBegan", "reason": "phoneCall", "nowMs": 5000 }
+      ],
+      "expected": {
+        "phase": "pausedInterrupted",
+        "accumulatedText": "Avisa o time que",
+        "currentSegmentText": "",
+        "composedText": "Avisa o time que",
+        "noticeCode": "interrupted_phoneCall",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "interruption_siri_resumes_without_auto_send",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Resumo de hoje", "nowMs": 2000 },
+        { "type": "interruptionBegan", "reason": "siri", "nowMs": 4000 },
+        { "type": "interruptionEnded", "shouldResume": true, "nowMs": 9000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "accumulatedText": "Resumo de hoje",
+        "currentSegmentText": "",
+        "composedText": "Resumo de hoje",
+        "segmentStartedAtMs": 9000,
+        "lastSpeechAtMs": 9000,
+        "noticeCode": "resumed_after_interruption",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "interruption_alarm_no_resume_stays_paused",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Lembra da reunião", "nowMs": 3000 },
+        { "type": "interruptionBegan", "reason": "alarm", "nowMs": 6000 },
+        { "type": "interruptionEnded", "shouldResume": false, "nowMs": 12000 }
+      ],
+      "expected": {
+        "phase": "pausedInterrupted",
+        "accumulatedText": "Lembra da reunião",
+        "composedText": "Lembra da reunião",
+        "noticeCode": "interruption_ended_manual_resume",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "interruption_other_app_then_resume_with_new_words",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "wiredHeadset", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Manda o relatório", "nowMs": 2500 },
+        { "type": "interruptionBegan", "reason": "otherApp", "nowMs": 4000 },
+        { "type": "interruptionEnded", "shouldResume": true, "nowMs": 7000 },
+        { "type": "transcriptUpdate", "segmentText": "do mês passado", "nowMs": 8500 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "accumulatedText": "Manda o relatório",
+        "currentSegmentText": "do mês passado",
+        "composedText": "Manda o relatório do mês passado",
+        "lastSpeechAtMs": 8500,
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "route_airpods_connected_switches_and_keeps_capturing",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Oi Tucano", "nowMs": 2000 },
+        { "type": "routeChanged", "newRoute": "bluetooth", "previousRemoved": false, "nowMs": 3000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "route": "bluetooth",
+        "accumulatedText": "Oi Tucano",
+        "currentSegmentText": "",
+        "composedText": "Oi Tucano",
+        "noticeCode": "audio_route_switched",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "route_airpods_disconnected_to_builtin_pauses",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "bluetooth", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Texto secreto no bolso", "nowMs": 3000 },
+        { "type": "routeChanged", "newRoute": "builtIn", "previousRemoved": true, "nowMs": 4000 }
+      ],
+      "expected": {
+        "phase": "pausedRouteChange",
+        "route": "builtIn",
+        "accumulatedText": "Texto secreto no bolso",
+        "currentSegmentText": "",
+        "composedText": "Texto secreto no bolso",
+        "noticeCode": "audio_route_disconnected",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "route_wired_removed_to_speaker_pauses",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "wiredHeadset", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Não vaza no viva-voz", "nowMs": 2500 },
+        { "type": "routeChanged", "newRoute": "speaker", "previousRemoved": true, "nowMs": 3500 }
+      ],
+      "expected": {
+        "phase": "pausedRouteChange",
+        "route": "speaker",
+        "accumulatedText": "Não vaza no viva-voz",
+        "composedText": "Não vaza no viva-voz",
+        "noticeCode": "audio_route_disconnected",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "route_carplay_connected_keeps_capturing",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "bluetooth", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Estou indo", "nowMs": 2000 },
+        { "type": "routeChanged", "newRoute": "carPlay", "previousRemoved": false, "nowMs": 4000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "route": "carPlay",
+        "accumulatedText": "Estou indo",
+        "composedText": "Estou indo",
+        "noticeCode": "audio_route_switched",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "rollover_at_55s_consolidates_without_loss",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 0 },
+        { "type": "transcriptUpdate", "segmentText": "Primeira parte longa", "nowMs": 50000 },
+        { "type": "tick", "nowMs": 55000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "accumulatedText": "Primeira parte longa",
+        "currentSegmentText": "",
+        "composedText": "Primeira parte longa",
+        "segmentStartedAtMs": 55000,
+        "rolloverCount": 1,
+        "noticeCode": "segment_rollover",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "rollover_deduplicates_boundary_overlap",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 0 },
+        { "type": "transcriptUpdate", "segmentText": "Quero enviar o relatório", "nowMs": 50000 },
+        { "type": "tick", "nowMs": 55000 },
+        { "type": "transcriptUpdate", "segmentText": "O relatório trimestral hoje", "nowMs": 57000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "accumulatedText": "Quero enviar o relatório",
+        "currentSegmentText": "trimestral hoje",
+        "composedText": "Quero enviar o relatório trimestral hoje",
+        "rolloverCount": 1,
+        "lastSpeechAtMs": 57000,
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "silence_timeout_pauses_idle_and_never_auto_sends",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 0 },
+        { "type": "transcriptUpdate", "segmentText": "Espera antes de enviar", "nowMs": 2000 },
+        { "type": "tick", "nowMs": 17000 }
+      ],
+      "expected": {
+        "phase": "idle",
+        "accumulatedText": "Espera antes de enviar",
+        "currentSegmentText": "",
+        "composedText": "Espera antes de enviar",
+        "noticeCode": "silence_timeout",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "partial_config_decode_overrides_only_max_segment",
+      "config": {
+        "maxSegmentMs": 20000
+      },
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 0 },
+        { "type": "transcriptUpdate", "segmentText": "Segmento curto", "nowMs": 18000 },
+        { "type": "tick", "nowMs": 20000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "accumulatedText": "Segmento curto",
+        "composedText": "Segmento curto",
+        "rolloverCount": 1,
+        "noticeCode": "segment_rollover",
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "partial_config_empty_uses_defaults",
+      "config": {},
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 0 },
+        { "type": "transcriptUpdate", "segmentText": "Ainda falando", "nowMs": 10000 },
+        { "type": "tick", "nowMs": 24000 }
+      ],
+      "expected": {
+        "phase": "capturing",
+        "accumulatedText": "",
+        "currentSegmentText": "Ainda falando",
+        "composedText": "Ainda falando",
+        "rolloverCount": 0,
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "stop_consolidates_and_reset_clears_all",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "bluetooth", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "Texto para manter", "nowMs": 2000 },
+        { "type": "stop" },
+        { "type": "reset" }
+      ],
+      "expected": {
+        "phase": "idle",
+        "micPermission": "undetermined",
+        "speechPermission": "undetermined",
+        "route": "builtIn",
+        "accumulatedText": "",
+        "currentSegmentText": "",
+        "composedText": "",
+        "rolloverCount": 0,
+        "needsSettings": false,
+        "fallbackToKeyboard": false,
+        "noticeCode": null,
+        "shouldAutoSend": false
+      }
+    },
+    {
+      "id": "empty_transcript_does_not_extend_silence_timeout",
+      "events": [
+        { "type": "startCapture", "mic": "authorized", "speech": "authorized", "route": "builtIn", "nowMs": 0 },
+        { "type": "transcriptUpdate", "segmentText": "Oi", "nowMs": 1000 },
+        { "type": "transcriptUpdate", "segmentText": "   ", "nowMs": 14000 },
+        { "type": "tick", "nowMs": 16000 }
+      ],
+      "expected": {
+        "phase": "idle",
+        "accumulatedText": "Oi",
+        "composedText": "Oi",
+        "noticeCode": "silence_timeout",
+        "shouldAutoSend": false
+      }
+    }
+  ]
+}
