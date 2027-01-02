@@ -10918,15 +10918,17 @@ kbd {
   padding: 0;
   transform: translateY(-50%);
   text-align: center;
-  border: 0;
+  /* It sits over the picture, which can be light or dark: a dark chip with a light rim reads on both. */
+  border: 1px solid rgba(var(--white-tint), 0.22);
   border-radius: 8px;
-  background: rgba(var(--white-tint), 0.08);
-  color: inherit;
+  background: rgba(12, 11, 10, 0.55);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  color: #f3efe8;
   font-size: 28px;
   cursor: pointer;
 }
 .lightbox__nav:hover {
-  background: rgba(var(--white-tint), 0.18);
+  background: rgba(12, 11, 10, 0.75);
 }
 .lightbox__nav--prev {
   left: 12px;
