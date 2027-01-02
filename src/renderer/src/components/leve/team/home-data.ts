@@ -5,7 +5,7 @@ import { L, locale } from '../../../../../shared/lang'
 import { approvalKinds } from '../../../../../shared/actions'
 import { covers } from '../../../../../shared/access'
 import type { Agent, Approval, Conversation, Message, Person, Routine } from '../../../../../shared/types'
-import { ago, askOf, clock, DAY, dayStart, eachList, type Call, type Done } from '../leve-data'
+import { ago, askOf, clock, dayStart, daysSince, eachList, type Call, type Done } from '../leve-data'
 import { handleOf, talksOf } from './talk-data'
 
 type Named = (id: string) => string
@@ -148,15 +148,15 @@ export function sinceWords(t: number, now: number): string {
 export function whenWords(t: number, now: number): string {
   const day = dayStart(t)
   if (day === dayStart(now)) return L('ui.leve.team.homeData.todayAtClock', { clock: clock(t) })
-  if (day === dayStart(now) - DAY) return L('ui.leve.team.homeData.yesterdayAtClock', { clock: clock(t) })
-  if (day === dayStart(now) + DAY) return L('ui.leve.team.homeData.tomorrowAtClock', { clock: clock(t) })
+  if (daysSince(t, now) === 1) return L('ui.leve.team.homeData.yesterdayAtClock', { clock: clock(t) })
+  if (daysSince(t, now) === -1) return L('ui.leve.team.homeData.tomorrowAtClock', { clock: clock(t) })
   return L('ui.leve.team.homeData.onShortdateAtClock', { shortDate: shortDate(t), clock: clock(t) })
 }
 
 // "sexta, 4/12": the day something lasts until.
 export function untilWords(t: number, now: number): string {
   if (dayStart(t) === dayStart(now)) return L('ui.leve.team.homeData.todayClock', { clock: clock(t) })
-  if (dayStart(t) === dayStart(now) + DAY) return L('ui.leve.team.homeData.tomorrow')
+  if (daysSince(t, now) === -1) return L('ui.leve.team.homeData.tomorrow')
   const weekday = new Date(t).toLocaleDateString(locale(), { weekday: 'long' }).replace('-feira', '')
   return `${weekday}, ${shortDate(t)}`
 }
