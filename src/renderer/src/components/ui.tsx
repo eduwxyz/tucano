@@ -441,8 +441,9 @@ export const shiftWeek = (week: number, n: number): number => {
 }
 // "26 de out a 1 de novembro", "19 a 25 de outubro"; "Oct 26 – Nov 1", "October 19 – 25"
 export function weekRange(week: number): string {
-  const last = new Date(shiftWeek(week, 1) - 86_400_000)
   const first = new Date(week)
+  const last = new Date(week)
+  last.setDate(last.getDate() + 6)
   const f = (d: Date, o: Intl.DateTimeFormatOptions): string => d.toLocaleDateString(locale(), o).replace('.', '')
   const sameMonth = first.getMonth() === last.getMonth()
   if (lang() === 'en') return sameMonth ? `${f(first, { month: 'long', day: 'numeric' })} – ${f(last, { day: 'numeric' })}` : `${f(first, { month: 'short', day: 'numeric' })} – ${f(last, { month: 'short', day: 'numeric' })}`
