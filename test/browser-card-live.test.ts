@@ -38,4 +38,11 @@ describe('the agent browser in the chat', () => {
     const plain = reply('m4', 'crier', 'working', 4, false)
     expect(liveBrowserOn(state([plain]), plain)).toBe(false)
   })
+
+  it('stays big on an older reply tried again, after a newer reply used the browser', () => {
+    const retried = reply('m1', 'crier', 'working', 1)
+    const newer = reply('m2', 'crier', 'done', 2)
+    const s = state([retried, newer])
+    expect([liveBrowserOn(s, retried), liveBrowserOn(s, newer)]).toEqual([true, false])
+  })
 })

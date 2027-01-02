@@ -382,7 +382,7 @@ interface ConversationIndex {
   replies: Map<string, Message[]> // a thread's first message → its replies
   working: Message[] // replies at work, and notes still pending
   waiting: Message[] // questions waiting on me
-  browser: Map<string, string> // an agent → its latest message that used the browser
+  browser: Map<string, string> // an agent → the reply that hosts its browser: one at work, else the latest that used it
   receipts: Message[]
   agentDone: boolean // some agent finished a reply here
   shown?: { from: number; list: Message[] }
@@ -396,7 +396,7 @@ function indexOf(list: Message[]): ConversationIndex {
   const had = indexes.get(list)
   if (had) return had
   const ix: ConversationIndex = { byId: new Map(), timeline: [], replies: new Map(), working: [], waiting: [], browser: new Map(), receipts: [], agentDone: false }
-  // In the order things were said (a reply when it ended), whoever is still working at the end.
+  // In the order things were said: a reply when it ended, one at work where it started.
   for (const m of asSaid(list)) {
     ix.byId.set(m.id, m)
     if (!m.threadId) ix.timeline.push(m)
@@ -410,7 +410,10 @@ function indexOf(list: Message[]): ConversationIndex {
     else if (status === 'waiting_input') ix.waiting.push(m)
     if (m.run?.receipt) ix.receipts.push(m)
     if (m.author.kind === 'agent') {
-      if (m.run?.browser) ix.browser.set(m.author.id, m.id)
+      if (m.run?.browser) {
+        const host = ix.byId.get(ix.browser.get(m.author.id) ?? '')
+        if (status === 'working' || host?.run?.status !== 'working') ix.browser.set(m.author.id, m.id)
+      }
       if (status === 'done') ix.agentDone = true
     }
   }

@@ -763,10 +763,10 @@ export interface Message {
 // started, since that's what decides what it had read: agents read each other in that order.
 export const saidAt = (m: Message): number => m.run?.endedAt ?? m.at
 
-// A conversation as people read it: in the order things were said, and whoever is still working at the end.
+// A conversation as people read it: in the order things were said. A reply at work stands where it started,
+// so a prompt sent after it stays below, not above.
 export function asSaid(messages: Message[]): Message[] {
-  const working = (m: Message): boolean => m.run?.status === 'working'
-  return [...messages.filter((m) => !working(m)).sort((a, b) => saidAt(a) - saidAt(b)), ...messages.filter(working).sort((a, b) => a.at - b.at)]
+  return [...messages].sort((a, b) => saidAt(a) - saidAt(b))
 }
 
 // A thread's own summary, kept on its first message. `until`: the `at` of the last message it covers.
