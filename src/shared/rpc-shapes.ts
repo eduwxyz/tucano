@@ -130,6 +130,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   confirmMemory: { id: 's' },
   decideMemory: { id: 's', accept: 'b' },
   forgetMemory: { id: 's', reason: 's?' },
+  undoMemory: { id: 's' },
   purgeMemory: { id: 's' },
   editSummary: { conversationId: 's', text: 's' },
   summarizeNow: { conversationId: 's' },

@@ -148,6 +148,7 @@ export const NEEDS: Record<Method, Need> = {
   confirmMemory: 'target',
   decideMemory: 'target',
   forgetMemory: 'target',
+  undoMemory: 'target',
   purgeMemory: 'target',
   saveRoutine: 'target',
   removeRoutine: 'target',

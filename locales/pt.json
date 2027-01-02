@@ -4459,6 +4459,7 @@
   "ui.conversation.followAlong2": "Acompanhar",
   "ui.conversation.forgotNMemories": "{n, plural, one {Memória esquecida} other {# memórias esquecidas}}",
   "ui.conversation.forgotten": "Esquecida",
+  "ui.conversation.forgottenOlderNotBack": "Esquecida. A que ela substituiu não voltou.",
   "ui.conversation.freshNew": "{fresh} nova{fresh, plural, =1 {} other {s}}",
   "ui.conversation.freshNew2": " · {fresh} nova{fresh, plural, =1 {} other {s}}",
   "ui.conversation.fromCacheCounts10": "Do cache (conta 10%)",

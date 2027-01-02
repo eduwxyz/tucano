@@ -71,6 +71,7 @@ export const COUNTED: Record<Method, boolean> = {
   confirmMemory: true,
   decideMemory: true,
   forgetMemory: true,
+  undoMemory: true,
   purgeMemory: true,
   saveRoutine: true,
   removeRoutine: true,
