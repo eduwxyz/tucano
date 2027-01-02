@@ -1,0 +1,353 @@
+{
+  "cases": [
+    {
+      "id": "pt_mic_opened",
+      "event": "micOpened",
+      "preferences": { "locale": "pt-BR" },
+      "expected": {
+        "event": "micOpened",
+        "haptic": "lightTap",
+        "earcon": "chimeStart",
+        "announcement": "Microfone aberto.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "en_mic_opened",
+      "event": "micOpened",
+      "preferences": { "locale": "en-US" },
+      "expected": {
+        "event": "micOpened",
+        "haptic": "lightTap",
+        "earcon": "chimeStart",
+        "announcement": "Microphone opened.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "pt_listening_started",
+      "event": "listeningStarted",
+      "preferences": { "locale": "pt-BR" },
+      "expected": {
+        "event": "listeningStarted",
+        "haptic": "selectionTick",
+        "earcon": "chimeStart",
+        "announcement": "Ouvindo você.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "en_listening_started",
+      "event": "listeningStarted",
+      "preferences": { "locale": "en-US" },
+      "expected": {
+        "event": "listeningStarted",
+        "haptic": "selectionTick",
+        "earcon": "chimeStart",
+        "announcement": "Listening.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "pt_agent_matched_with_name",
+      "event": "agentMatched",
+      "preferences": { "locale": "pt-BR" },
+      "context": { "agentName": "Atlas" },
+      "expected": {
+        "event": "agentMatched",
+        "haptic": "selectionTick",
+        "earcon": "chimeMatch",
+        "announcement": "Agente Atlas selecionado.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "en_agent_matched_with_name",
+      "event": "agentMatched",
+      "preferences": { "locale": "en-US" },
+      "context": { "agentName": "Atlas" },
+      "expected": {
+        "event": "agentMatched",
+        "haptic": "selectionTick",
+        "earcon": "chimeMatch",
+        "announcement": "Agent Atlas selected.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "pt_agent_ambiguous_with_count",
+      "event": "agentAmbiguous",
+      "preferences": { "locale": "pt-BR" },
+      "context": { "candidateCount": 3 },
+      "expected": {
+        "event": "agentAmbiguous",
+        "haptic": "warningPulse",
+        "earcon": "chimeAttention",
+        "announcement": "Encontrei 3 agentes parecidos. Escolha qual.",
+        "priority": "assertive",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "en_agent_ambiguous_with_count",
+      "event": "agentAmbiguous",
+      "preferences": { "locale": "en-US" },
+      "context": { "candidateCount": 2 },
+      "expected": {
+        "event": "agentAmbiguous",
+        "haptic": "warningPulse",
+        "earcon": "chimeAttention",
+        "announcement": "Found 2 matching agents. Please choose one.",
+        "priority": "assertive",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "pt_agent_switched",
+      "event": "agentSwitched",
+      "preferences": { "locale": "pt-BR" },
+      "context": { "agentName": "Nina" },
+      "expected": {
+        "event": "agentSwitched",
+        "haptic": "mediumTap",
+        "earcon": "chimeMatch",
+        "announcement": "Trocado para Nina.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "en_agent_switched",
+      "event": "agentSwitched",
+      "preferences": { "locale": "en-US" },
+      "context": { "agentName": "Nina" },
+      "expected": {
+        "event": "agentSwitched",
+        "haptic": "mediumTap",
+        "earcon": "chimeMatch",
+        "announcement": "Switched to Nina.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "pt_ready_to_send",
+      "event": "readyToSend",
+      "preferences": { "locale": "pt-BR" },
+      "context": { "agentName": "Lia" },
+      "expected": {
+        "event": "readyToSend",
+        "haptic": "mediumTap",
+        "earcon": "chimeReady",
+        "announcement": "Pronto para enviar para Lia.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "en_ready_to_send_high_risk",
+      "event": "readyToSend",
+      "preferences": { "locale": "en-US" },
+      "context": { "agentName": "Lia", "highRisk": true },
+      "expected": {
+        "event": "readyToSend",
+        "haptic": "warningPulse",
+        "earcon": "chimeAttention",
+        "announcement": "Ready to send sensitive action. Please confirm.",
+        "priority": "assertive",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "pt_sent",
+      "event": "sent",
+      "preferences": { "locale": "pt-BR" },
+      "expected": {
+        "event": "sent",
+        "haptic": "successDouble",
+        "earcon": "chimeSent",
+        "announcement": "Mensagem enviada.",
+        "priority": "polite",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "en_sent",
+      "event": "sent",
+      "preferences": { "locale": "en-US" },
+      "expected": {
+        "event": "sent",
+        "haptic": "successDouble",
+        "earcon": "chimeSent",
+        "announcement": "Message sent.",
+        "priority": "polite",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "pt_queued_offline",
+      "event": "queuedOffline",
+      "preferences": { "locale": "pt-BR" },
+      "expected": {
+        "event": "queuedOffline",
+        "haptic": "lightTap",
+        "earcon": "chimeQueued",
+        "announcement": "Sem conexão. Mensagem na fila.",
+        "priority": "polite",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "en_queued_offline",
+      "event": "queuedOffline",
+      "preferences": { "locale": "en-US" },
+      "expected": {
+        "event": "queuedOffline",
+        "haptic": "lightTap",
+        "earcon": "chimeQueued",
+        "announcement": "Offline. Message queued.",
+        "priority": "polite",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "pt_approval_required_lockscreen_safe",
+      "event": "approvalRequired",
+      "preferences": { "locale": "pt-BR", "lockscreenSafe": true },
+      "context": { "agentName": "Financeiro sk-1234567890abcdef" },
+      "expected": {
+        "event": "approvalRequired",
+        "haptic": "warningPulse",
+        "earcon": "chimeAttention",
+        "announcement": "Aprovação necessária no Tucano.",
+        "priority": "assertive",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "en_approval_required_lockscreen_safe",
+      "event": "approvalRequired",
+      "preferences": { "locale": "en-US", "lockscreenSafe": true },
+      "context": { "agentName": "Payroll secret=abcdef123456" },
+      "expected": {
+        "event": "approvalRequired",
+        "haptic": "warningPulse",
+        "earcon": "chimeAttention",
+        "announcement": "Approval needed in Tucano.",
+        "priority": "assertive",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "pt_interrupted",
+      "event": "interrupted",
+      "preferences": { "locale": "pt-BR" },
+      "expected": {
+        "event": "interrupted",
+        "haptic": "warningPulse",
+        "earcon": "chimeAttention",
+        "announcement": "Gravação pausada por interrupção.",
+        "priority": "assertive",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "en_interrupted",
+      "event": "interrupted",
+      "preferences": { "locale": "en-US" },
+      "expected": {
+        "event": "interrupted",
+        "haptic": "warningPulse",
+        "earcon": "chimeAttention",
+        "announcement": "Recording paused due to interruption.",
+        "priority": "assertive",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "pt_error",
+      "event": "error",
+      "preferences": { "locale": "pt-BR" },
+      "expected": {
+        "event": "error",
+        "haptic": "errorTriple",
+        "earcon": "chimeError",
+        "announcement": "Não foi possível concluir o comando de voz.",
+        "priority": "assertive",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "en_cancelled",
+      "event": "cancelled",
+      "preferences": { "locale": "en-US" },
+      "expected": {
+        "event": "cancelled",
+        "haptic": "lightTap",
+        "earcon": "chimeCancel",
+        "announcement": "Cancelled.",
+        "priority": "polite",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "haptics_disabled",
+      "event": "sent",
+      "preferences": { "hapticsEnabled": false },
+      "expected": {
+        "event": "sent",
+        "haptic": "none",
+        "earcon": "chimeSent",
+        "announcement": "Mensagem enviada.",
+        "priority": "polite",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "sound_disabled_and_silent_mode",
+      "event": "readyToSend",
+      "preferences": { "soundEnabled": false, "silentMode": true, "reduceMotion": true },
+      "expected": {
+        "event": "readyToSend",
+        "haptic": "mediumTap",
+        "earcon": "none",
+        "announcement": "Pronto para enviar.",
+        "priority": "polite",
+        "visualPulse": false
+      }
+    },
+    {
+      "id": "lockscreen_safe_agent_secret_bidi_injection",
+      "event": "agentMatched",
+      "preferences": { "locale": "pt-BR", "lockscreenSafe": true },
+      "context": { "agentName": "\u202EAtlas\u0007 sk-1234567890abcdef" },
+      "expected": {
+        "event": "agentMatched",
+        "haptic": "selectionTick",
+        "earcon": "chimeMatch",
+        "announcement": "Agente selecionado.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    },
+    {
+      "id": "partial_preferences_empty_uses_defaults",
+      "event": "micOpened",
+      "preferences": {},
+      "expected": {
+        "event": "micOpened",
+        "haptic": "lightTap",
+        "earcon": "chimeStart",
+        "announcement": "Microfone aberto.",
+        "priority": "polite",
+        "visualPulse": true
+      }
+    }
+  ]
+}
