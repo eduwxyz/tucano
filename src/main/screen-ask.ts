@@ -15,6 +15,8 @@ import { HelperError, ScreenHelper, type HelperWin, type Hit, type Reading, type
 export { HOTKEYS }
 
 const SETTLE = 220 // with something clicked already, the light goes to another thing only when the pointer rests on it
+const WARM = 4000 // after the start, for the balloon's page to be made
+const SAME = 12 // a reading this close to what was pointed at is the same thing: the balloon stays where it landed
 const WATCH = 600 // how often what was clicked is looked at again, while its ring shows
 const ORANGE = '#d9581a'
 const MAX_IMAGE = 1800 // the window's picture, at most this wide or tall
@@ -56,6 +58,7 @@ export class ScreenAsk {
   private area: Rect = { x: 0, y: 0, w: 0, h: 0 }
   private card = { w: CARD, h: 60 }
   private busy = false // the balloon has an answer on its way, or a question for the person
+  private leaving: NodeJS.Timeout | undefined
   private mini = false // only the agent's face, in the corner, while the person goes on with something else
   private sized: (() => void) | undefined
   private icons = new Map<string, string>()
@@ -108,7 +111,7 @@ export class ScreenAsk {
     const fallback: ScreenPrefs = { on: process.platform !== 'win32', hotkey: DEFAULT_HOTKEY }
     try {
       const p = JSON.parse(readFileSync(this.deps.prefsFile, 'utf8')) as Partial<ScreenPrefs>
-      return { on: p.on ?? fallback.on, hotkey: p.hotkey && HOTKEYS.includes(p.hotkey) ? p.hotkey : fallback.hotkey, ...(p.recordingLater ? { recordingLater: true } : {}) }
+      return { on: p.on ?? fallback.on, hotkey: p.hotkey && HOTKEYS.includes(p.hotkey) ? p.hotkey : fallback.hotkey, ...(p.recordingLater ? { recordingLater: true } : {}), ...(p.used ? { used: true } : {}) }
     } catch {
       return fallback
     }
@@ -199,6 +202,13 @@ export class ScreenAsk {
       if (this.error) console.error('[screen] start', this.error)
     }
     this.tell()
+    // Whoever uses it finds the balloon already made (the first one took a third of a second); nobody else pays for its page.
+    if (this.started && p.used) setTimeout(() => this.started && this.ensureBar(), WARM).unref?.()
+  }
+
+  private ensureBar(): BrowserWindow {
+    if (!this.bar || this.bar.isDestroyed()) this.bar = this.createBar()
+    return this.bar
   }
 
   // The program's points and the app's: the same on a Mac; physical pixels on Windows and X11.
@@ -512,7 +522,7 @@ export class ScreenAsk {
       if (update && !whole && point && pointDip && this.pointing) {
         const box = el ?? win
         const now = this.target?.box
-        if (box && (!now || this.target?.at.x !== point.x || this.target.at.y !== point.y || Math.abs(box.x - now.x) > 3 || Math.abs(box.y - now.y) > 3 || Math.abs(box.w - now.w) > 3 || Math.abs(box.h - now.h) > 3)) this.land(box, point, pointDip)
+        if (box && (!now || this.target?.at.x !== point.x || this.target.at.y !== point.y || [box.x - now.x, box.y - now.y, box.w - now.w, box.h - now.h].some((d) => Math.abs(d) > SAME))) this.land(box, point, pointDip)
       }
       const outline = shot && el && win ? clampRect({ x: (el.x - shot.origin.x) * shot.k, y: (el.y - shot.origin.y) * shot.k, w: el.w * shot.k, h: el.h * shot.k }, shot.image.getSize()) : undefined
       const context = this.contextOf(reading)
@@ -625,12 +635,7 @@ export class ScreenAsk {
     })
     win.setAlwaysOnTop(true, 'screen-saver', 1) // over the light, which is over everything else
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-    win.on('blur', () => {
-      if (win.webContents.isDevToolsOpened() || this.capturing || this.mini) return
-      // The person went on with something else: an answer on its way waits for them in the corner.
-      if (this.busy) this.shrink()
-      else this.hideBar()
-    })
+    win.on('blur', () => this.left())
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) void shell.openExternal(url)
       return { action: 'deny' }
@@ -647,9 +652,10 @@ export class ScreenAsk {
   }
 
   private async showBar(display: Display, payload: AskPayload): Promise<void> {
-    if (!this.bar || this.bar.isDestroyed()) this.bar = this.createBar()
+    const bar = this.ensureBar()
     await this.barReady
-    const bar = this.bar
+    const prefs = this.prefs()
+    if (!prefs.used) writeFileSync(this.deps.prefsFile, JSON.stringify({ ...prefs, used: true }))
     this.target = undefined
     this.busy = false
     this.mini = false
@@ -690,7 +696,14 @@ export class ScreenAsk {
     if (b.x !== next.x || b.y !== next.y || b.width !== next.width || b.height !== next.height) bar.setBounds(next)
   }
 
+  // The person went on with something else: an answer on its way waits for them in the corner.
+  private left(): void {
+    if (!this.barVisible() || this.bar!.webContents.isDevToolsOpened() || this.capturing || this.mini) return
+    if (this.busy) this.shrink()
+    else this.hideBar()
+  }
   private shrink(): void {
+    clearInterval(this.leaving)
     this.mini = true
     this.hideOverlays()
     this.bar?.webContents.send('ask:mini', true)
@@ -703,6 +716,14 @@ export class ScreenAsk {
     bar.webContents.send('ask:mini', false)
     bar.focus()
     bar.webContents.focus()
+    // A Mac says nothing when a panel that came back from the corner loses the focus: it is looked at.
+    let had = false
+    clearInterval(this.leaving)
+    this.leaving = setInterval(() => {
+      if (!this.barVisible()) return clearInterval(this.leaving)
+      if (bar.isFocused()) had = true
+      else if (had) this.left()
+    }, 150)
   }
 
   private barVisible(): boolean {
@@ -710,6 +731,7 @@ export class ScreenAsk {
   }
 
   private hideBar(): void {
+    clearInterval(this.leaving)
     this.stopPointing()
     this.target = undefined
     this.busy = false

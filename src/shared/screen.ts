@@ -10,6 +10,7 @@ export const DEFAULT_HOTKEY: ScreenHotkey = 'ctrl+space'
 export interface ScreenPrefs {
   on: boolean
   hotkey: ScreenHotkey
+  used?: boolean // opened at least once: its window is made ahead
   recordingLater?: boolean // macOS: "not now" to the window's picture, in the balloon
 }
 
@@ -142,9 +143,9 @@ export function suggestionsFor(s: ScreenContext): Suggestion[] {
 
 // A text the agent wrote for the field that was clicked: alone in one block (src/core/context.ts asks for
 // it that way), so a button can put it there. With none, or more than one, the answer is only read.
-export function splitDraft(answer: string): { before: string; draft: string; after: string } | undefined {
-  const blocks = [...answer.matchAll(/^```[^\n`]*\n([\s\S]*?)\n?```[ \t]*$/gm)]
-  if (blocks.length !== 1 || !blocks[0]![1]!.trim()) return undefined
+export function splitDraft(answer: string): { before: string; draft: string; after: string; code?: true } | undefined {
+  const blocks = [...answer.matchAll(/^```([^\n`]*)\n([\s\S]*?)\n?```[ \t]*$/gm)]
+  if (blocks.length !== 1 || !blocks[0]![2]!.trim()) return undefined
   const b = blocks[0]!
-  return { before: answer.slice(0, b.index).trim(), draft: b[1]!, after: answer.slice(b.index + b[0].length).trim() }
+  return { before: answer.slice(0, b.index).trim(), draft: b[2]!, after: answer.slice(b.index + b[0].length).trim(), ...(/^(|te?xt|plaintext|markdown|md)$/i.test(b[1]!.trim()) ? {} : { code: true as const }) }
 }

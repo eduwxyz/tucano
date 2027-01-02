@@ -3186,6 +3186,15 @@ function cleanScreen(s: ScreenContext): ScreenContext {
 // far (deltas never reach the database): the bar reads it with screenAnswer.
 const screenAsked = new Set<string>()
 const screenStreams = new Map<string, string>()
+// The ones that never got to the DM, and why: the balloon says so instead of waiting.
+const screenLost = new Map<string, string>()
+function sendFromScreen(id: string, sent: Promise<unknown>, what: string): void {
+  screenAsked.add(id)
+  bg(sent.catch((e: unknown) => {
+    screenLost.set(id, e instanceof Error ? e.message : String(e))
+    throw e
+  }), what)
+}
 function followScreen(event: CoreEvent): void {
   if (event.type === 'message') {
     const replyTo = event.message.run?.replyTo
@@ -4077,8 +4086,7 @@ const api: Handlers = {
       const agent = candidates.find((a) => a.id === agentId)
       if (!agent || dmFor(ctx, agent.id) !== first.conversationId) throw new Error(L('core.index.thatAgentNoLongerExists'))
       const id = randomUUID()
-      screenAsked.add(id)
-      bg(runner.send(first.conversationId, body, [], undefined, ctx.person.id, { id }), 'screenAsk')
+      sendFromScreen(id, runner.send(first.conversationId, body, [], undefined, ctx.person.id, { id }), 'screenAsk')
       usageAction(ctx.person.id, 'message', placeOf(first.conversationId), [])
       return { messageId: id, conversationId: first.conversationId, agentId: agent.id }
     }
@@ -4100,8 +4108,7 @@ const api: Handlers = {
       reason = picked.reason || undefined
     }
     const conversationId = dmFor(ctx, agent.id)
-    screenAsked.add(messageId)
-    bg(runner.send(conversationId, body, image ? [image] : [], undefined, ctx.person.id, { id: messageId, screen: context }), 'screenAsk')
+    sendFromScreen(messageId, runner.send(conversationId, body, image ? [image] : [], undefined, ctx.person.id, { id: messageId, screen: context }), 'screenAsk')
     usageAction(ctx.person.id, 'message', placeOf(conversationId), image ? [image] : [])
     return { messageId, conversationId, agentId: agent.id, ...(reason ? { reason } : {}) }
   },
@@ -4131,13 +4138,13 @@ const api: Handlers = {
     emit({ type: 'messages_removed', conversationId: from, ids: gone, artifacts: artifacts.map((a) => a.id) })
     const id = randomUUID()
     const conversationId = dmFor(ctx, agent.id)
-    screenAsked.add(id)
-    bg(runner.send(conversationId, m.text, images, undefined, ctx.person.id, { id, screen: m.screen }), 'screenMove')
+    sendFromScreen(id, runner.send(conversationId, m.text, images, undefined, ctx.person.id, { id, screen: m.screen }), 'screenMove')
     return { messageId: id, conversationId, agentId: agent.id }
   },
   screenAnswer: ({ messageId }, ctx) => {
     const m = db.message(messageId)
-    if (!m) return { state: 'waiting', text: '' }
+    const lost = screenLost.get(messageId)
+    if (!m) return lost !== undefined ? { state: 'failed', text: '', error: lost } : { state: 'waiting', text: '' }
     reachMessage(ctx, messageId)
     const recent = db.recentMessages(m.conversationId, 50).filter((r) => r.author.kind === 'agent')
     let reply = recent.filter((r) => r.run?.replyTo === m.id).at(-1)
@@ -4148,7 +4155,7 @@ const api: Handlers = {
       if (next) reply = next
     }
     const run = reply?.run
-    if (!reply || !run) return { state: 'waiting', text: '' }
+    if (!reply || !run) return lost !== undefined ? { state: 'failed', text: '', error: lost } : { state: 'waiting', text: '' }
     const asked = run.approvalId ? db.approval(run.approvalId) : undefined
     // Decided: the call is being made, and the reply that goes on from it hasn't started yet.
     if (asked && asked.state !== 'pending' && run.status !== 'working' && asked.decidedAt && Date.now() - asked.decidedAt < 120_000 && (run.status === 'done' || run.status === 'waiting_approval')) return { state: 'working', text: '' }
@@ -4163,7 +4170,7 @@ const api: Handlers = {
       const approval = asked && people.canDecide(ctx.person, asked) && people.canSeeApproval(ctx.person, asked) ? screenApproval(asked) : undefined
       return { state: 'asking', text: reply.text || (approval ? '' : L('core.index.screenWaitsApproval')), ...(approval ? { approval } : { inApp: true as const }) }
     }
-    if (run.status === 'failed' || run.status === 'interrupted' || run.status === 'limit_reached') return { state: 'failed', text: reply.text, error: run.error ?? L('core.index.screenAnswerFailed') }
+    if (run.status === 'failed' || run.status === 'interrupted' || run.status === 'limit_reached') return { state: 'failed', text: reply.text, error: run.error ?? (run.status === 'limit_reached' && reply.text ? '' : L('core.index.screenAnswerFailed')) }
     return { state: 'done', text: reply.text }
   },
 

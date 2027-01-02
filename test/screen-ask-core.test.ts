@@ -102,6 +102,17 @@ describe('a question from the screen', () => {
     expect(await err(ana.call('screenAsk', { text: 'oi', screen, agentId: nina.id, followUp: more.messageId }))).toMatch(/mensagem|message/i)
   })
 
+  it('says it failed when the agent could not even start, instead of waiting', async () => {
+    const agent = (await snap()).agents.find((a) => a.id === nina.id)!
+    await ana.call('saveAgent', { agent: { ...agent, limit: 1 }, channelIds: [] }) // what she already used is past it
+    const r = await ana.call<ScreenAsked>('screenAsk', { text: 'o que é isso?', screen, agentId: nina.id })
+    let answer: ScreenAnswer = { state: 'waiting', text: '' }
+    await until(async () => (answer = await ana.call<ScreenAnswer>('screenAnswer', { messageId: r.messageId })).state === 'failed')
+    expect(answer.text + answer.error).not.toBe('')
+    expect((await snap()).messages.find((m) => m.run?.replyTo === r.messageId)?.run?.status).toBe('limit_reached')
+    await ana.call('saveAgent', { agent, channelIds: [] })
+  })
+
   it('always lands somewhere when nobody is named', async () => {
     const r = await ana.call<ScreenAsked>('screenAsk', { text: 'o que é isso?', screen: { app: 'Finder' } })
     expect((await ana.call<ScreenAgent[]>('screenAgents')).some((a) => a.id === r.agentId)).toBe(true)

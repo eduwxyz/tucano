@@ -148,7 +148,7 @@ function Allow({ approval, onDecide }: { approval: ScreenApproval; onDecide: (ye
 
 // A text written for the field that was clicked: it goes there in the place of what it held, or to the clipboard
 // where a program doesn't take it.
-function Draft({ text, empty }: { text: string; empty: boolean }): ReactNode {
+function Draft({ text, empty, field }: { text: string; empty: boolean; field: boolean }): ReactNode {
   const [said, setSaid] = useState<{ text: string; undo?: boolean }>()
   const put = async (): Promise<void> => {
     if (await api.write(text)) return setSaid({ text: L('ui.ask.textPut'), undo: true })
@@ -169,8 +169,8 @@ function Draft({ text, empty }: { text: string; empty: boolean }): ReactNode {
         </div>
       ) : (
         <div className="ask-acts">
-          <button type="button" className="ask-yes" onClick={ownClick(() => void put())}>{empty ? L('ui.ask.putTextEmpty') : L('ui.ask.putText')}</button>
-          <button type="button" onClick={() => (api.copy(text), setSaid({ text: L('ui.ask.copied') }))}>{L('ui.ask.copy')}</button>
+          {field && <button type="button" className="ask-yes" onClick={ownClick(() => void put())}>{empty ? L('ui.ask.putTextEmpty') : L('ui.ask.putText')}</button>}
+          <button type="button" className={field ? undefined : 'ask-yes'} onClick={() => (api.copy(text), setSaid({ text: L('ui.ask.copied') }))}>{L('ui.ask.copy')}</button>
         </div>
       )}
     </>
@@ -485,7 +485,9 @@ export function Ask(): ReactNode {
           {turns.map((t, i) => {
             const a = t.answer
             const live = i === turns.length - 1
-            const draft = a?.state === 'done' && el?.editable ? splitDraft(a.text) : undefined
+            // A text ready to use: for the field that was clicked, or to copy. Code stays code.
+            const split = a?.state === 'done' ? splitDraft(a.text) : undefined
+            const draft = el?.editable || !split?.code ? split : undefined
             return (
               <div key={i} className="ask-turn">
                 <div className="ask-q">
@@ -499,7 +501,7 @@ export function Ask(): ReactNode {
                 {draft ? (
                   <>
                     {draft.before && <div className="ask-say"><Words>{draft.before}</Words></div>}
-                    <Draft key={draft.draft} text={draft.draft} empty={!(el?.value ?? '').trim()} />
+                    <Draft key={draft.draft} text={draft.draft} field={!!el?.editable} empty={!(el?.value ?? '').trim()} />
                     {draft.after && <div className="ask-say"><Words>{draft.after}</Words></div>}
                   </>
                 ) : (

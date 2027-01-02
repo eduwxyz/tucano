@@ -2610,8 +2610,9 @@ export class Runner {
     const attempt = opts.existing ? { startedAt: started } : {}
     // Trying again doesn't stop what the reply had left running: its line stays, and its end still calls the agent back.
     const left = (opts.existing?.run?.background ?? []).filter((b) => carried.length || b.state === 'running')
-    const again: Partial<Run> = { ...attempt, ...(left.length ? { background: left } : {}), ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
     const replyTo = opts.trigger ?? opts.replyTo ?? opts.existing?.run?.replyTo
+    // A reply that ends before it starts (no login, no tokens left) says what it answers too: the balloon on screen waits on it.
+    const again: Partial<Run> = { ...attempt, ...(replyTo ? { replyTo } : {}), ...(left.length ? { background: left } : {}), ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
     // The job this reply is part of: handed along (a hand-off, a request, what came back), kept on a retry, or
     // set off by the message it answers. One with none starts its own (a routine's run, an approval's outcome).
     const jobId = opts.job ?? opts.existing?.run?.job ?? replyTo ?? msg.id

@@ -60,7 +60,8 @@ describe('what it offers first', () => {
 describe('a text for the field', () => {
   it('is the one block of the answer', () => {
     expect(splitDraft('Ficou assim:\n\n```\nCafé de sábado.\nPeça até sexta.\n```\n\nQuer mais curto?')).toEqual({ before: 'Ficou assim:', draft: 'Café de sábado.\nPeça até sexta.', after: 'Quer mais curto?' })
-    expect(splitDraft('```text\noi\n```')?.draft).toBe('oi')
+    expect(splitDraft('```text\noi\n```')).toEqual({ before: '', draft: 'oi', after: '' })
+    expect(splitDraft('```sh\nls\n```')).toMatchObject({ draft: 'ls', code: true })
   })
   it('is none with no block, two, an empty one, or one still being written', () => {
     for (const t of ['só texto', '```\na\n```\n\n```\nb\n```', '```\n\n```', '```\npela metade']) expect(splitDraft(t), t).toBeUndefined()
