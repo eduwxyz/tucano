@@ -189,7 +189,7 @@ func elemJSON(_ el: AXUIElement, _ r: CGRect) -> [String: Any] {
   let value = str(el, kAXValueAttribute)
   let name = str(el, kAXTitleAttribute) ?? str(el, kAXDescriptionAttribute) ?? (role == "AXStaticText" ? value : nil) ?? str(el, kAXHelpAttribute)
   if let n = name { m["name"] = clip(n, 300) }
-  if let v = value, role != "AXStaticText" || name != v { m["value"] = clip(v, maxValue) }
+  if let v = value, role != "AXStaticText" || name != v { m["value"] = clip(shownText(el, v), maxValue) }
   return m
 }
 
@@ -450,8 +450,20 @@ func find(_ root: AXUIElement, role: String, budget: Int) -> AXUIElement? {
   return nil
 }
 
-// The window's visible text in reading order, a line per element.
-func textOf(_ root: AXUIElement, deadline: Date) -> String {
+// What a long text shows now: a terminal's or a document's value is all of it, from its first line.
+func shownText(_ el: AXUIElement, _ value: String) -> String {
+  guard value.count > maxValue, let r = attr(el, kAXVisibleCharacterRangeAttribute), CFGetTypeID(r) == AXValueGetTypeID() else { return value }
+  var range = CFRange()
+  guard AXValueGetValue(r as! AXValue, .cfRange, &range), range.length > 0 else { return value }
+  var out: CFTypeRef?
+  guard AXUIElementCopyParameterizedAttributeValue(el, kAXStringForRangeParameterizedAttribute as CFString, r, &out) == .success, let t = out as? String, !t.isEmpty else { return value }
+  return t
+}
+
+// The window's visible text in reading order, a line per element. What is scrolled out of `view` is
+// skipped, or a long page would fill the text with its top and never get to what was clicked. Chromium
+// squeezes those against the edge, 0 or 1 point thin, instead of saying where they are.
+func textOf(_ root: AXUIElement, view: CGRect, deadline: Date) -> String {
   var lines: [String] = []
   var total = 0
   var last = ""
@@ -462,25 +474,36 @@ func textOf(_ root: AXUIElement, deadline: Date) -> String {
     lines.append(s)
     total += s.count + 1
   }
-  func walk(_ e: AXUIElement, _ depth: Int) {
-    if total >= maxText || visited >= 6000 || depth > 60 || Date() > deadline { return }
+  func away(_ position: AnyObject, _ size: AnyObject) -> Bool {
+    guard !view.isEmpty, CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return false }
+    var o = CGPoint.zero
+    var s = CGSize.zero
+    guard AXValueGetValue(position as! AXValue, .cgPoint, &o), AXValueGetValue(size as! AXValue, .cgSize, &s) else { return false }
+    return min(s.width, s.height) <= 1 || !CGRect(origin: o, size: s).intersects(view)
+  }
+  // `out`: how many holders in a row were off screen. One may still hold something on it (a box as
+  // tall as the window, with a longer page inside), so it stops only after a few.
+  func walk(_ e: AXUIElement, _ depth: Int, _ out: Int = 0) {
+    if total >= maxText || visited >= 20000 || depth > 60 || Date() > deadline { return }
     visited += 1
-    let names = ["AXRole", "AXValue", "AXTitle", "AXDescription", "AXChildren"] as CFArray
+    let names = ["AXRole", "AXValue", "AXTitle", "AXDescription", "AXChildren", "AXPosition", "AXSize"] as CFArray
     var values: CFArray?
-    guard AXUIElementCopyMultipleAttributeValues(e, names, [], &values) == .success, let v = values as? [AnyObject], v.count == 5 else { return }
+    guard AXUIElementCopyMultipleAttributeValues(e, names, [], &values) == .success, let v = values as? [AnyObject], v.count == 7 else { return }
+    let hidden = depth > 0 && away(v[5], v[6])
+    if hidden && out >= 3 { return }
     let role = v[0] as? String ?? ""
     let value = v[1] as? String
     let title = v[2] as? String
     let desc = v[3] as? String
-    switch role {
+    switch hidden ? "" : role {
     case "AXStaticText": add(value ?? title ?? desc)
-    case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": add(value)
+    case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": add(value.map { shownText(e, $0) })
     case "AXHeading", "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXMenuButton", "AXPopUpButton", "AXTab":
       if (v[4] as? [AXUIElement])?.isEmpty ?? true { add(title ?? desc ?? value) }
     case "AXImage": add(desc.map { "[\($0)]" })
     default: break
     }
-    for c in (v[4] as? [AXUIElement]) ?? [] { walk(c, depth + 1) }
+    for c in (v[4] as? [AXUIElement]) ?? [] { walk(c, depth + 1, hidden ? out + 1 : 0) }
   }
   walk(root, 0)
   return clip(lines.joined(separator: "\n"), maxText)
@@ -520,7 +543,7 @@ func read(_ p: CGPoint?, quick: Bool = false) -> [String: Any] {
   if let u = urlFrom(el, window: axw) { m["url"] = u }
   let area = m["url"] != nil ? axw.flatMap { find($0, role: "AXWebArea", budget: 400) } : nil
   if let root = area ?? axw ?? (attr(appElement(win.pid), kAXFocusedWindowAttribute).map { $0 as! AXUIElement }) {
-    let t = textOf(root, deadline: deadline)
+    let t = textOf(root, view: win.bounds, deadline: deadline)
     if !t.isEmpty { m["text"] = t }
   }
   return m
