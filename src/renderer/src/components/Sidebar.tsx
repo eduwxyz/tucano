@@ -863,9 +863,9 @@ function WorkingDots({ working }: { working: boolean }): ReactNode {
 }
 
 // The agent's role, in grey after its name (cut with an ellipsis, in full on hover). With a team and
-// someone else's agent, the hover says whose it is.
+// someone else's agent, the hover says whose it is. The ellipsis is of the element inside (styles.css).
 function RoleMeta({ role, owner }: { role: string; owner?: string }): ReactNode {
-  return <span className="nav-item__meta nav-item__role" title={owner ? L('ui.sidebar.ownerS', { hasRole: !!role, role, owner }) : role}>{role}</span>
+  return <span className="nav-item__meta nav-item__role" title={owner ? L('ui.sidebar.ownerS', { hasRole: !!role, role, owner }) : role}><span>{role}</span></span>
 }
 
 // How the work the person hasn't seen yet ended there: the agent's last reply in a conversation with something
@@ -896,8 +896,10 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
     <>
       <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread && !working ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={FACE_SIZE} busy={working} asks={attention} />
-        <span className="nav-item__label">{agent.name}</span>
-        {ended ? <span className="nav-item__meta nav-item__ended">{ended === 'stopped' ? L('ui.sidebar.stoppedHalfway') : L('ui.sidebar.finished')}</span> : <RoleMeta role={agent.role} owner={owner} />}
+        <span className="agent-row__words">
+          <span className="nav-item__label" title={agent.name}>{agent.name}</span>
+          {ended ? <span className="nav-item__meta nav-item__ended">{ended === 'stopped' ? L('ui.sidebar.stoppedHalfway') : L('ui.sidebar.finished')}</span> : <RoleMeta role={agent.role} owner={owner} />}
+        </span>
         {agent.specialty?.state === 'studying' && <span className="nav-item__studying">{L('ui.specialty.studying')}</span>}
         {pct !== undefined && pct >= 0.8 && <span className={`dot ${pct >= 1 ? 'dot--danger' : 'dot--warn'}`} title={pct >= 1 ? L('ui.sidebar.hitTheMonthlyLimit') : L('ui.sidebar.over80OfTheLimitUsed')} />}
         {waits > 0 ? <WaitingPill count={waits} title={waiting} /> : <WorkingDots working={working} />}

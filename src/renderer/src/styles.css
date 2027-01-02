@@ -17417,15 +17417,35 @@ button.agent-card__now:hover {
   position: relative;
 }
 
+/* What the marks and the gear leave, for the name and the role to share. Were the role's part of the whole row, in a
+   narrow bar it could take all of the name's and push the marks out. */
+.agent-row__words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
 .agent-row .nav-item__label {
   flex: 0 1 auto;
   min-width: 0;
 }
+/* It takes the room the name leaves. Beside a long name it keeps its words whole, up to a third or so of what they share,
+   once the name has its first letters: `min-width: auto` is the smaller of the two, its words or `width`. An item that
+   hides what doesn't fit has no such minimum, so the ellipsis is of an element inside it. */
 .agent-row .nav-item__role {
   flex: 1 1 0;
+  width: min(35%, 100% - 50px);
+  min-width: auto;
   max-width: none;
+  overflow: visible;
   text-align: right;
   font-size: 12px;
+}
+.agent-row .nav-item__role > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .agent-row:hover > .nav-item:not(.is-active) {
   background: var(--hover);

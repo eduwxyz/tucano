@@ -380,20 +380,26 @@ button.in-room__row:is(:hover, [aria-expanded='true']) {
   flex: none;
 }
 .in-room__name {
-  flex: none;
-  max-width: 100%;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* It takes the room the name leaves. Beside a long name it keeps its words whole, up to nearly a third of the row:
+   `min-width: auto` is the smaller of the two, its words or `width`. The words end in the ellipsis in an element of
+   their own, since a flex item that hides what doesn't fit has no such minimum, and a long name would leave it nothing. */
 .in-room__role {
   flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
+  width: 30%;
+  min-width: auto;
   color: var(--text-3);
   font-size: 12.5px;
   text-align: right;
+}
+.in-room__role > span {
+  display: block;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -108,8 +108,8 @@ describe("an agent's row in the sidebar", () => {
 
   it('keeps the unread count after the role, with the name in bold', async () => {
     await render({ agents: [agent({})], conversations: [dm({ unread: 3 })] })
-    const parts = [...row('Lia').children].map((x) => x.className)
-    expect(parts.indexOf('nav-item__meta nav-item__role')).toBeLessThan(parts.findIndex((c) => c.includes('badge')))
+    const parts = [...row('Lia').querySelectorAll('.nav-item__role, .badge')].map((x) => x.className.split(' ')[0])
+    expect(parts).toStrictEqual(['nav-item__meta', 'badge'])
     expect(row('Lia').querySelector('.badge')!.textContent).toBe('3')
     expect(row('Lia').className).toContain('is-unread')
   })
