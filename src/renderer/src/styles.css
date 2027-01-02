@@ -16820,7 +16820,13 @@ button.agent-card__now:hover {
 .bd .bd-add input:focus,
 .bd .bd-add input:focus-visible,
 .bd .bd-field input:focus,
-.bd .bd-field input:focus-visible { outline: none; box-shadow: none; border: 0; }
+.bd .bd-field input:focus-visible,
+.bd .bd-composer textarea:focus,
+.bd .bd-composer textarea:focus-visible { outline: none; box-shadow: none; border: 0; }
+/* A to-do's fields are their own box: they keep the ring and the corners they draw. */
+.bd .bd-form input:focus-visible,
+.bd .bd-form textarea:focus-visible,
+.bd .bd-form select:focus-visible { outline: none; border-radius: 11px; }
 
 /* ---------- debloat: routines in the conversation ---------- */
 /* Who runs on this computer, said once in the conversation's header instead of on every message. */
