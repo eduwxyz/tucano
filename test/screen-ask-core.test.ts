@@ -187,6 +187,19 @@ describe('what the agent reads', () => {
     expect(screenBlock(screen, false)).not.toContain('Pedro: e o reembolso?')
     expect(screenBlock({ app: 'Finder' }, true)).toMatch(/janela toda|whole window/)
   })
+  it('is told when it got only an area, and never that the whole window was meant', () => {
+    const area = screenBlock({ app: 'Figma', area: true, text: 'Plano anual' }, true)
+    expect(area).toMatch(/só ela|only that area/)
+    expect(area).toContain('Plano anual')
+    expect(area).not.toMatch(/janela toda|whole window/)
+    expect(screenBlock({ app: 'Figma', area: true, text: 'Plano anual' }, false)).not.toContain('Plano anual')
+  })
+  it('keeps the area on the message, without what was clicked before', async () => {
+    const r = await ana.call<ScreenAsked>('screenAsk', { text: '@nina e isto?', screen: { ...screen, area: true } })
+    await until(async () => (await snap()).messages.some((m) => m.id === r.messageId))
+    const { element: _, ...rest } = screen
+    expect((await snap()).messages.find((m) => m.id === r.messageId)!.screen).toEqual({ ...rest, area: true })
+  })
   it('is told where to put a text, only when the field takes one', () => {
     const field = { role: 'field', value: 'Temos cestas.' }
     expect(screenBlock({ app: 'Notes', element: { ...field, editable: true } }, true)).toContain('```')

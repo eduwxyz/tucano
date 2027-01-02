@@ -13,7 +13,7 @@ export type Hit = { window?: HelperWin; element?: HelperElem; own?: boolean }
 export type Reading = Hit & { url?: string; text?: string }
 export type Started = { platform: 'mac' | 'windows' | 'x11' | 'wayland'; units: 'points' | 'pixels'; canPick: boolean }
 
-export type HelperEvent = { event: 'ready'; version: string } | { event: 'trigger' } | { event: 'pick'; x: number; y: number } | { event: 'error'; message: string }
+export type HelperEvent = { event: 'ready'; version: string } | { event: 'trigger' } | { event: 'press' | 'release'; x: number; y: number } | { event: 'error'; message: string }
 
 export class HelperError extends Error {
   constructor(

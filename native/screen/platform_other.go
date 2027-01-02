@@ -15,7 +15,7 @@ func (unsupported) Stop()                        {}
 func (unsupported) Pointing(bool) error          { return errCode("unsupported", "unsupported") }
 func (unsupported) Permissions() map[string]bool { return map[string]bool{"accessibility": false} }
 func (unsupported) At(Point) (*Hit, error)       { return nil, errCode("unsupported", "unsupported") }
-func (unsupported) Read(*Point, bool) (*Reading, error) {
+func (unsupported) Read(*Point, *Rect, bool) (*Reading, error) {
 	return nil, errCode("unsupported", "unsupported")
 }
 func (unsupported) Screenshot() (string, error) { return "", errCode("unsupported", "unsupported") }

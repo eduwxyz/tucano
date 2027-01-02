@@ -8,7 +8,7 @@ import { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, type IpcMainEv
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { L, lang } from '../shared/lang'
-import { CARD, DEFAULT_HOTKEY, HOTKEYS, PAD, placeCard, placeLabel, type AskPayload, type Place, type ScreenPrefs, type ScreenState } from '../shared/screen'
+import { areaBetween, CARD, DEFAULT_HOTKEY, HOTKEYS, PAD, placeCard, placeLabel, type AskPayload, type Place, type ScreenPrefs, type ScreenState } from '../shared/screen'
 import type { ScreenContext } from '../shared/types'
 import { HelperError, ScreenHelper, type HelperWin, type Hit, type Reading, type Rect, type Started } from './screen-helper'
 
@@ -17,6 +17,7 @@ export { HOTKEYS }
 const SETTLE = 220 // with something clicked already, the light goes to another thing only when the pointer rests on it
 const WARM = 4000 // after the start, for the balloon's page to be made
 const SAME = 12 // a reading this close to what was pointed at is the same thing: the balloon stays where it landed
+const DRAG = 6 // the pointer moved this much with the button down: an area is being drawn
 const WATCH = 600 // how often what was clicked is looked at again, while its ring shows
 const ORANGE = '#d9581a'
 const MAX_IMAGE = 1800 // the window's picture, at most this wide or tall
@@ -52,7 +53,8 @@ export class ScreenAsk {
   private pointedFrom = { x: NaN, y: NaN }
   private lastHit: { box: Rect; name?: string; role?: string; editable?: boolean } | undefined
   private settle: NodeJS.Timeout | undefined
-  private target: { box: Rect; at: { x: number; y: number } } | undefined // what was clicked, and where
+  private target: { box: Rect; at: { x: number; y: number }; area?: boolean } | undefined // what was clicked, and where; or the area drawn
+  private press: { at: { x: number; y: number }; from: { x: number; y: number }; drawing: boolean; follow: NodeJS.Timeout } | undefined // the button is down
   private ring: NodeJS.Timeout | undefined
   private place: Place = { x: 0, y: 0, grows: 'up', max: 400, stand: 20 }
   private area: Rect = { x: 0, y: 0, w: 0, h: 0 }
@@ -73,7 +75,8 @@ export class ScreenAsk {
     this.helper.on('event', (e) => {
       if (e.event === 'ready') void this.begin()
       else if (e.event === 'trigger') void this.trigger()
-      else if (e.event === 'pick') void this.pick(e.x, e.y)
+      else if (e.event === 'press') this.pressed(e.x, e.y)
+      else if (e.event === 'release') this.released(e.x, e.y)
       else if (e.event === 'error') {
         this.error = e.message
         this.tell()
@@ -222,6 +225,16 @@ export class ScreenAsk {
     return { x: r.x / k, y: r.y / k, w: r.w / k, h: r.h / k }
   }
 
+  private toDipPoint(p: { x: number; y: number }): { x: number; y: number } {
+    const { x, y } = this.toDip({ ...p, w: 0, h: 0 })
+    return { x, y }
+  }
+
+  private displayAt(p: { x: number; y: number }): Rect {
+    const { x, y, width, height } = screen.getDisplayNearestPoint({ x: Math.round(p.x), y: Math.round(p.y) }).bounds
+    return { x, y, w: width, h: height }
+  }
+
   private toNative(p: { x: number; y: number }): { x: number; y: number } {
     if (this.started?.units !== 'pixels') return { x: Math.round(p.x), y: Math.round(p.y) }
     if (process.platform === 'win32') return screen.dipToScreenPoint(p)
@@ -261,10 +274,57 @@ export class ScreenAsk {
     else this.bar?.webContents.send('ask:show', { ...this.base(context), update: true })
   }
 
-  private async pick(x: number, y: number): Promise<void> {
+  // The button went down: a click if it comes up there, an area if the pointer draws one first.
+  private pressed(x: number, y: number): void {
+    this.dropPress()
     if (!this.pointing || !this.barVisible()) return
-    const p = this.started?.units === 'pixels' ? this.toDip({ x, y, w: 0, h: 0 }) : { x, y }
-    if (this.overOurs(p)) return
+    const from = this.toDipPoint({ x, y })
+    if (this.overOurs(from)) return
+    this.press = { at: { x, y }, from, drawing: false, follow: setInterval(() => this.drawArea(screen.getCursorScreenPoint()), 16) }
+  }
+
+  private drawArea(to: { x: number; y: number }): void {
+    const press = this.press
+    if (!press || (!press.drawing && Math.hypot(to.x - press.from.x, to.y - press.from.y) < DRAG)) return
+    press.drawing = true
+    clearTimeout(this.settle)
+    this.draw(areaBetween(press.from, to, this.displayAt(press.from)), 'area')
+  }
+
+  private released(x: number, y: number): void {
+    const press = this.press
+    if (!press) return
+    const to = this.toDipPoint({ x, y })
+    this.drawArea(to)
+    this.dropPress()
+    if (!this.pointing || !this.barVisible()) return
+    if (!press.drawing) return void this.pick(press.at.x, press.at.y)
+    const area = areaBetween(press.from, to, this.displayAt(press.from))
+    // Drawn and taken back: what was pointed at before stays.
+    if (!area) return this.drawTarget()
+    void this.pickArea(area, to)
+  }
+
+  private drawingArea(): boolean {
+    return !!this.press?.drawing
+  }
+
+  private dropPress(): void {
+    clearInterval(this.press?.follow)
+    this.press = undefined
+  }
+
+  private async pickArea(area: Rect, p: { x: number; y: number }): Promise<void> {
+    this.lastHit = undefined
+    const from = this.toNative(area)
+    const to = this.toNative({ x: area.x + area.w, y: area.y + area.h })
+    this.land(area, { x: Math.round((from.x + to.x) / 2), y: Math.round((from.y + to.y) / 2) }, p, true)
+    this.bar?.webContents.send('ask:picked', { area: true, ...this.spot() })
+    await this.capture(from, { update: true, area: { box: area, w: to.x - from.x, h: to.y - from.y } })
+  }
+
+  private async pick(x: number, y: number): Promise<void> {
+    const p = this.toDipPoint({ x, y })
     clearTimeout(this.settle)
     // The balloon goes there at once, by what the pointer was last seen on; the reading may correct it.
     const hit = this.lastHit
@@ -277,11 +337,11 @@ export class ScreenAsk {
   }
 
   // The balloon's place beside what was clicked. `at`: the click in the program's own coordinates.
-  private land(box: Rect, at: { x: number; y: number }, p: { x: number; y: number }): void {
-    this.target = { box, at }
+  private land(box: Rect, at: { x: number; y: number }, p: { x: number; y: number }, area = false): void {
+    this.target = { box, at, area }
     this.area = areaOf(screen.getDisplayNearestPoint({ x: Math.round(p.x), y: Math.round(p.y) }))
     this.place = placeCard(this.area, box, p)
-    this.draw(box)
+    this.drawTarget()
     this.putBar()
   }
 
@@ -304,6 +364,7 @@ export class ScreenAsk {
   // The question was sent, or the balloon closed.
   private stopPointing(o: { keep?: boolean } = {}): void {
     this.pointing = false
+    this.dropPress()
     clearInterval(this.tracking)
     clearTimeout(this.settle)
     this.tracking = undefined
@@ -323,14 +384,17 @@ export class ScreenAsk {
     const t = this.target
     if (!t || this.pointing || !this.barVisible() || this.mini) return
     this.showOverlays()
-    this.draw(t.box, color)
+    this.draw(t.box, 'ring', color)
     clearInterval(this.ring)
+    // An area isn't a thing on the screen: what is at its middle says whether it is still there.
+    let was = t.area ? undefined : t.box
     this.ring = setInterval(() => {
       void this.helper.request<Hit>('at', t.at, 1000).then(
         (hit) => {
           const found = hit.element ?? hit.window
           const box = found && this.toDip(found)
-          if (!box || Math.abs(box.x - t.box.x) > 3 || Math.abs(box.y - t.box.y) > 3) this.hideOverlays()
+          was ??= box
+          if (!box || !was || Math.abs(box.x - was.x) > 3 || Math.abs(box.y - was.y) > 3) this.hideOverlays()
         },
         () => {}
       )
@@ -358,20 +422,24 @@ export class ScreenAsk {
     })
   }
 
-  // The light on `box`, with the rest of that display dimmed; with a color, only a ring around it.
-  private draw(box: Rect | undefined, ring = ''): void {
+  private drawTarget(): void {
+    this.draw(this.target?.box, this.target?.area ? 'area' : 'light')
+  }
+
+  // The light on `box`, with the rest of that display dimmed; the edges of an area; or only a ring, in a color.
+  private draw(box: Rect | undefined, as: 'light' | 'area' | 'ring' = 'light', color = ''): void {
     for (const [id, w] of this.overlays) {
       if (w.isDestroyed()) continue
       const d = screen.getAllDisplays().find((x) => x.id === id)
       if (!d) continue
       const onIt = !!box && box.x < d.bounds.x + d.bounds.width && box.x + box.w > d.bounds.x && box.y < d.bounds.y + d.bounds.height && box.y + box.h > d.bounds.y
       const local = onIt && box ? { x: box.x - d.bounds.x, y: box.y - d.bounds.y, w: box.w, h: box.h } : null
-      void w.webContents.executeJavaScript(`draw(${JSON.stringify({ box: local, ring })})`).catch(() => {})
+      void w.webContents.executeJavaScript(`draw(${JSON.stringify({ box: local, as, color })})`).catch(() => {})
     }
   }
 
   private async track(): Promise<void> {
-    if (!this.tracking || this.querying) return
+    if (!this.tracking || this.querying || this.press) return
     const p = screen.getCursorScreenPoint()
     if (p.x === this.lastPoint.x && p.y === this.lastPoint.y) return
     this.lastPoint = p
@@ -379,7 +447,7 @@ export class ScreenAsk {
     if (this.overOurs(p)) {
       this.tellPointing(false)
       this.lastHit = undefined
-      return this.draw(this.target?.box)
+      return this.drawTarget()
     }
     this.tellPointing(true)
     // The light comes once the pointer moves on purpose, not the moment the balloon opens.
@@ -392,15 +460,16 @@ export class ScreenAsk {
       if (hit.own) {
         this.tellPointing(false)
         this.lastHit = undefined
-        return this.draw(this.target?.box)
+        return this.drawTarget()
       }
       const found = hit.element ?? hit.window
       const box = found ? this.toDip(found) : undefined
       const el = hit.element
       this.lastHit = box ? { box, ...(el?.name ? { name: el.name.slice(0, 80) } : {}), ...(el?.role ? { role: el.role } : {}), ...(el?.editable ? { editable: true } : {}) } : undefined
       // On its way to the balloon the pointer crosses other things: they light up only if it stops there.
+      if (this.drawingArea()) return
       if (!this.target) this.draw(box)
-      else this.settle = setTimeout(() => this.pointing && this.draw(box ?? this.target?.box), SETTLE)
+      else this.settle = setTimeout(() => this.pointing && (box ? this.draw(box) : this.drawTarget()), SETTLE)
     } catch {
       // A slow app's tree: the next move asks again.
     } finally {
@@ -447,11 +516,12 @@ export class ScreenAsk {
   // ---------- the picture and the bar ----------
 
   // What the bar shows of the place on screen, before the picture and the text.
-  private contextOf(reading: Reading): ScreenContext {
+  private contextOf(reading: Reading & { area?: boolean }): ScreenContext {
     return {
       app: reading.window?.app || L('main.screen.unknownApp'),
       ...(reading.window?.title ? { title: reading.window.title } : {}),
       ...(reading.url ? { url: reading.url } : {}),
+      ...(reading.area ? { area: true as const } : {}),
       ...(reading.element ? { element: { role: reading.element.role, ...(reading.element.name ? { name: reading.element.name } : {}), ...(reading.element.value ? { value: reading.element.value } : {}), ...(reading.element.editable ? { editable: true as const } : {}) } } : {}),
       ...(reading.text ? { text: reading.text } : {})
     }
@@ -480,17 +550,18 @@ export class ScreenAsk {
   }
 
   // `after`: a capture started for a bar that is already open; a newer one (a click) wins over it.
-  private async capture(point: { x: number; y: number } | undefined, opts: { whole?: boolean; update?: boolean; after?: number } = {}): Promise<void> {
-    const { whole = false, update = false } = opts
+  // `area`: what the person drew (`w` and `h` in the program's own size): only that is read and pictured.
+  private async capture(point: { x: number; y: number } | undefined, opts: { whole?: boolean; update?: boolean; after?: number; area?: { box: Rect; w: number; h: number } } = {}): Promise<void> {
+    const { whole = false, update = false, area } = opts
     const mine = opts.after ?? ++this.seq
     try {
-      const reading = await this.helper.request<Reading>('read', point ?? {}, 3000).catch((e: unknown): Reading => {
+      const reading = await this.helper.request<Reading>('read', { ...point, ...(area ? { w: area.w, h: area.h } : {}) }, 3000).catch((e: unknown): Reading => {
         console.warn('[screen] read', e instanceof Error ? e.message : e)
         return {}
       })
       if (whole) delete reading.element
-      const win = reading.window && this.toDip(reading.window)
-      const pointDip = point ? (this.started?.units === 'pixels' ? this.toDip({ ...point, w: 0, h: 0 }) : { ...point, w: 0, h: 0 }) : undefined
+      const win = area?.box ?? (reading.window && this.toDip(reading.window))
+      const pointDip = point && this.toDipPoint(point)
       const display = win
         ? screen.getDisplayNearestPoint({ x: Math.round(win.x + win.w / 2), y: Math.round(win.y + win.h / 2) })
         : screen.getDisplayNearestPoint(pointDip ? { x: Math.round(pointDip.x), y: Math.round(pointDip.y) } : screen.getCursorScreenPoint())
@@ -516,16 +587,17 @@ export class ScreenAsk {
         this.bar?.show()
         this.bar?.focus()
       })
+      if (linux && this.pointing) this.showOverlays()
       if (mine !== this.seq) return
       const el = reading.element && this.toDip(reading.element)
       // What was clicked, as it was read: the balloon goes to it when the pointer had been seen on something else.
-      if (update && !whole && point && pointDip && this.pointing) {
+      if (update && !whole && !area && point && pointDip && this.pointing) {
         const box = el ?? win
         const now = this.target?.box
         if (box && (!now || this.target?.at.x !== point.x || this.target.at.y !== point.y || [box.x - now.x, box.y - now.y, box.w - now.w, box.h - now.h].some((d) => Math.abs(d) > SAME))) this.land(box, point, pointDip)
       }
       const outline = shot && el && win ? clampRect({ x: (el.x - shot.origin.x) * shot.k, y: (el.y - shot.origin.y) * shot.k, w: el.w * shot.k, h: el.h * shot.k }, shot.image.getSize()) : undefined
-      const context = this.contextOf(reading)
+      const context = this.contextOf({ ...reading, area: !!area })
       const size = shot?.image.getSize()
       // JPEG: a fraction of a PNG's time and size, and it is what the agent gets anyway.
       const payload: AskPayload = {
@@ -853,14 +925,15 @@ export function serverCall(method: string, params: unknown): string {
 const OVERLAY = `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden}
 #light{position:fixed;left:0;top:0;border-radius:10px;opacity:0;will-change:transform;box-shadow:0 0 0 1.5px rgba(255,250,240,.55),0 0 0 9999px rgba(20,12,22,.42);transition:opacity .18s}
+#light.area{border-radius:3px;transition:none}
 #light.ring{box-shadow:0 0 0 2px var(--c)}
 </style></head><body><div id="light"></div><script>
 const el=document.getElementById('light')
 window.draw=(s)=>{
   if(!s.box){el.style.opacity=0;return}
-  const p=s.ring?3:5,b=s.box
-  el.className=s.ring?'ring':''
-  if(s.ring)el.style.setProperty('--c',s.ring)
+  const p={light:5,area:0,ring:3}[s.as],b=s.box
+  el.className=s.as
+  if(s.color)el.style.setProperty('--c',s.color)
   Object.assign(el.style,{transform:'translate('+(b.x-p)+'px,'+(b.y-p)+'px)',width:(b.w+p*2)+'px',height:(b.h+p*2)+'px',opacity:1})
 }
 </script></body></html>`

@@ -71,7 +71,7 @@ func (w *winPlatform) At(p Point) (hit *Hit, err error) {
 	return hit, err
 }
 
-func (w *winPlatform) Read(p *Point, quick bool) (rd *Reading, err error) {
+func (w *winPlatform) Read(p *Point, area *Rect, quick bool) (rd *Reading, err error) {
 	deadline := time.Now().Add(800 * time.Millisecond)
 	withCOM(func() {
 		a, e := w.u.get()
@@ -92,7 +92,9 @@ func (w *winPlatform) Read(p *Point, quick bool) (rd *Reading, err error) {
 			return
 		}
 		rd.Window = winInfo(hwnd, elemPid(el))
-		rd.Element = elemInfo(el, hwnd, rd.Window)
+		if area == nil {
+			rd.Element = elemInfo(el, hwnd, rd.Window)
+		}
 		if quick {
 			return
 		}
@@ -117,7 +119,7 @@ func (w *winPlatform) Read(p *Point, quick bool) (rd *Reading, err error) {
 				}
 			}
 		}
-		rd.Text = readText(a, textRoot, deadline, rd.URL)
+		rd.Text = readText(a, textRoot, deadline, rd.URL, area)
 	})
 	return rd, err
 }
@@ -364,8 +366,8 @@ func normalizeURL(s string) string {
 // ---- text ----
 
 // readText collects the visible text under root in reading order, one line per element, until
-// maxText characters or the deadline.
-func readText(a *com, root *com, deadline time.Time, skipLine string) string {
+// maxText characters or the deadline. area: only what is inside it.
+func readText(a *com, root *com, deadline time.Time, skipLine string, area *Rect) string {
 	cr := createCacheRequest(a, uiaNamePropertyId, uiaControlTypePropertyId, uiaIsOffscreenPropertyId,
 		uiaIsPasswordPropertyId, uiaValueValuePropertyId)
 	if cr == nil {
@@ -416,11 +418,15 @@ func readText(a *com, root *com, deadline time.Time, skipLine string) string {
 			ok := true
 			if !elCachedBool(child, elGetCachedIsOffscreen) {
 				ct := elCachedControlType(child)
-				if textRoles[ct] {
+				in := area == nil || ((textRoles[ct] || valueRoles[ct]) && inside(elRect(child).toRect(), *area))
+				if textRoles[ct] && in {
 					add(elCachedName(child))
 				}
-				if valueRoles[ct] && !elCachedBool(child, elGetCachedIsPassword) {
+				if valueRoles[ct] && in && !elCachedBool(child, elGetCachedIsPassword) {
 					v := elCachedValue(child)
+					if area != nil && utf8.RuneCountInString(v) > maxValue {
+						v = "" // a long text, mostly out of the area: the picture has the part that is in it
+					}
 					if ct != ctDocument || normalizeURL(v) == "" {
 						add(v)
 					}

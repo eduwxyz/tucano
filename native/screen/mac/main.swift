@@ -52,7 +52,7 @@ final class Hotkey {
   var source: CFRunLoopSource?
   var spaceDown = false // the shortcut's Space is down: its repeats and its release are taken too
   var pointing = false // a left click becomes a pick
-  var swallowUp = false // a click's down was taken: its up (and drags) too
+  var swallowUp = false // a press was taken: its release (and drags) too
 
   static let space: Int64 = 49
   static let all: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
@@ -113,11 +113,13 @@ final class Hotkey {
       guard pointing else { return Unmanaged.passUnretained(event) }
       let p = event.location
       swallowUp = true
-      emit("pick", ["x": Int(p.x.rounded()), "y": Int(p.y.rounded())])
+      emit("press", ["x": Int(p.x.rounded()), "y": Int(p.y.rounded())])
       return nil
     case .leftMouseUp:
       if swallowUp {
         swallowUp = false
+        let p = event.location
+        emit("release", ["x": Int(p.x.rounded()), "y": Int(p.y.rounded())])
         return nil
       }
       return Unmanaged.passUnretained(event)
@@ -460,10 +462,37 @@ func shownText(_ el: AXUIElement, _ value: String) -> String {
   return t
 }
 
+// The lines of a text that are inside `area`. Nothing when the app doesn't say where each one is, or says a
+// line it shows is out of the window (a long text that was jumped through).
+func linesIn(_ el: AXUIElement, _ area: CGRect) -> String? {
+  let window = attr(el, kAXWindowAttribute).flatMap { rect($0 as! AXUIElement) }
+  func ask(_ name: String, _ about: CFTypeRef) -> CFTypeRef? {
+    var out: CFTypeRef?
+    return AXUIElementCopyParameterizedAttributeValue(el, name as CFString, about, &out) == .success ? out : nil
+  }
+  func value<T>(_ v: CFTypeRef?, _ type: AXValueType, _ into: T) -> T? {
+    guard let v = v, CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
+    var out = into
+    return withUnsafeMutablePointer(to: &out) { AXValueGetValue(v as! AXValue, type, $0) } ? out : nil
+  }
+  guard let shown = value(attr(el, kAXVisibleCharacterRangeAttribute), .cfRange, CFRange()), shown.length > 0,
+    let first = ask(kAXLineForIndexParameterizedAttribute, shown.location as CFNumber) as? Int,
+    let last = ask(kAXLineForIndexParameterizedAttribute, (shown.location + shown.length - 1) as CFNumber) as? Int, last >= first, last - first < 400
+  else { return nil }
+  var lines: [String] = []
+  for n in first...last {
+    guard let range = ask(kAXRangeForLineParameterizedAttribute, n as CFNumber), let at = value(ask(kAXBoundsForRangeParameterizedAttribute, range), .cgRect, CGRect.zero) else { return nil }
+    if let box = window, !at.intersects(box) { return nil }
+    if inside(at, area), let t = ask(kAXStringForRangeParameterizedAttribute, range) as? String { lines.append(t.trimmingCharacters(in: .newlines)) }
+  }
+  return lines.joined(separator: "\n")
+}
+
 // The window's visible text in reading order, a line per element. What is scrolled out of `view` is
 // skipped, or a long page would fill the text with its top and never get to what was clicked. Chromium
 // squeezes those against the edge, 0 or 1 point thin, instead of saying where they are.
-func textOf(_ root: AXUIElement, view: CGRect, deadline: Date) -> String {
+// `part`: `view` was drawn by the person, and what it barely touches isn't in it.
+func textOf(_ root: AXUIElement, view: CGRect, part: Bool = false, deadline: Date) -> String {
   var lines: [String] = []
   var total = 0
   var last = ""
@@ -474,12 +503,12 @@ func textOf(_ root: AXUIElement, view: CGRect, deadline: Date) -> String {
     lines.append(s)
     total += s.count + 1
   }
-  func away(_ position: AnyObject, _ size: AnyObject) -> Bool {
-    guard !view.isEmpty, CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return false }
+  func box(_ position: AnyObject, _ size: AnyObject) -> CGRect? {
+    guard !view.isEmpty, CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
     var o = CGPoint.zero
     var s = CGSize.zero
-    guard AXValueGetValue(position as! AXValue, .cgPoint, &o), AXValueGetValue(size as! AXValue, .cgSize, &s) else { return false }
-    return min(s.width, s.height) <= 1 || !CGRect(origin: o, size: s).intersects(view)
+    guard AXValueGetValue(position as! AXValue, .cgPoint, &o), AXValueGetValue(size as! AXValue, .cgSize, &s) else { return nil }
+    return CGRect(origin: o, size: s)
   }
   // `out`: how many holders in a row were off screen. One may still hold something on it (a box as
   // tall as the window, with a longer page inside), so it stops only after a few.
@@ -489,15 +518,16 @@ func textOf(_ root: AXUIElement, view: CGRect, deadline: Date) -> String {
     let names = ["AXRole", "AXValue", "AXTitle", "AXDescription", "AXChildren", "AXPosition", "AXSize"] as CFArray
     var values: CFArray?
     guard AXUIElementCopyMultipleAttributeValues(e, names, [], &values) == .success, let v = values as? [AnyObject], v.count == 7 else { return }
-    let hidden = depth > 0 && away(v[5], v[6])
+    let at = depth > 0 ? box(v[5], v[6]) : nil
+    let hidden = at.map { min($0.width, $0.height) <= 1 || !$0.intersects(view) } ?? false
     if hidden && out >= 3 { return }
     let role = v[0] as? String ?? ""
     let value = v[1] as? String
     let title = v[2] as? String
     let desc = v[3] as? String
-    switch hidden ? "" : role {
+    switch hidden || (part && !(at.map { inside($0, view) } ?? false)) ? "" : role {
     case "AXStaticText": add(value ?? title ?? desc)
-    case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": add(value.map { shownText(e, $0) })
+    case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": add((part && role == "AXTextArea" ? linesIn(e, view) : nil) ?? value.map { shownText(e, $0) })
     case "AXHeading", "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXMenuButton", "AXPopUpButton", "AXTab":
       if (v[4] as? [AXUIElement])?.isEmpty ?? true { add(title ?? desc ?? value) }
     case "AXImage": add(desc.map { "[\($0)]" })
@@ -549,6 +579,30 @@ func read(_ p: CGPoint?, quick: Bool = false) -> [String: Any] {
   return m
 }
 
+// Most of a thing is in the area the person drew, or the area is a piece of it.
+func inside(_ r: CGRect, _ area: CGRect) -> Bool {
+  let both = r.intersection(area)
+  return !both.isNull && both.height >= 0.4 * min(r.height, area.height) && both.width >= 0.25 * min(r.width, area.width)
+}
+
+// What is in an area the person drew: the window it is over, and only the text inside it.
+func read(area: CGRect) -> [String: Any] {
+  let deadline = Date().addingTimeInterval(0.8)
+  guard let (win, el, found) = hit(CGPoint(x: area.midX, y: area.midY)) else { return [:] }
+  let axw = found ?? attr(appElement(win.pid), kAXFocusedWindowAttribute).map { $0 as! AXUIElement }
+  var wj = winJSON(win, axWindow: axw)
+  if let icon = iconOf(win.pid) { wj["icon"] = icon }
+  var m: [String: Any] = ["window": wj]
+  written = nil
+  picked = nil
+  if let u = urlFrom(el, window: axw) { m["url"] = u }
+  if let root = (m["url"] != nil ? axw.flatMap { find($0, role: "AXWebArea", budget: 400) } : nil) ?? axw {
+    let t = textOf(root, view: area, part: true, deadline: deadline)
+    if !t.isEmpty { m["text"] = t }
+  }
+  return m
+}
+
 // MARK: - Requests
 
 let work = DispatchQueue(label: "tucano-screen.ax", qos: .userInitiated)
@@ -593,6 +647,10 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     return work.sync { at(p) }
   case "read":
     let p = try point(req)
+    if let p = p, let w = req["w"] as? NSNumber, let h = req["h"] as? NSNumber {
+      let area = CGRect(x: p.x, y: p.y, width: w.doubleValue, height: h.doubleValue)
+      return work.sync { read(area: area) }
+    }
     let quick = req["quick"] as? Bool ?? false
     return work.sync { read(p, quick: quick) }
   case "write":

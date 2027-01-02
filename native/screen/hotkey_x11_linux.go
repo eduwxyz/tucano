@@ -181,11 +181,12 @@ func (h *x11Hotkey) handle(ev any) {
 		// Only the left button is grabbed, but a press of another one during its grab comes here too.
 		if e.Detail == 1 && !h.clickTaken {
 			h.clickTaken = true
-			h.emit("pick", map[string]any{"x": int(e.RootX), "y": int(e.RootY)})
+			h.emit("press", map[string]any{"x": int(e.RootX), "y": int(e.RootY)})
 		}
 	case xproto.ButtonReleaseEvent:
-		if e.Detail == 1 {
+		if e.Detail == 1 && h.clickTaken {
 			h.clickTaken = false
+			h.emit("release", map[string]any{"x": int(e.RootX), "y": int(e.RootY)})
 		}
 	case xproto.MappingNotifyEvent:
 		if e.Request == xproto.MappingKeyboard || e.Request == xproto.MappingModifier {

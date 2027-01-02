@@ -51,7 +51,7 @@ var theHooks = &hooks{events: make(chan hookEvent, 64)}
 // State only the hook thread touches.
 var hs struct {
 	space      int
-	clickTaken bool // a left down was taken: its up is taken too, even if pointing went off since
+	clickTaken bool // a left press was taken: its release is taken too, even if pointing went off since
 }
 
 var (
@@ -290,12 +290,13 @@ func mouseProc(nCode uintptr, wParam uintptr, ms *msllHookStruct) (ret uintptr) 
 	case wmLButtonDown:
 		if theHooks.pointing.Load() {
 			hs.clickTaken = true
-			theHooks.send("pick", map[string]any{"x": int(ms.Pt.X), "y": int(ms.Pt.Y)})
+			theHooks.send("press", map[string]any{"x": int(ms.Pt.X), "y": int(ms.Pt.Y)})
 			return 1
 		}
 	case wmLButtonUp:
 		if hs.clickTaken {
 			hs.clickTaken = false
+			theHooks.send("release", map[string]any{"x": int(ms.Pt.X), "y": int(ms.Pt.Y)})
 			return 1
 		}
 	}

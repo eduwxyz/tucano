@@ -34,7 +34,7 @@ declare global {
   }
 }
 
-type Picked = { name?: string; role?: string; editable?: true } & Pick<AskPayload, 'grows' | 'max' | 'stand'>
+type Picked = { name?: string; role?: string; editable?: true; area?: true } & Pick<AskPayload, 'grows' | 'max' | 'stand'>
 type Turn = { question: string; asked?: ScreenAsked; answer?: ScreenAnswer }
 
 const api = window.tucanoAsk
@@ -215,11 +215,13 @@ export function Ask(): ReactNode {
       focus()
       call<ScreenAgent[]>('screenAgents').then(setAgents, (e: Error) => setError(e.message))
     })
-    // A click on screen: the balloon is there at once, before the picture arrives.
-    api.onPicked(({ grows, max, stand, name, role, editable }) => {
+    // A click on screen, or an area drawn on it: the balloon is there at once, before the picture arrives.
+    api.onPicked(({ grows, max, stand, name, role, editable, area }) => {
       setP((prev) => {
         if (!prev) return prev
-        const next: AskPayload = { ...prev, grows, max, stand, pending: true, screen: { ...prev.screen, element: { role: role ?? 'group', ...(name ? { name } : {}), ...(editable ? { editable } : {}) } } }
+        const { app, title, url } = prev.screen
+        const place = { app, ...(title ? { title } : {}), ...(url ? { url } : {}) }
+        const next: AskPayload = { ...prev, grows, max, stand, pending: true, screen: area ? { ...place, area } : { ...place, element: { role: role ?? 'group', ...(name ? { name } : {}), ...(editable ? { editable } : {}) } } }
         latest.current = next
         return next
       })
@@ -428,7 +430,7 @@ export function Ask(): ReactNode {
 
   const el = p.screen.element
   const offers = suggestionsFor(p.screen)
-  const hint = !el
+  const hint = p.screen.area ? L('ui.ask.askArea') : !el
     ? p.canPick ? L('ui.ask.placeholder') : L('ui.ask.placeholderNoPick')
     : el.editable
       ? (el.value ?? '').trim() ? L('ui.ask.askText') : L('ui.ask.askWrite')
@@ -467,7 +469,7 @@ export function Ask(): ReactNode {
       return (
         <>
           <Field value={text} onChange={setText} onSend={() => void send(text)} hint={hint} inputRef={input} />
-          {el && (
+          {(el || p.screen.area) && (
             <div className="ask-chips">
               {offers.map((s) => (
                 <button type="button" key={s} onClick={ownClick(() => void send(offer(s)))}>

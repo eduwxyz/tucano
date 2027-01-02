@@ -2,7 +2,7 @@
 // field, and which approvals it may take.
 import { describe, expect, it } from 'vitest'
 import { screenApproval } from '../src/shared/screen-approval'
-import { CARD, PAD, placeCard, splitDraft, suggestionsFor } from '../src/shared/screen'
+import { areaBetween, CARD, PAD, placeCard, splitDraft, suggestionsFor } from '../src/shared/screen'
 import type { Approval } from '../src/shared/types'
 
 const area = { x: 0, y: 30, w: 1512, h: 920 }
@@ -43,6 +43,21 @@ describe('where the balloon opens', () => {
   })
 })
 
+describe('an area drawn with the pointer', () => {
+  const display = { x: -1920, y: 0, w: 1920, h: 1080 }
+  it('is the same whichever corner it starts from', () => {
+    const box = { x: -500, y: 100, w: 200, h: 80 }
+    expect(areaBetween({ x: -500, y: 100 }, { x: -300, y: 180 }, display)).toEqual(box)
+    expect(areaBetween({ x: -300, y: 180 }, { x: -500, y: 100 }, display)).toEqual(box)
+  })
+  it('stays on the display it started on', () => {
+    expect(areaBetween({ x: -100, y: 1000 }, { x: 300, y: 1400 }, display)).toEqual({ x: -100, y: 1000, w: 100, h: 80 })
+  })
+  it('is none when it is too small to have been meant', () => {
+    expect(areaBetween({ x: -500, y: 100 }, { x: -300, y: 104 }, display)).toBeUndefined()
+  })
+})
+
 describe('what it offers first', () => {
   const of = (element?: { role: string; name?: string; value?: string; editable?: true }) => suggestionsFor({ app: 'X', ...(element ? { element } : {}) })
   it('goes by what was clicked', () => {
@@ -54,6 +69,12 @@ describe('what it offers first', () => {
     for (const n of ['1,9%', 'R$ 31.400', '$1,200.50', '-12', '(3.4%)']) expect(of({ role: 'cell', name: n }), n).toEqual(['why', 'explain'])
     expect(of({ role: 'text', name: 'Oi, Ana. '.repeat(20) })).toEqual(['reply', 'summary', 'todo'])
     expect(of({ role: 'button', name: 'Publicar' })).toEqual(['explain', 'todo'])
+  })
+  it('goes by what is inside an area', () => {
+    const area = (text?: string) => suggestionsFor({ app: 'X', area: true, ...(text ? { text } : {}) })
+    expect(area('Erro 504')).toEqual(['explain', 'solve'])
+    expect(area('Oi, Ana. '.repeat(20))).toEqual(['reply', 'summary', 'todo'])
+    expect(area()).toEqual(['explain', 'todo'])
   })
 })
 

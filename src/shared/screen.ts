@@ -82,6 +82,19 @@ export function hotkeyLabel(k: ScreenHotkey, space: string, mac: boolean): strin
   return mac ? `${keys.slice(0, -1).join('')} ${keys.at(-1)}` : keys.join('+')
 }
 
+// ---------- an area drawn with the pointer ----------
+
+const DRAWN = 10 // smaller than this, on either side, it was a click that slipped
+
+// The area between where the button went down and where it came up, on that display.
+export function areaBetween(from: { x: number; y: number }, to: { x: number; y: number }, display: Box): Box | undefined {
+  const cut = (v: number, lo: number, size: number): number => Math.max(lo, Math.min(lo + size, v))
+  const x = [from.x, to.x].map((v) => cut(v, display.x, display.w)).sort((a, b) => a - b)
+  const y = [from.y, to.y].map((v) => cut(v, display.y, display.h)).sort((a, b) => a - b)
+  const box = { x: x[0]!, y: y[0]!, w: x[1]! - x[0]!, h: y[1]! - y[0]! }
+  return box.w >= DRAWN && box.h >= DRAWN ? box : undefined
+}
+
 // ---------- where the balloon goes ----------
 
 export const CARD = 396 // its width
@@ -130,7 +143,7 @@ export type Suggestion = 'better' | 'shorter' | 'mistakes' | 'write' | 'explain'
 
 // Two or three ways to start, from what was clicked and nothing else (no model is asked).
 export function suggestionsFor(s: ScreenContext): Suggestion[] {
-  const el = s.element
+  const el: ScreenContext['element'] = s.area ? { role: 'text', value: s.text ?? '' } : s.element
   if (!el) return ['summary', 'todo']
   // A field's name is its label: an empty one has a name too.
   if (el.editable) return el.value?.trim() ? ['better', 'shorter', 'mistakes'] : ['write']

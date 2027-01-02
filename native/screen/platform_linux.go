@@ -119,7 +119,7 @@ func (p *linuxPlatform) At(pt Point) (*Hit, error) {
 	return hit, nil
 }
 
-func (p *linuxPlatform) Read(pt *Point, quick bool) (*Reading, error) {
+func (p *linuxPlatform) Read(pt *Point, area *Rect, quick bool) (*Reading, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
 	if p.wayland {
@@ -149,9 +149,11 @@ func (p *linuxPlatform) Read(pt *Point, quick bool) (*Reading, error) {
 	atCtx, atCancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	el, deep, frame := p.a11y.elementAtPoint(atCtx, win.Pid, win.Title, win.Rect, pt.X, pt.Y)
 	atCancel()
-	out.Element = el
+	if area == nil {
+		out.Element = el
+	}
 	if !quick {
-		p.fill(ctx, out, deep, frame)
+		p.fill(ctx, out, deep, frame, area)
 	}
 	return out, nil
 }
@@ -184,13 +186,13 @@ func (p *linuxPlatform) readFocusedA11y(ctx context.Context, pid int, win *Win, 
 		}
 	}
 	if !quick {
-		p.fill(ctx, out, deep, frame.r)
+		p.fill(ctx, out, deep, frame.r, nil)
 	}
 	return out
 }
 
 // fill adds the url (from the element's document, or the first one in the window) and the text.
-func (p *linuxPlatform) fill(ctx context.Context, out *Reading, deep, frame ref) {
+func (p *linuxPlatform) fill(ctx context.Context, out *Reading, deep, frame ref, area *Rect) {
 	if !deep.null() {
 		uctx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 		out.URL = p.a11y.urlFrom(uctx, deep)
@@ -199,7 +201,7 @@ func (p *linuxPlatform) fill(ctx context.Context, out *Reading, deep, frame ref)
 	if frame.null() {
 		return
 	}
-	text, url := p.a11y.windowText(ctx, frame)
+	text, url := p.a11y.windowText(ctx, frame, area)
 	out.Text = text
 	if out.URL == "" {
 		out.URL = url

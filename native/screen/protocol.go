@@ -55,6 +55,13 @@ type Point struct {
 	Y int
 }
 
+// inside: most of r is in the area the person drew, or the area is a piece of it.
+func inside(r, area Rect) bool {
+	w := min(r.X+r.W, area.X+area.W) - max(r.X, area.X)
+	h := min(r.Y+r.H, area.Y+area.H) - max(r.Y, area.Y)
+	return w > 0 && h > 0 && 10*h >= 4*min(r.H, area.H) && 4*w >= min(r.W, area.W)
+}
+
 // Emit sends an event; safe from any goroutine.
 type Emit func(event string, fields map[string]any)
 
@@ -74,13 +81,14 @@ type Platform interface {
 	Start(cfg StartConfig, emit Emit) (StartResult, error)
 	// Stop stops watching for the hotkey and turns pointing off.
 	Stop()
-	// Pointing takes every left click (and sends pick) while on.
+	// Pointing takes every left click (and sends press and release) while on.
 	Pointing(on bool) error
 	Permissions() map[string]bool
 	At(p Point) (*Hit, error)
 	// Read reads what was picked; p nil: the focused window and element. quick: only the window and
-	// the element, without the url and the text (what the bar shows the moment it opens).
-	Read(p *Point, quick bool) (*Reading, error)
+	// the element, without the url and the text (what the bar shows the moment it opens). area: drawn
+	// by the person, with p its middle: the text is only what is inside it, and there is no element.
+	Read(p *Point, area *Rect, quick bool) (*Reading, error)
 	// Screenshot is Wayland only: the path of a PNG of the screen.
 	Screenshot() (string, error)
 	Close()

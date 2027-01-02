@@ -46,6 +46,8 @@ type request struct {
 	// at, read
 	X     *int `json:"x"`
 	Y     *int `json:"y"`
+	W     *int `json:"w"`
+	H     *int `json:"h"`
 	Quick bool `json:"quick"`
 }
 
@@ -158,7 +160,11 @@ func handle(p Platform, req request, emit Emit) (result any, err error) {
 		if req.X != nil {
 			pt = &Point{*req.X, *req.Y}
 		}
-		return p.Read(pt, req.Quick)
+		if pt != nil && req.W != nil && req.H != nil {
+			area := Rect{X: pt.X, Y: pt.Y, W: *req.W, H: *req.H}
+			return p.Read(&Point{area.X + area.W/2, area.Y + area.H/2}, &area, false)
+		}
+		return p.Read(pt, nil, req.Quick)
 	case "screenshot":
 		path, err := p.Screenshot()
 		if err != nil {

@@ -107,11 +107,11 @@ Stops watching for the shortcut and stops pointing. Result `{}`.
 {"id": 5, "cmd": "pointing", "on": true}
 ```
 
-While on, a left click anywhere becomes `pick`: its down, its drags and its up are taken and never
-reach the app under it. The app turns it on while the bar is open and the pointer is outside the bar,
+While on, the left button anywhere becomes `press` and `release`: its down, its drags and its up are
+taken and never reach the app under it. The app tells a click from an area drawn between the two. The app turns it on while the bar is open and the pointer is outside the bar,
 and off while the pointer is over the bar (so the bar's own clicks work) or when the bar closes; the
 program doesn't look at which window is under the click. When it is turned off in the middle of a
-click, the up of a taken down is still taken. Result `{}`. Turning it on before `start`: `not_started`.
+click, the up of a taken down is still taken (and sent). Result `{}`. Turning it on before `start`: `not_started`.
 On Wayland: `unsupported`.
 
 ### `permissions`
@@ -157,6 +157,13 @@ Everything Tucano sends with the question, for what was picked: `{"window"?: Win
 Without `x`/`y` it reads the focused window (the one in front) and its focused element: what the
 bar is about when it opens.
 
+```json
+{"id": 9, "cmd": "read", "x": 512, "y": 300, "w": 420, "h": 180}
+```
+
+With `w` and `h` too, it is an area the person drew, `x`/`y` its corner: the window is the one at its
+middle, there is no `element`, and `text` is only what is inside it (what it barely touches isn't).
+
 With `"quick": true` it leaves out `url` and `text` and answers in a few milliseconds: the app reads
 the window in front that way to open the bar at once, then reads the rest at the window's middle.
 
@@ -187,6 +194,7 @@ Result `{}`, then the program exits.
 - `{"event": "ready", "version": "…"}`: once, when the program starts.
 - `{"event": "trigger"}`: the shortcut was pressed. The app opens the bar about the window in front
   (or closes it, when it is open).
-- `{"event": "pick", "x": …, "y": …}`: a left click while pointing is on.
+- `{"event": "press", "x": …, "y": …}` and `{"event": "release", "x": …, "y": …}`: the left button went
+  down while pointing was on, and came up.
 - `{"event": "error", "message": "…"}`: the shortcut stopped working (the event tap was turned off
   and could not be turned back on, the portal session closed).

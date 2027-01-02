@@ -731,8 +731,8 @@ func (t *textCollector) add(line string) {
 func (t *textCollector) String() string { return strings.TrimRight(t.b.String(), "\n") }
 
 // windowText walks frame's subtree in reading order and returns its visible text (and the first web
-// document's address on the way).
-func (a *atspi) windowText(ctx context.Context, frame ref) (string, string) {
+// document's address on the way). area: only what is inside it.
+func (a *atspi) windowText(ctx context.Context, frame ref, area *Rect) (string, string) {
 	t := &textCollector{}
 	visited := 0
 	var walk func(n node, depth int)
@@ -748,6 +748,15 @@ func (a *atspi) windowText(ctx context.Context, frame ref) (string, string) {
 		}
 		descend := true
 		txt := n.text
+		if area != nil && (txt != "" || n.name != "") {
+			// A long text, mostly out of the area, is left to the picture.
+			e, err := a.extents(ctx, n.r)
+			if err != nil || !inside(e.rect(), *area) {
+				txt, n.name = "", ""
+			} else if utf8.RuneCountInString(txt) > maxValue {
+				txt = ""
+			}
+		}
 		switch {
 		case txt != "" && !strings.ContainsRune(txt, objChar):
 			// Plain text: the children (if any) are covered by it.
