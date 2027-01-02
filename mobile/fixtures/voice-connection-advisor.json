@@ -1,0 +1,451 @@
+{
+  "version": 1,
+  "classifyCases": [
+    {
+      "id": "cloud_https_default",
+      "serverUrl": "https://app.tucano.sh",
+      "requireTlsForRemote": true,
+      "expected": "cloudHttps"
+    },
+    {
+      "id": "cloud_https_trailing_dot_uppercase",
+      "serverUrl": "HTTPS://MY.TUCANO.SH.:8443/api",
+      "requireTlsForRemote": true,
+      "expected": "cloudHttps"
+    },
+    {
+      "id": "cloud_http_rejected_when_tls_required",
+      "serverUrl": "http://app.tucano.sh",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "cloud_http_allowed_when_tls_optional",
+      "serverUrl": "http://app.tucano.sh:8080",
+      "requireTlsForRemote": false,
+      "expected": "cloudHttps"
+    },
+    {
+      "id": "cloud_evil_prefix_ip",
+      "serverUrl": "https://10.0.0.1.evil.com",
+      "requireTlsForRemote": true,
+      "expected": "cloudHttps"
+    },
+    {
+      "id": "cloud_public_ipv4",
+      "serverUrl": "https://203.0.113.10:7337",
+      "requireTlsForRemote": true,
+      "expected": "cloudHttps"
+    },
+    {
+      "id": "lan_localhost_http",
+      "serverUrl": "http://localhost:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_mdns_local_trailing_dot",
+      "serverUrl": "http://my-mac.local.:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_ipv6_loopback",
+      "serverUrl": "http://[::1]:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_ipv4_127",
+      "serverUrl": "http://127.0.0.1:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_ipv4_10",
+      "serverUrl": "http://10.0.0.15:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_ipv4_172_16",
+      "serverUrl": "http://172.16.5.20:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_ipv4_172_31",
+      "serverUrl": "https://172.31.255.1:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_ipv4_192_168",
+      "serverUrl": "http://192.168.1.50:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "lan_ipv4_169_254",
+      "serverUrl": "http://169.254.10.2:7337",
+      "requireTlsForRemote": true,
+      "expected": "homeLan"
+    },
+    {
+      "id": "public_172_32_is_not_lan",
+      "serverUrl": "https://172.32.0.1",
+      "requireTlsForRemote": true,
+      "expected": "cloudHttps"
+    },
+    {
+      "id": "vpn_tailscale_ip_https",
+      "serverUrl": "https://100.64.0.10:7337",
+      "requireTlsForRemote": true,
+      "expected": "vpnTunnel"
+    },
+    {
+      "id": "vpn_tailscale_ip_http_rejected_with_tls_required",
+      "serverUrl": "http://100.100.100.100:7337",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "vpn_tailscale_ip_http_allowed_without_tls_required",
+      "serverUrl": "http://100.127.255.254:7337",
+      "requireTlsForRemote": false,
+      "expected": "vpnTunnel"
+    },
+    {
+      "id": "vpn_ts_net_https",
+      "serverUrl": "https://mac.tail1234.ts.net",
+      "requireTlsForRemote": true,
+      "expected": "vpnTunnel"
+    },
+    {
+      "id": "vpn_ts_net_http_rejected_with_tls_required",
+      "serverUrl": "http://mac.tail1234.ts.net",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "vpn_ts_net_empty_label_invalid",
+      "serverUrl": "https://.ts.net",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_empty",
+      "serverUrl": "",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_whitespace_internal",
+      "serverUrl": "https://app.tucano.sh /bad",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_bidi_override",
+      "serverUrl": "https://\u202eapp.tucano.sh",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_bom",
+      "serverUrl": "\ufeffhttps://app.tucano.sh",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_userinfo",
+      "serverUrl": "https://user:pass@app.tucano.sh",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_scheme_javascript",
+      "serverUrl": "javascript:alert(1)",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_scheme_file",
+      "serverUrl": "file:///etc/passwd",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_port_out_of_range",
+      "serverUrl": "https://app.tucano.sh:65536",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_port_zero",
+      "serverUrl": "https://app.tucano.sh:0",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_ipv4_octet_999",
+      "serverUrl": "http://192.168.999.1:7337",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_ipv4_leading_zero",
+      "serverUrl": "http://192.168.01.1:7337",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "invalid_bare_local",
+      "serverUrl": "http://.local:7337",
+      "requireTlsForRemote": true,
+      "expected": "invalid"
+    }
+  ],
+  "adviseCases": [
+    {
+      "id": "advice_cloud_cellular_ready_pt",
+      "input": {
+        "serverUrl": "https://app.tucano.sh",
+        "transport": "cellular",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "endpointKind": "cloudHttps",
+        "status": "ready",
+        "shouldAttemptSocket": true,
+        "shouldQueueLocally": false,
+        "requiresRePair": false,
+        "requiresSettingsAction": false,
+        "messageContains": "pronta"
+      }
+    },
+    {
+      "id": "advice_lan_cellular_blocked_pt",
+      "input": {
+        "serverUrl": "http://192.168.1.50:7337",
+        "transport": "cellular",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "endpointKind": "homeLan",
+        "status": "homeLanUnreachableOnCellular",
+        "shouldAttemptSocket": false,
+        "shouldQueueLocally": true,
+        "requiresRePair": false,
+        "requiresSettingsAction": false,
+        "messageContains": "4G/5G"
+      }
+    },
+    {
+      "id": "advice_lan_cellular_blocked_en",
+      "input": {
+        "serverUrl": "http://my-mac.local:7337",
+        "transport": "cellular",
+        "locale": "en-US"
+      },
+      "expected": {
+        "endpointKind": "homeLan",
+        "status": "homeLanUnreachableOnCellular",
+        "shouldAttemptSocket": false,
+        "shouldQueueLocally": true,
+        "requiresRePair": false,
+        "requiresSettingsAction": false,
+        "messageContains": "cellular"
+      }
+    },
+    {
+      "id": "advice_lan_wifi_permission_denied_pt",
+      "input": {
+        "serverUrl": "http://192.168.1.50:7337",
+        "transport": "wifi",
+        "localNetworkPermission": "denied",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "endpointKind": "homeLan",
+        "status": "localNetworkDenied",
+        "shouldAttemptSocket": false,
+        "shouldQueueLocally": true,
+        "requiresRePair": false,
+        "requiresSettingsAction": true,
+        "messageContains": "Ajustes"
+      }
+    },
+    {
+      "id": "advice_lan_wifi_permission_denied_en",
+      "input": {
+        "serverUrl": "http://10.0.0.2:7337",
+        "transport": "wifi",
+        "localNetworkPermission": "denied",
+        "locale": "en-US"
+      },
+      "expected": {
+        "endpointKind": "homeLan",
+        "status": "localNetworkDenied",
+        "shouldAttemptSocket": false,
+        "shouldQueueLocally": true,
+        "requiresRePair": false,
+        "requiresSettingsAction": true,
+        "messageContains": "Settings"
+      }
+    },
+    {
+      "id": "advice_pin_mismatch_never_bypassed",
+      "input": {
+        "serverUrl": "https://192.168.1.50:7337",
+        "transport": "wifi",
+        "localNetworkPermission": "granted",
+        "tlsPinState": "mismatch",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "endpointKind": "homeLan",
+        "status": "tlsPinMismatch",
+        "shouldAttemptSocket": false,
+        "shouldQueueLocally": true,
+        "requiresRePair": true,
+        "requiresSettingsAction": false,
+        "messageContains": "Certificado"
+      }
+    },
+    {
+      "id": "advice_offline_queues_locally_en",
+      "input": {
+        "serverUrl": "https://app.tucano.sh",
+        "transport": "offline",
+        "locale": "en-US"
+      },
+      "expected": {
+        "endpointKind": "cloudHttps",
+        "status": "offlineQueueOnly",
+        "shouldAttemptSocket": false,
+        "shouldQueueLocally": true,
+        "requiresRePair": false,
+        "requiresSettingsAction": false,
+        "messageContains": "offline"
+      }
+    },
+    {
+      "id": "advice_invalid_endpoint_requires_repair",
+      "input": {
+        "serverUrl": "ftp://bad.example.com",
+        "transport": "wifi",
+        "locale": "en-US"
+      },
+      "expected": {
+        "endpointKind": "invalid",
+        "status": "invalidEndpoint",
+        "shouldAttemptSocket": false,
+        "shouldQueueLocally": false,
+        "requiresRePair": true,
+        "requiresSettingsAction": false,
+        "messageContains": "Invalid"
+      }
+    },
+    {
+      "id": "advice_vpn_cellular_ready",
+      "input": {
+        "serverUrl": "https://mac.tail1234.ts.net",
+        "transport": "cellular",
+        "tlsPinState": "valid",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "endpointKind": "vpnTunnel",
+        "status": "ready",
+        "shouldAttemptSocket": true,
+        "shouldQueueLocally": false,
+        "requiresRePair": false,
+        "requiresSettingsAction": false,
+        "messageContains": "pronta"
+      }
+    }
+  ],
+  "backoffCases": [
+    {
+      "id": "backoff_attempt_zero",
+      "attempt": 0,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 42,
+      "expectedMs": 0
+    },
+    {
+      "id": "backoff_attempt_negative",
+      "attempt": -2,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 42,
+      "expectedMs": 0
+    },
+    {
+      "id": "backoff_no_jitter_attempt_1",
+      "attempt": 1,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 0,
+      "expectedMs": 1000
+    },
+    {
+      "id": "backoff_no_jitter_attempt_4",
+      "attempt": 4,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 0,
+      "expectedMs": 8000
+    },
+    {
+      "id": "backoff_extreme_attempt_no_overflow",
+      "attempt": 100,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 0,
+      "expectedMs": 60000
+    },
+    {
+      "id": "backoff_jitter_attempt_1_seed_42",
+      "attempt": 1,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 42,
+      "expectedMs": 998
+    },
+    {
+      "id": "backoff_jitter_attempt_3_seed_42",
+      "attempt": 3,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 42,
+      "expectedMs": 3752
+    },
+    {
+      "id": "backoff_jitter_attempt_5_seed_99",
+      "attempt": 5,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 99,
+      "expectedMs": 18384
+    },
+    {
+      "id": "backoff_jitter_extreme_attempt_100",
+      "attempt": 100,
+      "baseMs": 1000,
+      "maxMs": 60000,
+      "jitterSeed": 42,
+      "expectedMs": 59274
+    },
+    {
+      "id": "backoff_large_base_clamped_safe",
+      "attempt": 3,
+      "baseMs": 50000,
+      "maxMs": 60000,
+      "jitterSeed": 0,
+      "expectedMs": 60000
+    }
+  ]
+}
