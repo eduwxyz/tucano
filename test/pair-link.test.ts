@@ -72,7 +72,7 @@ describe('a pairing link opened before its person opens it', () => {
     const plain = await fetch(`${base}/?code=${code}`, { redirect: 'manual' })
     expect(plain.status).toBe(200)
     expect(plain.headers.get('set-cookie')).toBeNull()
-    expect(plain.headers.get('cache-control')).toBe('no-store')
+    expect(plain.headers.get('cache-control')).toBe('no-store, no-transform')
     const html = await plain.text()
     expect(html).toContain('Entrar no Tucano de Ana')
     expect(html).toContain('Entrar neste navegador · Sign in on this browser')

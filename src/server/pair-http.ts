@@ -38,9 +38,11 @@ export const cookieFor = (req: Pick<IncomingMessage, 'headers'>, key: string): s
 // which /join and /pair (rightly) refuse as another site's.
 // `formTo`: another origin a form here may end up on. A form's redirect counts for form-action, so the
 // invite's form, which goes on to the Tucano account's sign-in, needs that origin allowed.
+// no-transform: Cloudflare hides the email addresses in a page and brings them back with a script of its
+// own, which PAGE_CSP refuses: the person would read "[email protected]" in place of their address.
 export function htmlPage(res: ServerResponse, html: string, status = 200, formTo?: string): void {
   const csp = formTo ? PAGE_CSP.replace("form-action 'self'", `form-action 'self' ${formTo}`) : PAGE_CSP
-  res.writeHead(status, { ...BASE_HEADERS, 'referrer-policy': 'same-origin', 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': csp, 'x-frame-options': 'DENY' }).end(html)
+  res.writeHead(status, { ...BASE_HEADERS, 'referrer-policy': 'same-origin', 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store, no-transform', 'content-security-policy': csp, 'x-frame-options': 'DENY' }).end(html)
 }
 
 export const shell = (inner: string): string =>
