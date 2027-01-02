@@ -71,7 +71,7 @@ describe('what it offers first', () => {
     expect(of({ role: 'button', name: 'Publicar' })).toEqual(['explain', 'todo'])
   })
   it('goes by what is inside an area', () => {
-    const area = (text?: string) => suggestionsFor({ app: 'X', area: true, ...(text ? { text } : {}) })
+    const area = (text?: string) => suggestionsFor({ app: 'X', area: text ? { text } : {}, text: 'Oi, Ana. '.repeat(20) })
     expect(area('Erro 504')).toEqual(['explain', 'solve'])
     expect(area('Oi, Ana. '.repeat(20))).toEqual(['reply', 'summary', 'todo'])
     expect(area()).toEqual(['explain', 'todo'])

@@ -27,6 +27,7 @@ declare global {
       expand: () => void
       write: (text?: string) => Promise<boolean>
       copy: (text: string) => void
+      area: () => void
       recording: (yes: boolean) => void
       close: () => void
       open: (conversationId: string) => void
@@ -221,7 +222,7 @@ export function Ask(): ReactNode {
         if (!prev) return prev
         const { app, title, url } = prev.screen
         const place = { app, ...(title ? { title } : {}), ...(url ? { url } : {}) }
-        const next: AskPayload = { ...prev, grows, max, stand, pending: true, screen: area ? { ...place, area } : { ...place, element: { role: role ?? 'group', ...(name ? { name } : {}), ...(editable ? { editable } : {}) } } }
+        const next: AskPayload = { ...prev, grows, max, stand, pending: true, screen: area ? { ...place, area: {} } : { ...place, element: { role: role ?? 'group', ...(name ? { name } : {}), ...(editable ? { editable } : {}) } } }
         latest.current = next
         return next
       })
@@ -469,9 +470,14 @@ export function Ask(): ReactNode {
       return (
         <>
           <Field value={text} onChange={setText} onSend={() => void send(text)} hint={hint} inputRef={input} />
-          {(el || p.screen.area) && (
+          {(el || p.screen.area || p.canArea) && (
             <div className="ask-chips">
-              {offers.map((s) => (
+              {p.canArea && (
+                <button type="button" disabled={!p.image} onClick={() => api.area()}>
+                  {L('ui.ask.selectArea')}
+                </button>
+              )}
+              {(el || p.screen.area) && offers.map((s) => (
                 <button type="button" key={s} onClick={ownClick(() => void send(offer(s)))}>
                   {offer(s)}
                 </button>

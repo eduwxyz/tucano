@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('tucanoAsk', {
   write: (text?: string): Promise<boolean> => ipcRenderer.invoke('ask:write', text),
   copy: (text: string): void => ipcRenderer.send('ask:copy', text),
   recording: (yes: boolean): void => ipcRenderer.send('ask:recording', yes),
+  area: (): void => ipcRenderer.send('ask:area'),
   close: (): void => ipcRenderer.send('ask:close'),
   open: (conversationId: string): void => ipcRenderer.send('ask:open', conversationId)
 })

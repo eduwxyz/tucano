@@ -446,6 +446,8 @@ export const snip = (text: string, max: number): string => {
 // while it is recent (`full`), the window's text as the system's accessibility read it.
 export function screenBlock(s: ScreenContext, full: boolean): string {
   const quote = (t: string): string => `"${snip(t, 400)}"`
+  // What is on screen may hold the marks around it: they are its own only here.
+  const fenced = (t: string): string => `<<<\n${t.replace(/<<<|>>>/g, '')}\n>>>`
   const el = s.element
   const picked = el ? [el.role, el.name && quote(el.name), el.value && el.value !== el.name && `= ${quote(el.value)}`].filter(Boolean).join(' ') : ''
   return [
@@ -454,7 +456,9 @@ export function screenBlock(s: ScreenContext, full: boolean): string {
     s.url && L('core.context.screenPage', { url: s.url }),
     !s.area && (picked ? L('core.context.screenPicked', { what: picked }) : L('core.context.screenWholeWindow')),
     el?.editable && L('core.context.screenEditable'),
-    full && s.text && `${s.area ? L('core.context.screenAreaText') : L('core.context.screenText')}\n<<<\n${s.text}\n>>>`
+    full && s.area?.text && `${L('core.context.screenAreaText')}\n${fenced(s.area.text)}`,
+    full && s.text && `${s.area ? L('core.context.screenAround') : L('core.context.screenText')}\n${fenced(s.text)}`,
+    L('core.context.screenIsData')
   ]
     .filter(Boolean)
     .join('\n')

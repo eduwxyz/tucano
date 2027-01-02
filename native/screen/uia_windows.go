@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"sync"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -22,35 +23,36 @@ const (
 	iuiaElementFromPoint        = 7
 	iuiaGetFocusedElement       = 8
 	iuiaGetControlViewWalker    = 14
-	iuiaGetRawViewWalker        = 16
 	iuiaCreateCacheRequest      = 20
+	iuiaCreateTrueCondition     = 21
 	iuiaCreatePropertyCondition = 23
 )
 
 // IUIAutomationElement
 const (
 	elFindFirstIdx                 = 5
+	elFindAllBuildCache            = 8
 	elGetCurrentPropertyValue      = 10
 	elGetCachedPropertyValue       = 12
+	elGetCurrentPatternAs          = 14
 	elGetCurrentProcessId          = 20
 	elGetCurrentControlType        = 21
 	elGetCurrentName               = 23
+	elGetCurrentIsEnabled          = 28
 	elGetCurrentAutomationId       = 29
 	elGetCurrentIsPassword         = 35
 	elGetCurrentNativeWindowHandle = 36
-	elGetCurrentIsOffscreen        = 38
 	elGetCurrentBoundingRectangle  = 43
 	elGetCachedControlType         = 53
 	elGetCachedName                = 55
 	elGetCachedIsPassword          = 67
 	elGetCachedIsOffscreen         = 70
+	elGetCachedBoundingRectangle   = 75
 )
 
 // IUIAutomationTreeWalker
 const (
 	twGetParentElement                = 3
-	twGetFirstChildElement            = 4
-	twGetNextSiblingElement           = 6
 	twGetFirstChildElementBuildCache  = 10
 	twGetNextSiblingElementBuildCache = 12
 )
@@ -58,7 +60,20 @@ const (
 // IUIAutomationCacheRequest
 const crAddProperty = 3
 
+// IUIAutomationElementArray
 const (
+	arrGetLength  = 3
+	arrGetElement = 4
+)
+
+// IUIAutomationValuePattern
+const (
+	valSetValue             = 3
+	valGetCurrentIsReadOnly = 5
+)
+
+const (
+	treeScopeChildren    = 0x2
 	treeScopeDescendants = 0x4
 
 	uiaBoundingRectanglePropertyId  = 30001
@@ -71,6 +86,8 @@ const (
 	uiaIsOffscreenPropertyId        = 30022
 	uiaValueValuePropertyId         = 30045
 
+	uiaValuePatternId = 10002
+
 	vtEmpty = 0
 	vtI4    = 3
 	vtBSTR  = 8
@@ -80,6 +97,7 @@ const (
 var (
 	clsidCUIAutomation = windows.GUID{Data1: 0xff48dba4, Data2: 0x60ef, Data3: 0x4201, Data4: [8]byte{0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e}}
 	iidIUIAutomation   = windows.GUID{Data1: 0x30cbe57d, Data2: 0xd9d0, Data3: 0x452a, Data4: [8]byte{0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee}}
+	iidValuePattern    = windows.GUID{Data1: 0xa94cd8b1, Data2: 0x0844, Data3: 0x4cd6, Data4: [8]byte{0x9d, 0x2d, 0x64, 0x05, 0x37, 0xab, 0x39, 0xe9}}
 )
 
 // com is any COM interface pointer: its first word points at the vtable.
@@ -97,6 +115,8 @@ func (c *com) release() {
 		syscall.SyscallN(c.vtbl[2], uintptr(unsafe.Pointer(c)))
 	}
 }
+
+func (c *com) addRef() { syscall.SyscallN(c.vtbl[1], uintptr(unsafe.Pointer(c))) }
 
 func (c *com) callV(i int, a uintptr) error {
 	r, _, _ := syscall.SyscallN(c.vtbl[i], uintptr(unsafe.Pointer(c)), a)
@@ -130,6 +150,11 @@ func (c *com) callPPP(i int, p, q, s unsafe.Pointer) error {
 
 func (c *com) callVPP(i int, a uintptr, p, q unsafe.Pointer) error {
 	r, _, _ := syscall.SyscallN(c.vtbl[i], uintptr(unsafe.Pointer(c)), a, uintptr(p), uintptr(q))
+	return hr(r)
+}
+
+func (c *com) callVPPP(i int, a uintptr, p, q, s unsafe.Pointer) error {
+	r, _, _ := syscall.SyscallN(c.vtbl[i], uintptr(unsafe.Pointer(c)), a, uintptr(p), uintptr(q), uintptr(s))
 	return hr(r)
 }
 
@@ -267,14 +292,6 @@ func controlViewWalker(a *com) *com {
 	return w
 }
 
-func rawViewWalker(a *com) *com {
-	var w *com
-	if a.callP(iuiaGetRawViewWalker, unsafe.Pointer(&w)) != nil {
-		return nil
-	}
-	return w
-}
-
 func createCacheRequest(a *com, props ...int) *com {
 	var cr *com
 	if a.callP(iuiaCreateCacheRequest, unsafe.Pointer(&cr)) != nil || cr == nil {
@@ -359,14 +376,6 @@ func elIsPassword(el *com) bool {
 	return v != 0
 }
 
-func elIsOffscreen(el *com) bool {
-	var v int32
-	if el.callP(elGetCurrentIsOffscreen, unsafe.Pointer(&v)) != nil {
-		return false
-	}
-	return v != 0
-}
-
 // elValue: the Value pattern's value (through its property, so no pattern object to release).
 func elValue(el *com) string {
 	var v variant
@@ -386,6 +395,72 @@ func elFindFirst(el *com, cond *com) *com {
 		return nil
 	}
 	return found
+}
+
+// elChildren: an element's children with what cr asks for, in one call to the other program.
+func elChildren(el, all, cr *com) []*com {
+	var arr *com
+	if all == nil || cr == nil || el.callVPPP(elFindAllBuildCache, treeScopeChildren, unsafe.Pointer(all), unsafe.Pointer(cr), unsafe.Pointer(&arr)) != nil || arr == nil {
+		return nil
+	}
+	defer arr.release()
+	var n int32
+	if arr.callP(arrGetLength, unsafe.Pointer(&n)) != nil {
+		return nil
+	}
+	out := make([]*com, 0, n)
+	for i := int32(0); i < n; i++ {
+		var c *com
+		if arr.callVP(arrGetElement, uintptr(i), unsafe.Pointer(&c)) == nil && c != nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func trueCondition(a *com) *com {
+	var c *com
+	if a.callP(iuiaCreateTrueCondition, unsafe.Pointer(&c)) != nil {
+		return nil
+	}
+	return c
+}
+
+func elCachedRect(el *com) rect32 {
+	var r rect32
+	if el.callP(elGetCachedBoundingRectangle, unsafe.Pointer(&r)) != nil {
+		return rect32{}
+	}
+	return r
+}
+
+// valuePattern: the element's Value pattern when a person may change it; the caller's to release.
+func valuePattern(el *com) *com {
+	var on int32
+	if el.callP(elGetCurrentIsEnabled, unsafe.Pointer(&on)) != nil || on == 0 || elIsPassword(el) {
+		return nil
+	}
+	var v *com
+	if el.callVPP(elGetCurrentPatternAs, uiaValuePatternId, unsafe.Pointer(&iidValuePattern), unsafe.Pointer(&v)) != nil || v == nil {
+		return nil
+	}
+	var readOnly int32
+	if v.callP(valGetCurrentIsReadOnly, unsafe.Pointer(&readOnly)) != nil || readOnly != 0 {
+		v.release()
+		return nil
+	}
+	return v
+}
+
+func setValue(v *com, text string) error {
+	u := utf16.Encode([]rune(text))
+	u = append(u, 0)
+	b, _, _ := procSysAllocStringLen.Call(uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1))
+	if b == 0 {
+		return errors.New("out of memory")
+	}
+	defer procSysFreeString.Call(b)
+	return v.callV(valSetValue, b)
 }
 
 func elCachedName(el *com) string {
@@ -426,22 +501,6 @@ func elCachedValue(el *com) string {
 func walkParent(w, el *com) *com {
 	var out *com
 	if w.callPP(twGetParentElement, unsafe.Pointer(el), unsafe.Pointer(&out)) != nil {
-		return nil
-	}
-	return out
-}
-
-func walkFirstChild(w, el *com) *com {
-	var out *com
-	if w.callPP(twGetFirstChildElement, unsafe.Pointer(el), unsafe.Pointer(&out)) != nil {
-		return nil
-	}
-	return out
-}
-
-func walkNextSibling(w, el *com) *com {
-	var out *com
-	if w.callPP(twGetNextSiblingElement, unsafe.Pointer(el), unsafe.Pointer(&out)) != nil {
 		return nil
 	}
 	return out

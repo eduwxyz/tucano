@@ -21,14 +21,6 @@ var (
 
 	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
 	procSetProcessDPIAware            = user32.NewProc("SetProcessDPIAware")
-	procSetWindowsHookExW             = user32.NewProc("SetWindowsHookExW")
-	procUnhookWindowsHookEx           = user32.NewProc("UnhookWindowsHookEx")
-	procCallNextHookEx                = user32.NewProc("CallNextHookEx")
-	procGetMessageW                   = user32.NewProc("GetMessageW")
-	procPeekMessageW                  = user32.NewProc("PeekMessageW")
-	procPostThreadMessageW            = user32.NewProc("PostThreadMessageW")
-	procSendInput                     = user32.NewProc("SendInput")
-	procGetAsyncKeyState              = user32.NewProc("GetAsyncKeyState")
 	procWindowFromPoint               = user32.NewProc("WindowFromPoint")
 	procGetAncestor                   = user32.NewProc("GetAncestor")
 	procGetTopWindow                  = user32.NewProc("GetTopWindow")
@@ -37,41 +29,14 @@ var (
 	procInternalGetWindowText         = user32.NewProc("InternalGetWindowText")
 	procIsIconic                      = user32.NewProc("IsIconic")
 	procGetWindowLongW                = user32.NewProc("GetWindowLongW")
-	procGetModuleHandleW              = kernel32.NewProc("GetModuleHandleW")
 	procCoCreateInstance              = ole32.NewProc("CoCreateInstance")
+	procSysAllocStringLen             = oleaut32.NewProc("SysAllocStringLen")
 	procSysFreeString                 = oleaut32.NewProc("SysFreeString")
 	procSysStringLen                  = oleaut32.NewProc("SysStringLen")
 	procVariantClear                  = oleaut32.NewProc("VariantClear")
 )
 
 const (
-	whKeyboardLL = 13
-	whMouseLL    = 14
-
-	wmQuit        = 0x0012
-	wmUser        = 0x0400
-	wmApp         = 0x8000
-	wmKeyDown     = 0x0100
-	wmKeyUp       = 0x0101
-	wmSysKeyDown  = 0x0104
-	wmSysKeyUp    = 0x0105
-	wmLButtonDown = 0x0201
-	wmLButtonUp   = 0x0202
-
-	pmNoRemove = 0x0000
-
-	inputKeyboard        = 1
-	keyeventfKeyUp       = 0x0002
-	vkSpace              = 0x20
-	vkLShift             = 0xA0
-	vkRShift             = 0xA1
-	vkLControl           = 0xA2
-	vkRControl           = 0xA3
-	vkLMenu              = 0xA4
-	vkRMenu              = 0xA5
-	vkLWin               = 0x5B
-	vkRWin               = 0x5C
-	vkUnassigned         = 0xE8 // a key nothing listens to: tapped while Alt is held so letting Alt go doesn't open the menu bar
 	gaRoot               = 2
 	gwHwndNext           = 2
 	gwlExStyle           = ^uintptr(20 - 1) // -20
@@ -81,12 +46,6 @@ const (
 	clsctxLocalServer    = 0x4
 	dpiAwarenessPerMonV2 = ^uintptr(4 - 1) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (HANDLE)-4
 )
-
-// Marks the keys this program types (the key that keeps Alt from opening the menu bar) so its own
-// hook lets them through.
-const injectedMagic = 0x7475636E // "tucn"
-
-type point32 struct{ X, Y int32 }
 
 type rect32 struct{ Left, Top, Right, Bottom int32 }
 
@@ -99,52 +58,6 @@ func (r rect32) contains(p Point) bool {
 }
 
 func (r rect32) empty() bool { return r.Right <= r.Left || r.Bottom <= r.Top }
-
-// MSG: 48 bytes on x64.
-type msg struct {
-	Hwnd     uintptr
-	Message  uint32
-	WParam   uintptr
-	LParam   uintptr
-	Time     uint32
-	Pt       point32
-	LPrivate uint32
-}
-
-// KBDLLHOOKSTRUCT: 24 bytes on x64.
-type kbdllHookStruct struct {
-	VkCode      uint32
-	ScanCode    uint32
-	Flags       uint32
-	Time        uint32
-	DwExtraInfo uintptr
-}
-
-// MSLLHOOKSTRUCT: 32 bytes on x64 (4 bytes of padding before DwExtraInfo).
-type msllHookStruct struct {
-	Pt          point32
-	MouseData   uint32
-	Flags       uint32
-	Time        uint32
-	DwExtraInfo uintptr
-}
-
-// KEYBDINPUT: 24 bytes on x64 (16 on 386).
-type keybdInput struct {
-	WVk         uint16
-	WScan       uint16
-	DwFlags     uint32
-	Time        uint32
-	DwExtraInfo uintptr
-}
-
-// INPUT with its keyboard member: the union is as big as MOUSEINPUT (32 bytes on x64, 24 on 386),
-// 8 bytes more than KEYBDINPUT on both, and starts at offset 8 on x64 (4 on 386). 40 bytes on x64.
-type keyboardInput struct {
-	Type uint32
-	Ki   keybdInput
-	_    [8]byte
-}
 
 // pointArg passes a POINT by value: one register holding both halves on 64-bit, two words on 32-bit.
 func pointArg(p Point) []uintptr {
@@ -342,23 +255,4 @@ func fileDescription(path string) string {
 		}
 	}
 	return ""
-}
-
-// ---- keyboard input ----
-
-func keyDown(vk int) bool {
-	r, _, _ := procGetAsyncKeyState.Call(uintptr(vk))
-	return r&0x8000 != 0
-}
-
-func sendKeys(keys []keybdInput) {
-	if len(keys) == 0 {
-		return
-	}
-	in := make([]keyboardInput, len(keys))
-	for i, k := range keys {
-		k.DwExtraInfo = injectedMagic
-		in[i] = keyboardInput{Type: inputKeyboard, Ki: k}
-	}
-	procSendInput.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
 }

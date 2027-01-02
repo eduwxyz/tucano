@@ -24,6 +24,8 @@ type Elem struct {
 	Role  string `json:"role"`
 	Name  string `json:"name,omitempty"`
 	Value string `json:"value,omitempty"`
+	// Editable: a field the person can write in, whole in Value: Write may put a text there.
+	Editable bool `json:"editable,omitempty"`
 }
 
 type Hit struct {
@@ -36,6 +38,8 @@ type Reading struct {
 	Element *Elem  `json:"element,omitempty"`
 	URL     string `json:"url,omitempty"`
 	Text    string `json:"text,omitempty"`
+	// Inside is the part of Text in the area the person drew.
+	Inside string `json:"inside,omitempty"`
 }
 
 type StartConfig struct {
@@ -77,18 +81,19 @@ func errCode(code, msg string) error { return &CodedError{Code: code, Message: m
 
 // Platform is what each system implements (platform_windows.go, platform_linux.go).
 type Platform interface {
-	// Start watches for the hotkey (or changes it). Events go out through emit.
+	// Start says which system this is and remembers the app's pid. Only on Wayland does it watch for the
+	// hotkey (the portal owns it): elsewhere the app does, and takes the clicks in windows of its own.
 	Start(cfg StartConfig, emit Emit) (StartResult, error)
-	// Stop stops watching for the hotkey and turns pointing off.
+	// Stop stops watching for the hotkey.
 	Stop()
-	// Pointing takes every left click (and sends press and release) while on.
-	Pointing(on bool) error
 	Permissions() map[string]bool
 	At(p Point) (*Hit, error)
 	// Read reads what was picked; p nil: the focused window and element. quick: only the window and
 	// the element, without the url and the text (what the bar shows the moment it opens). area: drawn
-	// by the person, with p its middle: the text is only what is inside it, and there is no element.
+	// by the person, with p its middle: there is no element, and Inside is the text in it.
 	Read(p *Point, area *Rect, quick bool) (*Reading, error)
+	// Write puts a text in the field the last Read found editable, or (nil) what was there before.
+	Write(text *string) (bool, error)
 	// Screenshot is Wayland only: the path of a PNG of the screen.
 	Screenshot() (string, error)
 	Close()

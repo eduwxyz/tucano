@@ -1,16 +1,16 @@
 # tucano-screen protocol
 
 `tucano-screen` is what lets Tucano come to whatever is on screen: the person presses a shortcut
-(Ctrl+Space by default), the bar opens about the window in front, and a click on anything in any app
-points the question at that thing. The program watches for the shortcut, takes the clicks while the
-app is pointing (they never reach the app under them), and reads what is under the pointer through
-the system's accessibility API. The app draws everything (the highlight, the bar) and takes the picture of the screen; the
-program never draws and never captures pixels, except on Wayland (`screenshot`).
+(Ctrl+Space on a Mac, Ctrl+Shift+Space elsewhere), the bar opens about the window in front, and a click on
+anything in any app points the question at that thing. The program reads what is under the pointer through the
+system's accessibility API and writes in a field. On a Mac it also watches for the shortcut and takes the clicks
+while the app is pointing (they never reach the app under them). The app draws everything (the highlight, the
+bar) and takes the picture of the screen; the program never draws and never captures pixels, except on Wayland (`screenshot`).
 
 There are two programs that speak this protocol:
 
 - `native/screen/mac` (Swift): macOS, through the Accessibility API (AX) and a Quartz event tap.
-- `native/screen` (Go): Windows (low-level hooks and UI Automation) and Linux (X11 or the Wayland
+- `native/screen` (Go): Windows (UI Automation) and Linux (X11's window tree or the Wayland
   portals, and AT-SPI over D-Bus).
 
 The TypeScript client is `src/main/screen-helper.ts`.
@@ -64,7 +64,7 @@ type Elem = Rect & {
   role: string     // a short role in English: "button", "text", "link", "cell", "row", "image", "group"…
   name?: string    // its label or visible text
   value?: string   // what it holds (a field's text, a cell's value), up to 2,000 characters
-  editable?: true  // a field the person can write in, whole in `value`: `write` may put a text there (macOS)
+  editable?: true  // a field the person can write in, whole in `value`: `write` may put a text there
 }
 ```
 
@@ -91,8 +91,12 @@ Result:
 {"platform": "mac" | "windows" | "x11" | "wayland", "units": "points" | "pixels", "canPick": true}
 ```
 
-`canPick`: `pointing` works (false on Wayland, where no program sees the pointer outside its own
-windows).
+`canPick`: `at` and `read` know what is at a point (false on Wayland, where no program sees the pointer
+outside its own windows).
+
+Only the Mac's program and, on Wayland, the portal watch for the shortcut. On Windows and X11 the app
+registers it with the system and takes the clicks in windows of its own, so this program installs no hook and
+grabs nothing: `hotkey` is ignored and there is no `trigger`.
 
 Errors: `no_permission` (macOS: Accessibility is not allowed for Tucano), `unsupported`, `failed`
 (the portal refused the shortcut, another program holds the key).
@@ -101,18 +105,18 @@ Errors: `no_permission` (macOS: Accessibility is not allowed for Tucano), `unsup
 
 Stops watching for the shortcut and stops pointing. Result `{}`.
 
-### `pointing`
+### `pointing` (macOS)
 
 ```json
 {"id": 5, "cmd": "pointing", "on": true}
 ```
 
 While on, the left button anywhere becomes `press` and `release`: its down, its drags and its up are
-taken and never reach the app under it. The app tells a click from an area drawn between the two. The app turns it on while the bar is open and the pointer is outside the bar,
-and off while the pointer is over the bar (so the bar's own clicks work) or when the bar closes; the
+taken and never reach the app under it. The app tells a click from an area drawn between the two. The app
+turns it on while the bar is open and the pointer is outside the bar, and off while the pointer is over the bar (so the bar's own clicks work) or when the bar closes; the
 program doesn't look at which window is under the click. When it is turned off in the middle of a
 click, the up of a taken down is still taken (and sent). Result `{}`. Turning it on before `start`: `not_started`.
-On Wayland: `unsupported`.
+Elsewhere: `unknown_command`.
 
 ### `permissions`
 
@@ -162,7 +166,8 @@ bar is about when it opens.
 ```
 
 With `w` and `h` too, it is an area the person drew, `x`/`y` its corner: the window is the one at its
-middle, there is no `element`, and `text` is only what is inside it (what it barely touches isn't).
+middle, there is no `element`, and `inside` is the part of `text` that is in it (what it barely touches
+isn't).
 
 With `"quick": true` it leaves out `url` and `text` and answers in a few milliseconds: the app reads
 the window in front that way to open the bar at once, then reads the rest at the window's middle.
@@ -177,7 +182,7 @@ the window in front that way to open the bar at once, then reads the rest at the
 Puts a text in the field the last `read` found `editable`, in the place of what it held, or (`undo`) puts
 back what was there. Only when the field still holds what was read (or written): a person's own typing is
 never lost. Result `{"done": true}` once the field holds the text, `{"done": false}` when it couldn't (the
-app then copies the text). macOS only so far: elsewhere `unknown_command`, and the app copies.
+app then copies the text). Through AXValue, UI Automation's Value pattern, or AT-SPI's EditableText.
 
 ### `screenshot`
 
@@ -195,6 +200,6 @@ Result `{}`, then the program exits.
 - `{"event": "trigger"}`: the shortcut was pressed. The app opens the bar about the window in front
   (or closes it, when it is open).
 - `{"event": "press", "x": …, "y": …}` and `{"event": "release", "x": …, "y": …}`: the left button went
-  down while pointing was on, and came up.
+  down while pointing was on, and came up (macOS).
 - `{"event": "error", "message": "…"}`: the shortcut stopped working (the event tap was turned off
   and could not be turned back on, the portal session closed).

@@ -768,7 +768,7 @@ export interface ScreenContext {
   title?: string // the window's title
   url?: string // a browser's page
   element?: { role: string; name?: string; value?: string; editable?: true } // what was clicked (none: the whole window); editable: a field the person writes in, whole in `value`
-  area?: true // the person drew an area instead of clicking: the picture and `text` are only what is inside it
+  area?: { text?: string } // the person drew an area instead of clicking: the picture is only that, and `text` here is what is inside it
   text?: string // the window's visible text, up to 8,000 characters
 }
 

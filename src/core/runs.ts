@@ -2109,7 +2109,7 @@ export class Runner {
       conversationId: 'screen',
       author: { kind: 'person', id: opts.person.id },
       // What was on screen counts as much as the words: "o que é isso?" over a Linear issue is Linear's.
-      text: [opts.text, opts.screen && snip(screenBlock({ ...opts.screen, text: opts.screen.text?.slice(0, 1200) }, true), 2000)].filter(Boolean).join('\n\n'),
+      text: [opts.text, opts.screen && snip(screenBlock({ ...opts.screen, ...(opts.screen.area?.text ? { area: { text: opts.screen.area.text.slice(0, 1200) } } : {}), text: opts.screen.text?.slice(0, opts.screen.area?.text ? 300 : 1200) }, true), 2000)].filter(Boolean).join('\n\n'),
       at: Date.now()
     }
     const input = { messages: [asked], agents, me: opts.person.name || settings.workspaceName, connectors: this.deps.connectors?.list() }

@@ -1,14 +1,17 @@
 // Tucano on screen: a shortcut (Ctrl+Space by default) calls the Tuca over any app. What is under the
 // pointer lights up, a click opens the balloon beside it, and an agent answers right there.
-// tucano-screen (screen-helper.ts) watches the shortcut, takes those clicks and reads what is under the
-// pointer; this takes the picture of the window, draws the light and places the balloon's window
+// tucano-screen (screen-helper.ts) reads what is under the pointer and, on a Mac, watches the shortcut and takes
+// those clicks. On Windows and X11 the system gives the shortcut to Tucano, and the clicks land on the light, a
+// window of its own over the screen: nothing of the other programs' mouse or keyboard is touched. On Wayland no
+// click is seen, and an area is drawn on the picture of the screen instead. This takes the picture of the window,
+// draws the light and places the balloon's window
 // (src/renderer/src/ask/). The balloon asks the core of the place on screen (this computer's workspace, or
 // a server's Tucano). The question lands in the picked agent's DM (src/core/index.ts, screenAsk).
-import { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, MessageChannelMain, type MessagePortMain, type NativeImage, nativeImage, screen, shell, systemPreferences, type Display, type UtilityProcess, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, MessageChannelMain, type MessagePortMain, type NativeImage, nativeImage, screen, shell, systemPreferences, type Display, type UtilityProcess, type WebContents } from 'electron'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { L, lang } from '../shared/lang'
-import { areaBetween, CARD, DEFAULT_HOTKEY, HOTKEYS, PAD, placeCard, placeLabel, type AskPayload, type Place, type ScreenPrefs, type ScreenState } from '../shared/screen'
+import { areaBetween, CARD, defaultHotkey, HOTKEYS, PAD, placeCard, placeLabel, type AskPayload, type Place, type ScreenPrefs, type ScreenState } from '../shared/screen'
 import type { ScreenContext } from '../shared/types'
 import { HelperError, ScreenHelper, type HelperWin, type Hit, type Reading, type Rect, type Started } from './screen-helper'
 
@@ -18,6 +21,7 @@ const SETTLE = 220 // with something clicked already, the light goes to another 
 const WARM = 4000 // after the start, for the balloon's page to be made
 const SAME = 12 // a reading this close to what was pointed at is the same thing: the balloon stays where it landed
 const DRAG = 6 // the pointer moved this much with the button down: an area is being drawn
+const HELD = 550 // a shortcut held down repeats, and a repeat isn't another press
 const WATCH = 600 // how often what was clicked is looked at again, while its ring shows
 const ORANGE = '#d9581a'
 const MAX_IMAGE = 1800 // the window's picture, at most this wide or tall
@@ -27,6 +31,8 @@ export interface ScreenAskDeps {
   bin: string
   prefsFile: string
   preload: string
+  lightPreload: string
+  as?: 'shade' | 'picture' // a development run on a Mac, as Windows and X11 do it or as Wayland does
   page: () => { url: string } | { file: string; hash?: string } // the bar's page (ask.html)
   core: () => Promise<UtilityProcess | undefined> // the core of the workspace on screen
   server: () => { name: string; contents: WebContents } | null // the server on screen, if one is
@@ -35,6 +41,7 @@ export interface ScreenAskDeps {
 }
 
 const isMac = process.platform === 'darwin'
+const onWayland = process.platform === 'linux' && (!!process.env['WAYLAND_DISPLAY'] || process.env['XDG_SESSION_TYPE'] === 'wayland')
 
 export class ScreenAsk {
   private helper: ScreenHelper
@@ -54,7 +61,7 @@ export class ScreenAsk {
   private lastHit: { box: Rect; name?: string; role?: string; editable?: boolean } | undefined
   private settle: NodeJS.Timeout | undefined
   private target: { box: Rect; at: { x: number; y: number }; area?: boolean } | undefined // what was clicked, and where; or the area drawn
-  private press: { at: { x: number; y: number }; from: { x: number; y: number }; drawing: boolean; follow: NodeJS.Timeout } | undefined // the button is down
+  private press: { from: { x: number; y: number }; drawing: boolean; follow: NodeJS.Timeout } | undefined // the button is down
   private ring: NodeJS.Timeout | undefined
   private place: Place = { x: 0, y: 0, grows: 'up', max: 400, stand: 20 }
   private area: Rect = { x: 0, y: 0, w: 0, h: 0 }
@@ -69,20 +76,28 @@ export class ScreenAsk {
   private shown = 0
   private local: { child: UtilityProcess; port: MessagePortMain; seq: number; pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }> } | undefined
   private waitingPermission: NodeJS.Timeout | undefined
+  private key: string | undefined // the shortcut, where the system gives it to Tucano
+  private keyAt = 0
+  private wide: NativeImage | undefined // Wayland: the whole screen, for an area to be drawn on
+  private about: ScreenContext | undefined // what the balloon is about
+  private picture: BrowserWindow | undefined
+  private pictureFrom: { x: number; y: number } | undefined
 
   constructor(private deps: ScreenAskDeps) {
     this.helper = new ScreenHelper(deps.bin)
     this.helper.on('event', (e) => {
       if (e.event === 'ready') void this.begin()
       else if (e.event === 'trigger') void this.trigger()
-      else if (e.event === 'press') this.pressed(e.x, e.y)
-      else if (e.event === 'release') this.released(e.x, e.y)
+      else if (e.event === 'press') this.pressed(this.toDipPoint(e))
+      else if (e.event === 'release') this.released(this.toDipPoint(e))
       else if (e.event === 'error') {
         this.error = e.message
         this.tell()
       }
     })
     this.helper.on('exit', () => {
+      // Where the key and the clicks are Tucano's, it goes on without what the program reads until it is back.
+      if (this.takesClicks()) return
       this.started = undefined
       this.helperPointing = false
       this.stopPointing()
@@ -97,6 +112,18 @@ export class ScreenAsk {
     ipcMain.on('ask:copy', (e, text: unknown) => this.fromBar(e) && typeof text === 'string' && clipboard.writeText(text))
     ipcMain.handle('ask:write', (e, text: unknown) => (this.fromBar(e) ? this.write(typeof text === 'string' ? text : undefined) : false))
     ipcMain.on('ask:recording', (e, yes: unknown) => this.fromBar(e) && this.answerRecording(yes === true))
+    ipcMain.on('ask:area', (e) => this.fromBar(e) && void this.openPicture())
+    ipcMain.on('light:press', (e, x: unknown, y: unknown) => {
+      const p = this.lightPoint(e, x, y)
+      if (p === 'picture') this.pictureFrom = { x: x as number, y: y as number }
+      else if (p) this.pressed(p)
+    })
+    ipcMain.on('light:release', (e, x: unknown, y: unknown) => {
+      const p = this.lightPoint(e, x, y)
+      if (p === 'picture') void this.drawnOnPicture({ x: x as number, y: y as number })
+      else if (p) this.released(p)
+    })
+    ipcMain.on('light:cancel', (e) => this.picture && !this.picture.isDestroyed() && e.sender === this.picture.webContents && this.closePicture())
     ipcMain.on('ask:open', (e, conversationId: unknown) => {
       if (!this.fromBar(e) || typeof conversationId !== 'string') return
       this.hideBar()
@@ -110,8 +137,7 @@ export class ScreenAsk {
   // ---------- settings ----------
 
   prefs(): ScreenPrefs {
-    // Off on Windows until the person turns it on: its program was never tried on a real one.
-    const fallback: ScreenPrefs = { on: process.platform !== 'win32', hotkey: DEFAULT_HOTKEY }
+    const fallback: ScreenPrefs = { on: true, hotkey: defaultHotkey(process.platform) }
     try {
       const p = JSON.parse(readFileSync(this.deps.prefsFile, 'utf8')) as Partial<ScreenPrefs>
       return { on: p.on ?? fallback.on, hotkey: p.hotkey && HOTKEYS.includes(p.hotkey) ? p.hotkey : fallback.hotkey, ...(p.recordingLater ? { recordingLater: true } : {}), ...(p.used ? { used: true } : {}) }
@@ -123,7 +149,7 @@ export class ScreenAsk {
   state(): ScreenState {
     return {
       ...this.prefs(),
-      available: this.helper.available(),
+      available: this.helper.available() || this.takesClicks(),
       running: !!this.started,
       ...(this.started ? { platform: this.started.platform } : {}),
       accessibility: isMac ? systemPreferences.isTrustedAccessibilityClient(false) : true,
@@ -137,10 +163,11 @@ export class ScreenAsk {
     writeFileSync(this.deps.prefsFile, JSON.stringify(next))
     this.error = undefined
     if (next.on) {
-      if (!this.helper.running()) this.helper.start()
-      else void this.begin()
+      if (!this.helper.running()) this.start()
+      if (this.helper.running() || this.takesClicks()) void this.begin()
     } else {
       void this.helper.request('stop').catch(() => {})
+      this.takeKey(undefined)
       this.started = undefined
       this.hideBar()
     }
@@ -181,13 +208,47 @@ export class ScreenAsk {
   // ---------- the program ----------
 
   start(): void {
-    if (this.prefs().on) this.helper.start()
+    if (!this.prefs().on) return
+    this.helper.start()
+    // A build without the program, or an antivirus that took it: the key, the picture and areas still work.
+    if (!this.helper.available() && this.takesClicks()) void this.begin()
+  }
+
+  // Windows and X11: the shortcut comes from the system and the clicks land on the light.
+  private takesClicks(): boolean {
+    return this.deps.as === 'shade' || (!isMac && !onWayland)
+  }
+
+  private drawsOnPicture(): boolean {
+    return this.deps.as === 'picture' || this.started?.platform === 'wayland'
+  }
+
+  private takeKey(hotkey: ScreenPrefs['hotkey'] | undefined): boolean {
+    const key = hotkey?.split('+').map((k) => ({ ctrl: 'Control', alt: 'Alt', shift: 'Shift', space: 'Space' })[k]).join('+')
+    if (key === this.key) return true
+    if (this.key) globalShortcut.unregister(this.key)
+    this.key = undefined
+    if (!key) return true
+    let got = false
+    try {
+      got = globalShortcut.register(key, () => {
+        const held = Date.now() - this.keyAt < HELD
+        this.keyAt = Date.now()
+        if (!held) void this.trigger()
+      })
+    } catch (e) {
+      console.error('[screen] shortcut', e)
+    }
+    if (got) this.key = key
+    return got
   }
 
   quit(): void {
     clearInterval(this.waitingPermission)
+    if (!isMac) this.takeKey(undefined)
     this.helper.stop()
     this.dropOverlays()
+    this.picture?.destroy()
     this.bar?.destroy()
     this.local?.port.close()
   }
@@ -196,8 +257,14 @@ export class ScreenAsk {
     const p = this.prefs()
     if (!p.on) return
     try {
-      this.started = await this.helper.request<Started>('start', { hotkey: p.hotkey, appPid: process.pid })
+      const started = this.helper.request<Started>('start', { hotkey: p.hotkey, appPid: process.pid })
+      const without: Started = { platform: process.platform === 'win32' ? 'windows' : 'x11', units: 'pixels', canPick: true }
+      this.started = this.takesClicks() && !isMac ? await started.catch((e: unknown) => (console.error('[screen] the program', e instanceof Error ? e.message : e), without)) : await started
       this.error = undefined
+      if (this.takesClicks() && !isMac && !this.takeKey(p.hotkey)) {
+        this.started = undefined
+        this.error = L('main.screen.hotkeyTaken')
+      }
     } catch (e) {
       this.started = undefined
       // macOS without Accessibility: Settings says so and offers to allow it; nothing to log.
@@ -258,7 +325,11 @@ export class ScreenAsk {
     } finally {
       this.opening = false
     }
-    if (this.barVisible() && this.started?.canPick && !this.needsRecording()) this.startPointing()
+    if (this.barVisible() && this.canPick() && !this.needsRecording()) this.startPointing()
+  }
+
+  private canPick(): boolean {
+    return !!this.started?.canPick && !this.drawsOnPicture()
   }
 
   private async openFast(): Promise<void> {
@@ -275,12 +346,10 @@ export class ScreenAsk {
   }
 
   // The button went down: a click if it comes up there, an area if the pointer draws one first.
-  private pressed(x: number, y: number): void {
+  private pressed(from: { x: number; y: number }): void {
     this.dropPress()
-    if (!this.pointing || !this.barVisible()) return
-    const from = this.toDipPoint({ x, y })
-    if (this.overOurs(from)) return
-    this.press = { at: { x, y }, from, drawing: false, follow: setInterval(() => this.drawArea(screen.getCursorScreenPoint()), 16) }
+    if (!this.pointing || !this.barVisible() || this.overOurs(from)) return
+    this.press = { from, drawing: false, follow: setInterval(() => this.drawArea(screen.getCursorScreenPoint()), 16) }
   }
 
   private drawArea(to: { x: number; y: number }): void {
@@ -291,14 +360,13 @@ export class ScreenAsk {
     this.draw(areaBetween(press.from, to, this.displayAt(press.from)), 'area')
   }
 
-  private released(x: number, y: number): void {
+  private released(to: { x: number; y: number }): void {
     const press = this.press
     if (!press) return
-    const to = this.toDipPoint({ x, y })
     this.drawArea(to)
     this.dropPress()
     if (!this.pointing || !this.barVisible()) return
-    if (!press.drawing) return void this.pick(press.at.x, press.at.y)
+    if (!press.drawing) return void this.pick(press.from)
     const area = areaBetween(press.from, to, this.displayAt(press.from))
     // Drawn and taken back: what was pointed at before stays.
     if (!area) return this.drawTarget()
@@ -326,17 +394,17 @@ export class ScreenAsk {
     await this.capture(from, { update: true, area: { box: area, w: to.x - from.x, h: to.y - from.y } })
   }
 
-  private async pick(x: number, y: number): Promise<void> {
-    const p = this.toDipPoint({ x, y })
+  private async pick(p: { x: number; y: number }): Promise<void> {
+    const at = this.toNative(p)
     clearTimeout(this.settle)
     // The balloon goes there at once, by what the pointer was last seen on; the reading may correct it.
     const hit = this.lastHit
     const on = hit && p.x >= hit.box.x - 2 && p.x <= hit.box.x + hit.box.w + 2 && p.y >= hit.box.y - 2 && p.y <= hit.box.y + hit.box.h + 2 ? hit : undefined
     if (on) {
-      this.land(on.box, { x, y }, p)
+      this.land(on.box, at, p)
       this.bar?.webContents.send('ask:picked', { ...(on.name ? { name: on.name } : {}), ...(on.role ? { role: on.role } : {}), ...(on.editable ? { editable: true } : {}), ...this.spot() })
     }
-    await this.capture({ x, y }, { update: true })
+    await this.capture(at, { update: true })
   }
 
   // The balloon's place beside what was clicked. `at`: the click in the program's own coordinates.
@@ -359,6 +427,7 @@ export class ScreenAsk {
     this.pointedFrom = screen.getCursorScreenPoint()
     this.lastPoint = { x: NaN, y: NaN }
     this.showOverlays()
+    this.takeClicks(true)
     clearInterval(this.tracking)
     this.tracking = setInterval(() => void this.track(), 33)
     void this.track()
@@ -371,6 +440,7 @@ export class ScreenAsk {
     clearInterval(this.tracking)
     clearTimeout(this.settle)
     this.tracking = undefined
+    this.takeClicks(false)
     if (!o.keep) this.hideOverlays()
     this.tellPointing(false)
   }
@@ -404,8 +474,32 @@ export class ScreenAsk {
     }, WATCH)
   }
 
+  // Windows and X11: while pointing, the light is a window the pointer doesn't go through.
+  private takeClicks(on: boolean): void {
+    if (!this.takesClicks()) return
+    for (const w of this.overlays.values()) {
+      if (w.isDestroyed()) continue
+      w.setIgnoreMouseEvents(!on)
+      void w.webContents.executeJavaScript(`document.documentElement.classList.toggle('takes', ${on})`).catch(() => {})
+    }
+    // The balloon stays over it, with its own clicks.
+    if (on && this.barVisible()) this.bar!.moveTop()
+  }
+
+  // Where the button was, when it was said by one of the lights (or by the picture, on Wayland).
+  private lightPoint(e: IpcMainEvent, x: unknown, y: unknown): { x: number; y: number } | 'picture' | undefined {
+    if (typeof x !== 'number' || typeof y !== 'number' || e.senderFrame !== e.sender.mainFrame) return undefined
+    if (this.picture && !this.picture.isDestroyed() && e.sender === this.picture.webContents) return 'picture'
+    for (const [id, w] of this.overlays) {
+      if (w.isDestroyed() || e.sender !== w.webContents) continue
+      const d = screen.getAllDisplays().find((a) => a.id === id)
+      return d && { x: d.bounds.x + x, y: d.bounds.y + y }
+    }
+    return undefined
+  }
+
   private tellPointing(on: boolean): void {
-    if (this.helperPointing === on) return
+    if (this.takesClicks() || this.helperPointing === on) return
     this.helperPointing = on
     void this.helper.request('pointing', { on }, 2000).catch(() => {
       this.helperPointing = false
@@ -497,7 +591,7 @@ export class ScreenAsk {
           show: false,
           enableLargerThanScreen: true,
           ...(isMac ? { type: 'panel' } : process.platform === 'linux' ? { type: 'dock' } : { type: 'toolbar' }),
-          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true }
+          webPreferences: { preload: this.deps.lightPreload, sandbox: true, contextIsolation: true, nodeIntegration: false }
         })
         w.setIgnoreMouseEvents(true)
         w.setAlwaysOnTop(true, 'screen-saver')
@@ -519,12 +613,12 @@ export class ScreenAsk {
   // ---------- the picture and the bar ----------
 
   // What the bar shows of the place on screen, before the picture and the text.
-  private contextOf(reading: Reading & { area?: boolean }): ScreenContext {
+  private contextOf(reading: Reading, area = false): ScreenContext {
     return {
       app: reading.window?.app || L('main.screen.unknownApp'),
       ...(reading.window?.title ? { title: reading.window.title } : {}),
       ...(reading.url ? { url: reading.url } : {}),
-      ...(reading.area ? { area: true as const } : {}),
+      ...(area ? { area: reading.inside ? { text: reading.inside } : {} } : {}),
       ...(reading.element ? { element: { role: reading.element.role, ...(reading.element.name ? { name: reading.element.name } : {}), ...(reading.element.value ? { value: reading.element.value } : {}), ...(reading.element.editable ? { editable: true as const } : {}) } } : {}),
       ...(reading.text ? { text: reading.text } : {})
     }
@@ -532,7 +626,8 @@ export class ScreenAsk {
 
   private base(context: ScreenContext): AskPayload {
     const server = this.deps.server()
-    return { id: this.shown, lang: lang(), os: process.platform, hotkey: this.prefs().hotkey, screen: context, label: placeLabel(context), canPick: !!this.started?.canPick, ...this.spot(), ...(this.needsRecording() ? { needs: 'recording' as const } : {}), ...(server ? { server: server.name } : {}) }
+    this.about = context
+    return { id: this.shown, lang: lang(), os: process.platform, hotkey: this.prefs().hotkey, screen: context, label: placeLabel(context), canPick: this.canPick(), ...(this.drawsOnPicture() ? { canArea: true } : {}), ...this.spot(), ...(this.needsRecording() ? { needs: 'recording' as const } : {}), ...(server ? { server: server.name } : {}) }
   }
 
   // The app's own icon, small, for the bar's first line: the program sends it on a Mac; elsewhere it
@@ -590,7 +685,10 @@ export class ScreenAsk {
         this.bar?.show()
         this.bar?.focus()
       })
-      if (linux && this.pointing) this.showOverlays()
+      if (linux && this.pointing) {
+        this.showOverlays()
+        this.takeClicks(true)
+      }
       if (mine !== this.seq) return
       const el = reading.element && this.toDip(reading.element)
       // What was clicked, as it was read: the balloon goes to it when the pointer had been seen on something else.
@@ -600,7 +698,7 @@ export class ScreenAsk {
         if (box && (!now || this.target?.at.x !== point.x || this.target.at.y !== point.y || [box.x - now.x, box.y - now.y, box.w - now.w, box.h - now.h].some((d) => Math.abs(d) > SAME))) this.land(box, point, pointDip)
       }
       const outline = shot && el && win ? clampRect({ x: (el.x - shot.origin.x) * shot.k, y: (el.y - shot.origin.y) * shot.k, w: el.w * shot.k, h: el.h * shot.k }, shot.image.getSize()) : undefined
-      const context = this.contextOf({ ...reading, area: !!area })
+      const context = this.contextOf(reading, !!area)
       const size = shot?.image.getSize()
       // JPEG: a fraction of a PNG's time and size, and it is what the agent gets anyway.
       const payload: AskPayload = {
@@ -636,6 +734,7 @@ export class ScreenAsk {
         origin = { x: display.bounds.x + area.x / k, y: display.bounds.y + area.y / k }
       }
     }
+    if (this.deps.as === 'picture') this.wide = src.thumbnail
     const { width, height } = image.getSize()
     const scale = Math.min(1, MAX_IMAGE / Math.max(width, height))
     if (scale < 1) {
@@ -651,6 +750,7 @@ export class ScreenAsk {
       let image = nativeImage.createFromPath(path)
       rmSync(path, { force: true })
       if (image.isEmpty()) return undefined
+      this.wide = image
       const { width, height } = image.getSize()
       const scale = Math.min(1, MAX_IMAGE / Math.max(width, height))
       if (scale < 1) image = image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' })
@@ -659,6 +759,61 @@ export class ScreenAsk {
       console.warn('[screen] wayland picture', e instanceof Error ? e.message : e)
       return undefined
     }
+  }
+
+  // Wayland: the picture that was taken, over the whole screen, for an area of it to be drawn.
+  private async openPicture(): Promise<void> {
+    if (!this.wide || !this.barVisible() || (this.picture && !this.picture.isDestroyed())) return
+    const w = new BrowserWindow({
+      fullscreen: true,
+      frame: false,
+      show: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#140c16',
+      webPreferences: { preload: this.deps.lightPreload, sandbox: true, contextIsolation: true, nodeIntegration: false }
+    })
+    this.picture = w
+    this.pictureFrom = undefined
+    w.on('closed', () => this.picture === w && this.closePicture())
+    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(PICTURE)}`)
+    await w.webContents.executeJavaScript(`start(${JSON.stringify({ src: `data:image/jpeg;base64,${this.wide.toJPEG(90).toString('base64')}`, hint: L('main.screen.drawArea') })})`)
+    if (w.isDestroyed()) return
+    this.capturing = true // the balloon isn't being left
+    this.bar?.hide()
+    w.show()
+    w.focus()
+  }
+
+  private closePicture(): void {
+    const w = this.picture
+    this.picture = undefined
+    if (w && !w.isDestroyed()) w.destroy()
+    this.pictureFrom = undefined
+    if (!this.capturing) return
+    this.capturing = false
+    this.bar?.show()
+    this.bar?.focus()
+    this.bar?.webContents.focus()
+  }
+
+  private async drawnOnPicture(to: { x: number; y: number }): Promise<void> {
+    const from = this.pictureFrom
+    const w = this.picture
+    this.pictureFrom = undefined
+    if (!from || !w || !this.wide) return
+    const img = (await w.webContents.executeJavaScript('place()')) as Rect
+    const box = areaBetween(from, to, img)
+    if (!box) return
+    const k = this.wide.getSize().width / img.w
+    const area = clampRect({ x: (box.x - img.x) * k, y: (box.y - img.y) * k, w: box.w * k, h: box.h * k }, this.wide.getSize())
+    this.closePicture()
+    if (!area) return
+    let image = this.wide.crop({ x: Math.round(area.x), y: Math.round(area.y), width: Math.round(area.w), height: Math.round(area.h) })
+    const scale = Math.min(1, MAX_IMAGE / Math.max(area.w, area.h))
+    if (scale < 1) image = image.resize({ width: Math.round(area.w * scale), height: Math.round(area.h * scale), quality: 'best' })
+    const { element: _, ...about } = this.about ?? { app: L('main.screen.unknownApp') }
+    this.bar?.webContents.send('ask:show', { ...this.base({ ...about, area: {} }), image: { data: image.toJPEG(86).toString('base64'), mime: 'image/jpeg', ...image.getSize() }, update: true } satisfies AskPayload)
   }
 
   private recordingAllowed(): boolean {
@@ -677,7 +832,7 @@ export class ScreenAsk {
       return this.hideBar()
     }
     writeFileSync(this.deps.prefsFile, JSON.stringify({ ...this.prefs(), recordingLater: true }))
-    if (this.barVisible() && this.started?.canPick) this.startPointing()
+    if (this.barVisible() && this.canPick()) this.startPointing()
   }
 
   // A text the agent wrote, in the field it is about (no text: what was there, back). False: this program
@@ -809,6 +964,7 @@ export class ScreenAsk {
     clearInterval(this.leaving)
     this.stopPointing()
     this.target = undefined
+    this.wide = undefined
     this.busy = false
     this.mini = false
     if (this.bar && !this.bar.isDestroyed() && this.bar.isVisible()) {
@@ -927,6 +1083,8 @@ export function serverCall(method: string, params: unknown): string {
 // ring around it. No easing on its place: it is where the pointer is, now.
 const OVERLAY = `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+.takes{cursor:crosshair}
+.takes body{background:rgba(20,12,22,.01)}
 #light{position:fixed;left:0;top:0;border-radius:10px;opacity:0;will-change:transform;box-shadow:0 0 0 1.5px rgba(255,250,240,.55),0 0 0 9999px rgba(20,12,22,.42);transition:opacity .18s}
 #light.area{border-radius:3px;transition:none}
 #light.ring{box-shadow:0 0 0 2px var(--c)}
@@ -939,4 +1097,20 @@ window.draw=(s)=>{
   if(s.color)el.style.setProperty('--c',s.color)
   Object.assign(el.style,{transform:'translate('+(b.x-p)+'px,'+(b.y-p)+'px)',width:(b.w+p*2)+'px',height:(b.h+p*2)+'px',opacity:1})
 }
+</script></body></html>`
+
+// The picture's page (Wayland): the screen as it was, dimmed but for the area being drawn.
+const PICTURE = `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#140c16;overflow:hidden;cursor:crosshair;user-select:none}
+img{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#light{position:fixed;left:0;top:0;border-radius:3px;box-shadow:0 0 0 1.5px rgba(255,250,240,.55),0 0 0 9999px rgba(20,12,22,.42)}
+p{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);margin:0;padding:10px 16px;border-radius:12px;background:#fffdfa;color:#2b2026;font:15px/1.4 system-ui,sans-serif;pointer-events:none}
+</style></head><body><img alt=""><div id="light"></div><p></p><script>
+const img=document.querySelector('img'),el=document.getElementById('light'),hint=document.querySelector('p');let from
+window.start=(s)=>{hint.textContent=s.hint;img.src=s.src;return img.decode().then(()=>true)}
+window.place=()=>{const k=Math.min(innerWidth/img.naturalWidth,innerHeight/img.naturalHeight),w=img.naturalWidth*k,h=img.naturalHeight*k;return{x:(innerWidth-w)/2,y:(innerHeight-h)/2,w,h}}
+const draw=(a,b)=>Object.assign(el.style,{transform:'translate('+Math.min(a.x,b.x)+'px,'+Math.min(a.y,b.y)+'px)',width:Math.abs(a.x-b.x)+'px',height:Math.abs(a.y-b.y)+'px'})
+addEventListener('pointerdown',(e)=>{if(!e.button){from={x:e.clientX,y:e.clientY};hint.hidden=true;draw(from,from)}})
+addEventListener('pointermove',(e)=>from&&draw(from,{x:e.clientX,y:e.clientY}))
+addEventListener('pointerup',()=>{from=undefined})
 </script></body></html>`

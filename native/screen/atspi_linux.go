@@ -22,16 +22,19 @@ const (
 	atspiAccessible = "org.a11y.atspi.Accessible"
 	atspiComponent  = "org.a11y.atspi.Component"
 	atspiText       = "org.a11y.atspi.Text"
+	atspiEditable   = "org.a11y.atspi.EditableText"
 	atspiValue      = "org.a11y.atspi.Value"
 	atspiDocument   = "org.a11y.atspi.Document"
 	atspiNullPath   = "/org/a11y/atspi/null"
 	coordScreen     = uint32(0)
 
-	stateActive  = 1
-	stateDefunct = 6
-	stateFocused = 12
-	stateShowing = 25
-	stateVisible = 30
+	stateActive   = 1
+	stateDefunct  = 6
+	stateFocused  = 12
+	stateEditable = 7
+	stateEnabled  = 8
+	stateShowing  = 25
+	stateVisible  = 30
 )
 
 // ref is an accessible object: the (so) pair AT-SPI passes around.
@@ -527,9 +530,19 @@ func (a *atspi) elementAtPoint(ctx context.Context, pid int, title string, win R
 	if deep == frame {
 		return nil, deep, frame
 	}
+	field, editable := a.fieldAround(ctx, deep)
+	if editable {
+		deep = field
+	}
 	el, ext, ok := a.describe(ctx, deep)
 	if !ok {
 		return nil, deep, frame
+	}
+	if editable {
+		el.Role, el.Editable = "field", true
+		if held := strings.TrimSpace(stripObj(a.text(ctx, deep))); held != "" {
+			el.Value = held
+		}
 	}
 	if sameRect(ext.rect(), win) {
 		return nil, deep, frame
@@ -699,84 +712,56 @@ func (a *atspi) node(ctx context.Context, r ref) node {
 	return n
 }
 
-type textCollector struct {
-	b     strings.Builder
-	runes int
-	last  string
-	full  bool
-	url   string
-}
-
-func (t *textCollector) add(line string) {
-	line = strings.TrimSpace(line)
-	if line == "" || t.full || line == t.last {
-		return
-	}
-	t.last = line
-	n := utf8.RuneCountInString(line) + 1
-	if t.runes+n > maxText {
-		room := maxText - t.runes - 1
-		if room > 0 {
-			t.b.WriteString(capRunes(line, room))
-			t.b.WriteByte('\n')
-		}
-		t.full = true
-		return
-	}
-	t.runes += n
-	t.b.WriteString(line)
-	t.b.WriteByte('\n')
-}
-
-func (t *textCollector) String() string { return strings.TrimRight(t.b.String(), "\n") }
-
 // windowText walks frame's subtree in reading order and returns its visible text (and the first web
-// document's address on the way). area: only what is inside it.
-func (a *atspi) windowText(ctx context.Context, frame ref, area *Rect) (string, string) {
-	t := &textCollector{}
+// document's address on the way); and the part of the text that is inside area.
+func (a *atspi) windowText(ctx context.Context, frame ref, area *Rect) (text, in, url string) {
+	t, part := &textCollector{}, &textCollector{}
 	visited := 0
 	var walk func(n node, depth int)
 	walk = func(n node, depth int) {
-		if t.full || ctx.Err() != nil || depth > 60 || visited > 5000 {
+		if (t.full && (area == nil || part.full)) || ctx.Err() != nil || depth > 60 || visited > 5000 {
 			return
 		}
 		if depth > 0 && (!n.ok || !has(n.state, stateShowing)) {
 			return
 		}
-		if t.url == "" && (n.role == "document web" || n.role == "document frame") {
-			t.url = a.docURL(ctx, n.r)
+		if url == "" && (n.role == "document web" || n.role == "document frame") {
+			url = a.docURL(ctx, n.r)
 		}
 		descend := true
 		txt := n.text
-		if area != nil && (txt != "" || n.name != "") {
-			// A long text, mostly out of the area, is left to the picture.
+		// A long text, mostly out of the area, is left to the picture.
+		within := false
+		if area != nil && (txt != "" || n.name != "") && utf8.RuneCountInString(txt) <= maxValue {
 			e, err := a.extents(ctx, n.r)
-			if err != nil || !inside(e.rect(), *area) {
-				txt, n.name = "", ""
-			} else if utf8.RuneCountInString(txt) > maxValue {
-				txt = ""
+			within = err == nil && inside(e.rect(), *area)
+		}
+		add := func(line string) {
+			t.add(line)
+			if within {
+				part.add(line)
 			}
 		}
 		switch {
 		case txt != "" && !strings.ContainsRune(txt, objChar):
 			// Plain text: the children (if any) are covered by it.
 			for _, l := range strings.Split(txt, "\n") {
-				t.add(l)
+				add(l)
 			}
 			descend = false
 		case txt != "" && strings.Trim(txt, string(objChar)+" \n\t") != "":
 			// Hypertext: inline text with embedded children (links, spans) in place of U+FFFC.
 			if inl, ok := a.inline(ctx, n, 0); ok {
 				for _, l := range strings.Split(inl, "\n") {
-					t.add(l)
+					add(l)
 				}
 				descend = false
 			} else {
-				t.add(stripObj(txt))
+				add(stripObj(txt))
 			}
 		default:
 			if n.name != "" && !containerRoles[n.role] && depth > 0 {
-				t.add(n.name)
+				add(n.name)
 			}
 		}
 		if !descend || len(n.kids) == 0 {
@@ -790,13 +775,13 @@ func (a *atspi) windowText(ctx context.Context, frame ref, area *Rect) (string, 
 		visited += len(nodes)
 		for _, c := range nodes {
 			walk(c, depth+1)
-			if t.full || ctx.Err() != nil {
+			if ctx.Err() != nil {
 				return
 			}
 		}
 	}
 	walk(a.node(ctx, frame), 0)
-	return t.String(), t.url
+	return t.String(), part.String(), url
 }
 
 const objChar = '￼'
@@ -882,22 +867,6 @@ var containerRoles = map[string]bool{
 
 func stripObj(s string) string { return strings.ReplaceAll(s, string(objChar), "") }
 
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-func capRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	i := 0
-	for j := range s {
-		if i == n {
-			return s[:j]
-		}
-		i++
-	}
-	return s
-}
-
 func isStaticText(role string) bool {
 	switch role {
 	case "label", "static", "paragraph", "heading", "caption", "link":
@@ -961,4 +930,42 @@ func shortRole(r string) string {
 		return "unknown"
 	}
 	return r
+}
+
+// fieldAround: the field r is in, when a person may write there and it isn't too long to be read whole.
+func (a *atspi) fieldAround(ctx context.Context, r ref) (ref, bool) {
+	for i := 0; i < 7 && !r.null(); i++ {
+		role := a.roleName(ctx, r)
+		if role == "password text" || role == "frame" || role == "document web" {
+			return ref{}, false
+		}
+		if st, err := a.state(ctx, r); err == nil && has(st, stateEditable) && has(st, stateEnabled) && hasIface(a.interfaces(ctx, r), atspiEditable) {
+			// A piece of a field is editable too: the field is the outermost of them.
+			for up := a.parent(ctx, r); !up.null(); up = a.parent(ctx, r) {
+				st, err := a.state(ctx, up)
+				if err != nil || !has(st, stateEditable) || !hasIface(a.interfaces(ctx, up), atspiEditable) || a.roleName(ctx, up) == "document web" {
+					break
+				}
+				r = up
+			}
+			return r, utf8.RuneCountInString(a.text(ctx, r)) <= maxValue
+		}
+		r = a.parent(ctx, r)
+	}
+	return ref{}, false
+}
+
+func (a *atspi) setText(ctx context.Context, r ref, text string) bool {
+	var ok bool
+	if a.call(ctx, r, atspiEditable+".SetTextContents", text).Store(&ok) != nil || !ok {
+		return false
+	}
+	// Some programs say yes and change nothing: it counts once the field holds it.
+	for i := 0; i < 20 && ctx.Err() == nil; i++ {
+		if sameText(stripObj(a.text(ctx, r)), text) {
+			return true
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return false
 }

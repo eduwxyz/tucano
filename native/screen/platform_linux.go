@@ -2,8 +2,7 @@
 
 package main
 
-// Linux: X11 (passive grabs for the key and the clicks, the window tree for what's under the
-// pointer) or Wayland (the GlobalShortcuts and Screenshot portals), and AT-SPI over D-Bus for the
+// Linux: X11 (the window tree for what's under the pointer) or Wayland (the GlobalShortcuts and Screenshot portals), and AT-SPI over D-Bus for the
 // accessibility tree.
 
 import (
@@ -11,6 +10,7 @@ import (
 	"os"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type linuxPlatform struct {
@@ -20,8 +20,12 @@ type linuxPlatform struct {
 	portal  *portal
 
 	mu     sync.Mutex
-	hk     *x11Hotkey
 	appPid int
+
+	// The field last read for a question, with what it held: Write puts a text there, and only there.
+	picked  ref
+	was     string
+	written *string // what Write put there
 }
 
 func newPlatform() Platform {
@@ -50,21 +54,6 @@ func (p *linuxPlatform) Start(cfg StartConfig, emit Emit) (StartResult, error) {
 		}
 		return StartResult{Platform: "wayland", Units: "pixels", CanPick: false}, nil
 	}
-	p.mu.Lock()
-	hk := p.hk
-	if hk == nil {
-		var err error
-		hk, err = newX11Hotkey(emit)
-		if err != nil {
-			p.mu.Unlock()
-			return StartResult{}, err
-		}
-		p.hk = hk
-	}
-	p.mu.Unlock()
-	if err := hk.start(cfg); err != nil {
-		return StartResult{}, err
-	}
 	return StartResult{Platform: "x11", Units: "pixels", CanPick: true}, nil
 }
 
@@ -73,28 +62,6 @@ func (p *linuxPlatform) Stop() {
 		p.portal.stop()
 		return
 	}
-	p.mu.Lock()
-	hk := p.hk
-	p.mu.Unlock()
-	if hk != nil {
-		hk.stop()
-	}
-}
-
-func (p *linuxPlatform) Pointing(on bool) error {
-	if p.wayland {
-		return errCode("unsupported", "Wayland has no picking: no program sees the clicks outside its own windows")
-	}
-	p.mu.Lock()
-	hk := p.hk
-	p.mu.Unlock()
-	if hk == nil {
-		if on {
-			return errCode("not_started", "start first")
-		}
-		return nil
-	}
-	return hk.pointing(on)
 }
 
 func (p *linuxPlatform) Permissions() map[string]bool {
@@ -152,6 +119,19 @@ func (p *linuxPlatform) Read(pt *Point, area *Rect, quick bool) (*Reading, error
 	if area == nil {
 		out.Element = el
 	}
+	p.pick(ctx, out.Element, deep)
+	if e := out.Element; !quick && e != nil && e.Name == "" && e.Value == "" && !e.Editable {
+		// Between two lines of a paragraph a browser gives the block around it, with no words of its own.
+		wctx, wcancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		words, _, _ := p.a11y.windowText(wctx, deep, nil)
+		wcancel()
+		if words = oneLine(words); utf8.RuneCountInString(words) <= 300 && words != "" {
+			e.Name = words
+			if e.Role == "group" {
+				e.Role = "text"
+			}
+		}
+	}
 	if !quick {
 		p.fill(ctx, out, deep, frame, area)
 	}
@@ -201,11 +181,48 @@ func (p *linuxPlatform) fill(ctx context.Context, out *Reading, deep, frame ref,
 	if frame.null() {
 		return
 	}
-	text, url := p.a11y.windowText(ctx, frame, area)
-	out.Text = text
+	text, in, url := p.a11y.windowText(ctx, frame, area)
+	out.Text, out.Inside = text, in
 	if out.URL == "" {
 		out.URL = url
 	}
+}
+
+// pick keeps the field a text may be written in.
+func (p *linuxPlatform) pick(ctx context.Context, el *Elem, r ref) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.picked, p.was, p.written = ref{}, "", nil
+	if el != nil && el.Editable {
+		p.picked, p.was = r, stripObj(p.a11y.text(ctx, r))
+	}
+}
+
+func (p *linuxPlatform) Write(text *string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.picked.null() || (text == nil && p.written == nil) {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	// What the person typed there meanwhile is never lost.
+	held := p.was
+	if p.written != nil {
+		held = *p.written
+	}
+	if !sameText(stripObj(p.a11y.text(ctx, p.picked)), held) {
+		return false, nil
+	}
+	next := p.was
+	if text != nil {
+		next = *text
+	}
+	if !p.a11y.setText(ctx, p.picked, next) {
+		return false, nil
+	}
+	p.written = text
+	return true, nil
 }
 
 func (p *linuxPlatform) Screenshot() (string, error) {
@@ -216,13 +233,6 @@ func (p *linuxPlatform) Screenshot() (string, error) {
 }
 
 func (p *linuxPlatform) Close() {
-	p.mu.Lock()
-	hk := p.hk
-	p.hk = nil
-	p.mu.Unlock()
-	if hk != nil {
-		hk.close()
-	}
 	p.portal.close()
 	p.x.close()
 	p.a11y.close()

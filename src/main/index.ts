@@ -1467,6 +1467,8 @@ function startScreenAsk(): void {
     bin: screenBin(),
     prefsFile: join(dataDir(), 'screen.json'),
     preload: join(import.meta.dirname, '../preload/ask.cjs'),
+    lightPreload: join(import.meta.dirname, '../preload/light.cjs'),
+    ...(!app.isPackaged && process.env['TUCANO_SCREEN_AS'] ? { as: process.env['TUCANO_SCREEN_AS'] as 'shade' | 'picture' } : {}),
     page: () => (process.env['ELECTRON_RENDERER_URL'] ? { url: `${process.env['ELECTRON_RENDERER_URL']}/ask.html` } : { file: join(import.meta.dirname, '../renderer/ask.html') }),
     core: async () => {
       const runtime = startCore(registry.selected())

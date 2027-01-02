@@ -483,7 +483,7 @@ func linesIn(_ el: AXUIElement, _ area: CGRect) -> String? {
   for n in first...last {
     guard let range = ask(kAXRangeForLineParameterizedAttribute, n as CFNumber), let at = value(ask(kAXBoundsForRangeParameterizedAttribute, range), .cgRect, CGRect.zero) else { return nil }
     if let box = window, !at.intersects(box) { return nil }
-    if inside(at, area), let t = ask(kAXStringForRangeParameterizedAttribute, range) as? String { lines.append(t.trimmingCharacters(in: .newlines)) }
+    if mostly(at, area), let t = ask(kAXStringForRangeParameterizedAttribute, range) as? String { lines.append(t.trimmingCharacters(in: .newlines)) }
   }
   return lines.joined(separator: "\n")
 }
@@ -491,18 +491,11 @@ func linesIn(_ el: AXUIElement, _ area: CGRect) -> String? {
 // The window's visible text in reading order, a line per element. What is scrolled out of `view` is
 // skipped, or a long page would fill the text with its top and never get to what was clicked. Chromium
 // squeezes those against the edge, 0 or 1 point thin, instead of saying where they are.
-// `part`: `view` was drawn by the person, and what it barely touches isn't in it.
-func textOf(_ root: AXUIElement, view: CGRect, part: Bool = false, deadline: Date) -> String {
-  var lines: [String] = []
-  var total = 0
-  var last = ""
+// `inside`: the part of it that is in the area the person drew (what it barely touches isn't).
+func textOf(_ root: AXUIElement, view: CGRect, area: CGRect? = nil, deadline: Date) -> (all: String, inside: String) {
+  var all = Lines()
+  var inside = Lines()
   var visited = 0
-  func add(_ s: String?) {
-    guard let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty, s != last else { return }
-    last = s
-    lines.append(s)
-    total += s.count + 1
-  }
   func box(_ position: AnyObject, _ size: AnyObject) -> CGRect? {
     guard !view.isEmpty, CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
     var o = CGPoint.zero
@@ -513,7 +506,7 @@ func textOf(_ root: AXUIElement, view: CGRect, part: Bool = false, deadline: Dat
   // `out`: how many holders in a row were off screen. One may still hold something on it (a box as
   // tall as the window, with a longer page inside), so it stops only after a few.
   func walk(_ e: AXUIElement, _ depth: Int, _ out: Int = 0) {
-    if total >= maxText || visited >= 20000 || depth > 60 || Date() > deadline { return }
+    if (all.total >= maxText && (area == nil || inside.total >= maxText)) || visited >= 20000 || depth > 60 || Date() > deadline { return }
     visited += 1
     let names = ["AXRole", "AXValue", "AXTitle", "AXDescription", "AXChildren", "AXPosition", "AXSize"] as CFArray
     var values: CFArray?
@@ -525,9 +518,14 @@ func textOf(_ root: AXUIElement, view: CGRect, part: Bool = false, deadline: Dat
     let value = v[1] as? String
     let title = v[2] as? String
     let desc = v[3] as? String
-    switch hidden || (part && !(at.map { inside($0, view) } ?? false)) ? "" : role {
+    func add(_ s: String?) {
+      all.add(s)
+      guard let area = area, let at = at, mostly(at, area) else { return }
+      inside.add(role == "AXTextArea" ? linesIn(e, area) ?? s : s)
+    }
+    switch hidden ? "" : role {
     case "AXStaticText": add(value ?? title ?? desc)
-    case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": add((part && role == "AXTextArea" ? linesIn(e, view) : nil) ?? value.map { shownText(e, $0) })
+    case "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField": add(value.map { shownText(e, $0) })
     case "AXHeading", "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXMenuButton", "AXPopUpButton", "AXTab":
       if (v[4] as? [AXUIElement])?.isEmpty ?? true { add(title ?? desc ?? value) }
     case "AXImage": add(desc.map { "[\($0)]" })
@@ -536,7 +534,18 @@ func textOf(_ root: AXUIElement, view: CGRect, part: Bool = false, deadline: Dat
     for c in (v[4] as? [AXUIElement]) ?? [] { walk(c, depth + 1, hidden ? out + 1 : 0) }
   }
   walk(root, 0)
-  return clip(lines.joined(separator: "\n"), maxText)
+  return (all.text, inside.text)
+}
+
+struct Lines {
+  var lines: [String] = []
+  var total = 0
+  mutating func add(_ s: String?) {
+    guard total < maxText, let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty, s != lines.last else { return }
+    lines.append(s)
+    total += s.count + 1
+  }
+  var text: String { clip(lines.joined(separator: "\n"), maxText) }
 }
 
 func read(_ p: CGPoint?, quick: Bool = false) -> [String: Any] {
@@ -573,19 +582,19 @@ func read(_ p: CGPoint?, quick: Bool = false) -> [String: Any] {
   if let u = urlFrom(el, window: axw) { m["url"] = u }
   let area = m["url"] != nil ? axw.flatMap { find($0, role: "AXWebArea", budget: 400) } : nil
   if let root = area ?? axw ?? (attr(appElement(win.pid), kAXFocusedWindowAttribute).map { $0 as! AXUIElement }) {
-    let t = textOf(root, view: win.bounds, deadline: deadline)
+    let t = textOf(root, view: win.bounds, deadline: deadline).all
     if !t.isEmpty { m["text"] = t }
   }
   return m
 }
 
 // Most of a thing is in the area the person drew, or the area is a piece of it.
-func inside(_ r: CGRect, _ area: CGRect) -> Bool {
+func mostly(_ r: CGRect, _ area: CGRect) -> Bool {
   let both = r.intersection(area)
   return !both.isNull && both.height >= 0.4 * min(r.height, area.height) && both.width >= 0.25 * min(r.width, area.width)
 }
 
-// What is in an area the person drew: the window it is over, and only the text inside it.
+// An area the person drew: the window it is over, with its text and the part of it that is inside.
 func read(area: CGRect) -> [String: Any] {
   let deadline = Date().addingTimeInterval(0.8)
   guard let (win, el, found) = hit(CGPoint(x: area.midX, y: area.midY)) else { return [:] }
@@ -597,8 +606,9 @@ func read(area: CGRect) -> [String: Any] {
   picked = nil
   if let u = urlFrom(el, window: axw) { m["url"] = u }
   if let root = (m["url"] != nil ? axw.flatMap { find($0, role: "AXWebArea", budget: 400) } : nil) ?? axw {
-    let t = textOf(root, view: area, part: true, deadline: deadline)
-    if !t.isEmpty { m["text"] = t }
+    let t = textOf(root, view: win.bounds, area: area, deadline: deadline)
+    if !t.all.isEmpty { m["text"] = t.all }
+    if !t.inside.isEmpty { m["inside"] = t.inside }
   }
   return m
 }

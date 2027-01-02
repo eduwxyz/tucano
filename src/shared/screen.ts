@@ -4,7 +4,8 @@ import type { ScreenContext } from './types'
 // The shortcut that opens the bar, the same names on every system (on a Mac, ctrl is Control and alt is Option).
 export type ScreenHotkey = 'ctrl+space' | 'ctrl+alt+space' | 'ctrl+shift+space' | 'alt+space'
 export const HOTKEYS: ScreenHotkey[] = ['ctrl+space', 'ctrl+alt+space', 'ctrl+shift+space', 'alt+space']
-export const DEFAULT_HOTKEY: ScreenHotkey = 'ctrl+space'
+// Elsewhere Ctrl+Space completes code in most editors.
+export const defaultHotkey = (platform: string): ScreenHotkey => (platform === 'darwin' ? 'ctrl+space' : 'ctrl+shift+space')
 
 // Settings › Geral › Tucano na tela, for this computer (the key is the computer's, not a workspace's).
 export interface ScreenPrefs {
@@ -41,6 +42,7 @@ export interface AskPayload {
   needs?: 'recording' // macOS: the window's picture isn't allowed yet
   server?: string // the server's name, when the place on screen is one
   canPick: boolean // a click on screen points the question at what was clicked
+  canArea?: boolean // Wayland: no click reaches Tucano there; an area is drawn on the picture of the screen
   grows: Place['grows'] // where the card is (placeCard)
   max: number
   stand: number
@@ -143,7 +145,7 @@ export type Suggestion = 'better' | 'shorter' | 'mistakes' | 'write' | 'explain'
 
 // Two or three ways to start, from what was clicked and nothing else (no model is asked).
 export function suggestionsFor(s: ScreenContext): Suggestion[] {
-  const el: ScreenContext['element'] = s.area ? { role: 'text', value: s.text ?? '' } : s.element
+  const el: ScreenContext['element'] = s.area ? { role: 'text', value: s.area.text ?? '' } : s.element
   if (!el) return ['summary', 'todo']
   // A field's name is its label: an empty one has a name too.
   if (el.editable) return el.value?.trim() ? ['better', 'shorter', 'mistakes'] : ['write']

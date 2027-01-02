@@ -41,8 +41,9 @@ type request struct {
 	// start (an older app's holdMs is ignored)
 	Hotkey string `json:"hotkey"`
 	AppPid int    `json:"appPid"`
-	// pointing
-	On *bool `json:"on"`
+	// write
+	Text *string `json:"text"`
+	Undo bool    `json:"undo"`
 	// at, read
 	X     *int `json:"x"`
 	Y     *int `json:"y"`
@@ -140,11 +141,6 @@ func handle(p Platform, req request, emit Emit) (result any, err error) {
 	case "stop":
 		p.Stop()
 		return nil, nil
-	case "pointing":
-		if req.On == nil {
-			return nil, errCode("bad_request", "on is needed")
-		}
-		return nil, p.Pointing(*req.On)
 	case "permissions", "askAccessibility":
 		return p.Permissions(), nil
 	case "at":
@@ -165,6 +161,18 @@ func handle(p Platform, req request, emit Emit) (result any, err error) {
 			return p.Read(&Point{area.X + area.W/2, area.Y + area.H/2}, &area, false)
 		}
 		return p.Read(pt, nil, req.Quick)
+	case "write":
+		if req.Text == nil && !req.Undo {
+			return nil, errCode("bad_request", "text or undo is needed")
+		}
+		if req.Undo {
+			req.Text = nil
+		}
+		done, err := p.Write(req.Text)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]bool{"done": done}, nil
 	case "screenshot":
 		path, err := p.Screenshot()
 		if err != nil {

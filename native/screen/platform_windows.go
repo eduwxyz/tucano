@@ -4,6 +4,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -11,13 +12,18 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Windows: the hotkey and the clicks through low-level hooks (hooks_windows.go), what is under the
-// pointer through UI Automation (uia_windows.go). Coordinates are physical pixels: the process is
-// per-monitor DPI aware, and the hooks, UIA and the window functions all speak pixels then.
+// Windows: what is under the pointer, through UI Automation (uia_windows.go). Coordinates are physical
+// pixels: the process is per-monitor DPI aware, and UIA and the window functions all speak pixels then.
 
 type winPlatform struct {
 	u      uia
 	appPid atomic.Int64
+
+	// The field last read for a question, with what it held: Write puts a text there, and only there.
+	mu      sync.Mutex
+	picked  *com
+	was     string
+	written *string // what Write put there
 }
 
 func newPlatform() Platform {
@@ -27,15 +33,11 @@ func newPlatform() Platform {
 
 func (w *winPlatform) Start(cfg StartConfig, emit Emit) (StartResult, error) {
 	w.appPid.Store(int64(cfg.AppPid))
-	if err := theHooks.start(cfg, emit); err != nil {
-		return StartResult{}, err
-	}
 	return StartResult{Platform: "windows", Units: "pixels", CanPick: true}, nil
 }
 
-func (w *winPlatform) Stop()                  { theHooks.stop() }
-func (w *winPlatform) Pointing(on bool) error { return theHooks.setPointing(on) }
-func (w *winPlatform) Close()                 { theHooks.stop() }
+func (w *winPlatform) Stop()  {}
+func (w *winPlatform) Close() {}
 
 func (w *winPlatform) Permissions() map[string]bool { return map[string]bool{"accessibility": true} }
 
@@ -66,7 +68,9 @@ func (w *winPlatform) At(p Point) (hit *Hit, err error) {
 			return
 		}
 		hit.Window = winInfo(hwnd, elemPid(el))
-		hit.Element = elemInfo(el, hwnd, hit.Window)
+		field := fieldAround(a, el)
+		defer field.release()
+		hit.Element = elemInfo(el, field, hwnd, hit.Window)
 	})
 	return hit, err
 }
@@ -92,11 +96,28 @@ func (w *winPlatform) Read(p *Point, area *Rect, quick bool) (rd *Reading, err e
 			return
 		}
 		rd.Window = winInfo(hwnd, elemPid(el))
+		field := fieldAround(a, el)
 		if area == nil {
-			rd.Element = elemInfo(el, hwnd, rd.Window)
+			rd.Element = elemInfo(el, field, hwnd, rd.Window)
 		}
 		if quick {
+			field.release()
 			return
+		}
+		if area != nil || rd.Element == nil {
+			field.release()
+			field = nil
+		}
+		w.pick(field)
+		if e := rd.Element; e != nil && e.Name == "" && e.Value == "" && !e.Editable {
+			// Between two lines of a paragraph a browser gives the block around it, with no words of its own.
+			words, _ := readText(a, el, time.Now().Add(60*time.Millisecond), "", nil)
+			if words = oneLine(words); utf8.RuneCountInString(words) <= 300 {
+				e.Name = words
+				if e.Role == "group" && words != "" {
+					e.Role = "text"
+				}
+			}
 		}
 
 		root := elementFromHandle(a, hwnd)
@@ -119,7 +140,7 @@ func (w *winPlatform) Read(p *Point, area *Rect, quick bool) (rd *Reading, err e
 				}
 			}
 		}
-		rd.Text = readText(a, textRoot, deadline, rd.URL, area)
+		rd.Text, rd.Inside = readText(a, textRoot, deadline, rd.URL, area)
 	})
 	return rd, err
 }
@@ -201,32 +222,24 @@ func windowOf(a *com, el *com, p Point, skip func(int) bool) windows.HWND {
 	return 0
 }
 
-// hitTest walks down from root (which it takes over) to the deepest element whose rectangle holds
-// p, through the raw view.
+// hitTest walks down from root (which it takes over) to the deepest element whose rectangle holds p.
+// The children of each come in one call, with their places: one call each took too long in a page.
 func hitTest(a *com, root *com, p Point, deadline time.Time) *com {
-	wk := rawViewWalker(a)
-	if wk == nil {
-		return root
-	}
-	defer wk.release()
+	all := trueCondition(a)
+	cr := createCacheRequest(a, uiaBoundingRectanglePropertyId, uiaIsOffscreenPropertyId)
+	defer all.release()
+	defer cr.release()
 	cur := root
-	steps := 0
-	for depth := 0; depth < 40; depth++ {
+	for depth := 0; depth < 60 && time.Now().Before(deadline); depth++ {
 		var found *com
-		child := walkFirstChild(wk, cur)
-		for child != nil {
-			steps++
-			if steps > 3000 || time.Now().After(deadline) {
-				child.release()
-				return cur
+		kids := elChildren(cur, all, cr)
+		// The last one is drawn over the others; a box with no size may still hold something.
+		for i := len(kids) - 1; i >= 0; i-- {
+			if found == nil && elCachedRect(kids[i]).contains(p) && !elCachedBool(kids[i], elGetCachedIsOffscreen) {
+				found = kids[i]
+			} else {
+				kids[i].release()
 			}
-			if r := elRect(child); r.contains(p) && !elIsOffscreen(child) {
-				found = child
-				break
-			}
-			next := walkNextSibling(wk, child)
-			child.release()
-			child = next
 		}
 		if found == nil {
 			return cur
@@ -235,6 +248,97 @@ func hitTest(a *com, root *com, p Point, deadline time.Time) *com {
 		cur = found
 	}
 	return cur
+}
+
+// fieldAround: the field el is in, when a person may write there and it isn't too long to be read whole
+// (a new text would lose the rest). The caller's to release.
+func fieldAround(a *com, el *com) *com {
+	if el == nil {
+		return nil
+	}
+	wk := controlViewWalker(a)
+	if wk == nil {
+		return nil
+	}
+	defer wk.release()
+	cur := el
+	for i := 0; cur != nil && i < 7; i++ {
+		ct := elControlType(cur)
+		if ct == ctEdit || ct == ctComboBox || ct == ctDocument {
+			v := valuePattern(cur)
+			ok := v != nil && utf8.RuneCountInString(elValue(cur)) <= maxValue
+			v.release()
+			if ok && cur == el {
+				cur.addRef()
+			} else if !ok && cur != el {
+				cur.release()
+			}
+			if ok {
+				return cur
+			}
+			return nil
+		}
+		next := walkParent(wk, cur)
+		if cur != el {
+			cur.release()
+		}
+		cur = next
+	}
+	if cur != el {
+		cur.release()
+	}
+	return nil
+}
+
+// pick keeps the field a text may be written in (nil: none), which it takes over.
+func (w *winPlatform) pick(field *com) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.picked.release()
+	w.picked, w.was, w.written = field, "", nil
+	if field != nil {
+		w.was = elValue(field)
+	}
+}
+
+func (w *winPlatform) Write(text *string) (done bool, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	withCOM(func() {
+		if w.picked == nil || (text == nil && w.written == nil) {
+			return
+		}
+		// What the person typed there meanwhile is never lost.
+		held := w.was
+		if w.written != nil {
+			held = *w.written
+		}
+		if !sameText(elValue(w.picked), held) {
+			return
+		}
+		next := w.was
+		if text != nil {
+			next = *text
+		}
+		v := valuePattern(w.picked)
+		if v == nil {
+			return
+		}
+		defer v.release()
+		if setValue(v, next) != nil {
+			return
+		}
+		// Some programs say yes and change nothing: it counts once the field holds it.
+		for i := 0; i < 20; i++ {
+			if sameText(elValue(w.picked), next) {
+				done = true
+				w.written = text
+				return
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	})
+	return done, nil
 }
 
 func elemPid(el *com) int {
@@ -276,8 +380,11 @@ func winInfo(h windows.HWND, elPid int) *Win {
 	return win
 }
 
-// elemInfo describes el unless it is the window itself.
-func elemInfo(el *com, hwnd windows.HWND, win *Win) *Elem {
+// elemInfo describes el (or the field it is in) unless it is the window itself.
+func elemInfo(el, field *com, hwnd windows.HWND, win *Win) *Elem {
+	if field != nil {
+		el = field
+	}
 	if el == nil {
 		return nil
 	}
@@ -288,11 +395,13 @@ func elemInfo(el *com, hwnd windows.HWND, win *Win) *Elem {
 	if r.empty() || sameRect(r.toRect(), win.Rect) {
 		return nil
 	}
-	e := &Elem{Rect: r.toRect(), Role: roleFor(elControlType(el)), Name: capRunes(oneLine(elName(el)), maxValue)}
+	e := &Elem{Rect: r.toRect(), Role: roleFor(elControlType(el)), Editable: field != nil, Name: capRunes(oneLine(elName(el)), maxValue)}
 	if !elIsPassword(el) {
 		e.Value = capRunes(elValue(el), maxValue)
 	}
-	if e.Value == e.Name {
+	if e.Editable {
+		e.Role = "field"
+	} else if e.Value == e.Name {
 		e.Value = ""
 	}
 	return e
@@ -366,69 +475,51 @@ func normalizeURL(s string) string {
 // ---- text ----
 
 // readText collects the visible text under root in reading order, one line per element, until
-// maxText characters or the deadline. area: only what is inside it.
-func readText(a *com, root *com, deadline time.Time, skipLine string, area *Rect) string {
+// maxText characters or the deadline; and the part of it that is inside area.
+func readText(a *com, root *com, deadline time.Time, skipLine string, area *Rect) (string, string) {
 	cr := createCacheRequest(a, uiaNamePropertyId, uiaControlTypePropertyId, uiaIsOffscreenPropertyId,
-		uiaIsPasswordPropertyId, uiaValueValuePropertyId)
+		uiaIsPasswordPropertyId, uiaValueValuePropertyId, uiaBoundingRectanglePropertyId)
 	if cr == nil {
-		return ""
+		return "", ""
 	}
 	defer cr.release()
 	wk := controlViewWalker(a)
 	if wk == nil {
-		return ""
+		return "", ""
 	}
 	defer wk.release()
 
-	var b strings.Builder
-	n := 0
-	last := ""
-	full := false
-	add := func(s string) {
+	var text, in textCollector
+	add := func(child *com, s string) {
 		s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
-		if s == "" || s == last || s == skipLine || full {
+		if s == skipLine {
 			return
 		}
-		last = s
-		c := utf8.RuneCountInString(s) + 1
-		if n+c > maxText {
-			s = capRunes(s, maxText-n-1)
-			full = true
-			if s == "" {
-				return
-			}
-			c = utf8.RuneCountInString(s) + 1
+		// A long text, mostly out of the area, is left to the picture.
+		if area != nil && utf8.RuneCountInString(s) <= maxValue && inside(elCachedRect(child).toRect(), *area) {
+			in.add(s)
 		}
-		b.WriteString(s)
-		b.WriteByte('\n')
-		n += c
-		if n >= maxText {
-			full = true
-		}
+		text.add(s)
 	}
 
 	var walk func(el *com, depth int) bool
 	walk = func(el *com, depth int) bool {
 		child := walkFirstChildCached(wk, el, cr)
 		for child != nil {
-			if full || time.Now().After(deadline) {
+			if (text.full && (area == nil || in.full)) || time.Now().After(deadline) {
 				child.release()
 				return false
 			}
 			ok := true
 			if !elCachedBool(child, elGetCachedIsOffscreen) {
 				ct := elCachedControlType(child)
-				in := area == nil || ((textRoles[ct] || valueRoles[ct]) && inside(elRect(child).toRect(), *area))
-				if textRoles[ct] && in {
-					add(elCachedName(child))
+				if textRoles[ct] {
+					add(child, elCachedName(child))
 				}
-				if valueRoles[ct] && in && !elCachedBool(child, elGetCachedIsPassword) {
+				if valueRoles[ct] && !elCachedBool(child, elGetCachedIsPassword) {
 					v := elCachedValue(child)
-					if area != nil && utf8.RuneCountInString(v) > maxValue {
-						v = "" // a long text, mostly out of the area: the picture has the part that is in it
-					}
 					if ct != ctDocument || normalizeURL(v) == "" {
-						add(v)
+						add(child, v)
 					}
 				}
 				if depth < 64 {
@@ -446,22 +537,7 @@ func readText(a *com, root *com, deadline time.Time, skipLine string, area *Rect
 		return true
 	}
 	walk(root, 0)
-	return strings.TrimRight(b.String(), "\n")
-}
-
-func capRunes(s string, max int) string {
-	if max <= 0 {
-		return ""
-	}
-	if utf8.RuneCountInString(s) <= max {
-		return s
-	}
-	r := []rune(s)
-	return string(r[:max])
-}
-
-func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+	return text.String(), in.String()
 }
 
 // ---- roles ----

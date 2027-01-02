@@ -5,9 +5,14 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ## [Unreleased]
 
 > **Em português:**
+> - **Novo:** Tucano na tela. Aperte Ctrl+Espaço no Mac, ou Ctrl+Shift+Espaço no Windows e no Linux, em qualquer programa, e clique no que você quer perguntar ou arraste para selecionar uma área. Um agente responde ali do lado, escreve no campo que você clicou e a conversa fica na DM dele. Em Configurações › Geral você muda o atalho ou desliga. No Linux com Wayland, em vez de clicar, você seleciona uma área na foto da tela.
 > - **Melhorado:** o texto que você digitou e não enviou agora continua no campo depois de fechar ou recarregar o Tucano. Imagens e arquivos anexados ainda precisam ser anexados de novo.
 > - **Corrigido:** um agente com um modelo Gemini ligado por Endpoint não falha mais com o erro 400 ao usar uma ferramenta.
 > - **Melhorado:** quando você pede um formato exato (só uma letra, um número, um JSON), o agente é orientado a mandar só isso.
+
+### Added
+
+- **Tucano on screen.** Press Ctrl+Space on a Mac, or Ctrl+Shift+Space on Windows and Linux, in any app: what is under the pointer lights up, and a click on it, or an area you drag over, is what you ask about. An agent answers in a balloon right beside it, can put a text in the field you clicked (with an undo), and the conversation stays in its DM. It sends a picture of the window or of the area and the text on screen only when you ask. Settings › General changes the shortcut or turns it off. On a Mac it asks for Accessibility and Screen Recording; on Linux with Wayland, where no app sees a click outside its own windows, you select an area on a picture of the screen. New on Windows and Linux: tell us what doesn't work in your apps.
 
 ### Changed
 

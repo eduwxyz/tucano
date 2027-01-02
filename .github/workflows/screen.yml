@@ -1,0 +1,59 @@
+# Tucano on screen, on the systems nobody here has at hand: its reader's own tests (native/screen, Go), and the
+# built app tried with a real keyboard and mouse over a real browser (scripts/screen-check.mjs), with pictures of
+# each step kept. Only when it changes.
+name: On screen
+
+on:
+  pull_request:
+    paths: ['native/screen/**', 'src/main/screen-*.ts', 'src/preload/light.ts', 'src/renderer/src/ask/**', 'src/shared/screen.ts', 'scripts/screen-*.mjs', '.github/workflows/screen.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-24.04, os: linux }
+          - { name: Windows, runner: windows-latest, os: win }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: native/screen/go.mod
+          cache-dependency-path: native/screen/go.sum
+      - run: go vet ./... && go test ./...
+        working-directory: native/screen
+      - run: node scripts/screen-helper.mjs ${{ matrix.os }} x64
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - name: Try it (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb openbox xdotool imagemagick at-spi2-core dbus-x11 >/dev/null
+          export XDG_SESSION_TYPE=x11
+          xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash -c 'openbox & sleep 1; node scripts/screen-check.mjs screen-check'
+      - name: Try it (Windows)
+        if: matrix.os == 'win'
+        run: node scripts/screen-check.mjs screen-check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-check-${{ matrix.os }}
+          path: screen-check
+          retention-days: 7

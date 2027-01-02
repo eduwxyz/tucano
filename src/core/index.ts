@@ -3180,7 +3180,7 @@ function cleanScreen(s: ScreenContext): ScreenContext {
   const title = t(s.title, 300)
   const url = t(s.url, 2000)
   const text = t(s.text, 8000)
-  return { app: t(s.app, 100) ?? '?', ...(title ? { title } : {}), ...(url ? { url } : {}), ...(s.area === true ? { area: true as const } : element ? { element } : {}), ...(text ? { text } : {}) }
+  return { app: t(s.app, 100) ?? '?', ...(title ? { title } : {}), ...(url ? { url } : {}), ...(s.area && typeof s.area === 'object' ? { area: t(s.area.text, 8000) ? { text: t(s.area.text, 8000)! } : {} } : element ? { element } : {}), ...(text ? { text } : {}) }
 }
 // The questions asked from the screen while the app runs, and the text their replies have streamed so
 // far (deltas never reach the database): the bar reads it with screenAnswer.

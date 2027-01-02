@@ -32,7 +32,7 @@ export default defineConfig({
   preload: {
     build: {
       rolldownOptions: {
-        input: { index: 'src/preload/index.ts', server: 'src/preload/server.ts', ask: 'src/preload/ask.ts' },
+        input: { index: 'src/preload/index.ts', server: 'src/preload/server.ts', ask: 'src/preload/ask.ts', light: 'src/preload/light.ts' },
         output: { format: 'cjs', entryFileNames: '[name].cjs' }
       }
     }
