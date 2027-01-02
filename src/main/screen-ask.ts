@@ -316,6 +316,9 @@ export class ScreenAsk {
 
   private async pickArea(area: Rect, p: { x: number; y: number }): Promise<void> {
     this.lastHit = undefined
+    // The pointer rests on its corner: the light goes to another thing only once it moves on purpose.
+    this.armed = false
+    this.pointedFrom = p
     const from = this.toNative(area)
     const to = this.toNative({ x: area.x + area.w, y: area.y + area.h })
     this.land(area, { x: Math.round((from.x + to.x) / 2), y: Math.round((from.y + to.y) / 2) }, p, true)
