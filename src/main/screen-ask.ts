@@ -671,6 +671,8 @@ export class ScreenAsk {
   }
 
   private resize(width: number, height: number): void {
+    // A card that just left the page measures nothing.
+    if (width < 1 || height < 1) return
     this.card = { w: Math.max(40, Math.min(Math.round(width), CARD)), h: Math.max(40, Math.round(height)) }
     this.putBar()
     this.sized?.()

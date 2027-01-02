@@ -234,7 +234,7 @@ export function Ask(): ReactNode {
     api.onHidden(() => void (following.current = undefined))
   }, [])
 
-  // The window follows the card's size (one frame at a time, so typing doesn't shake it).
+  // The window follows the card's size (one frame at a time, so typing doesn't shake it). Each landing is a new card.
   useLayoutEffect(() => {
     const el = card.current
     if (!el) return
@@ -248,7 +248,7 @@ export function Ask(): ReactNode {
     ro.observe(el)
     tell()
     return () => (ro.disconnect(), cancelAnimationFrame(frame))
-  }, [p?.id, mini])
+  }, [p?.id, mini, landed])
 
   const first = turns[0]?.asked
   const last = turns.at(-1)
