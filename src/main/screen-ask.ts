@@ -1,24 +1,24 @@
-// Tucano na tela: a shortcut (Ctrl+Space by default) opens a bar about the window in front, as Spotlight
-// opens; while it is open, a click on anything in any app points the question at that thing.
+// Tucano on screen: a shortcut (Ctrl+Space by default) calls the Tuca over any app. What is under the
+// pointer lights up, a click opens the balloon beside it, and an agent answers right there.
 // tucano-screen (screen-helper.ts) watches the shortcut, takes those clicks and reads what is under the
-// pointer; this takes the picture of the window, opens the bar (src/renderer/src/ask/) and, while it is
-// open, draws the highlight under the pointer. The bar asks the core of the place on screen (this
-// computer's workspace, or a server's Tucano) and shows the answer. The question lands in
-// the picked agent's DM (src/core/index.ts, screenAsk).
-import { app, BrowserWindow, desktopCapturer, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, MessageChannelMain, type MessagePortMain, type NativeImage, nativeImage, screen, shell, systemPreferences, type Display, type UtilityProcess, type WebContents } from 'electron'
+// pointer; this takes the picture of the window, draws the light and places the balloon's window
+// (src/renderer/src/ask/). The balloon asks the core of the place on screen (this computer's workspace, or
+// a server's Tucano). The question lands in the picked agent's DM (src/core/index.ts, screenAsk).
+import { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, MessageChannelMain, type MessagePortMain, type NativeImage, nativeImage, screen, shell, systemPreferences, type Display, type UtilityProcess, type WebContents } from 'electron'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { L, lang } from '../shared/lang'
-import { DEFAULT_HOTKEY, HOTKEYS, placeLabel, type AskPayload, type ScreenPrefs, type ScreenState } from '../shared/screen'
+import { CARD, DEFAULT_HOTKEY, HOTKEYS, PAD, placeCard, placeLabel, type AskPayload, type Place, type ScreenPrefs, type ScreenState } from '../shared/screen'
 import type { ScreenContext } from '../shared/types'
 import { HelperError, ScreenHelper, type HelperWin, type Hit, type Reading, type Rect, type Started } from './screen-helper'
 
 export { HOTKEYS }
 
-const BAR_WIDTH = 640
-const SHADOW = 28 // room around the card for its shadow (the window is transparent)
+const SETTLE = 220 // with something clicked already, the light goes to another thing only when the pointer rests on it
+const WATCH = 600 // how often what was clicked is looked at again, while its ring shows
+const ORANGE = '#d9581a'
 const MAX_IMAGE = 1800 // the window's picture, at most this wide or tall
-const METHODS = new Set(['screenAgents', 'screenAsk', 'screenMove', 'screenAnswer'])
+const METHODS = new Set(['screenAgents', 'screenAsk', 'screenMove', 'screenAnswer', 'decideApproval'])
 
 export interface ScreenAskDeps {
   bin: string
@@ -48,7 +48,15 @@ export class ScreenAsk {
   private seq = 0 // captures in flight: the latest one wins
   private armed = false // the pointer moved since pointing started: the outline shows
   private pointedFrom = { x: NaN, y: NaN }
-  private lastHit: { box: Rect; label: string; name?: string; role?: string } | undefined
+  private lastHit: { box: Rect; name?: string; role?: string; editable?: boolean } | undefined
+  private settle: NodeJS.Timeout | undefined
+  private target: { box: Rect; at: { x: number; y: number } } | undefined // what was clicked, and where
+  private ring: NodeJS.Timeout | undefined
+  private place: Place = { x: 0, y: 0, grows: 'up', max: 400, stand: 20 }
+  private area: Rect = { x: 0, y: 0, w: 0, h: 0 }
+  private card = { w: CARD, h: 60 }
+  private busy = false // the balloon has an answer on its way, or a question for the person
+  private mini = false // only the agent's face, in the corner, while the person goes on with something else
   private sized: (() => void) | undefined
   private icons = new Map<string, string>()
   private bar: BrowserWindow | undefined
@@ -75,9 +83,14 @@ export class ScreenAsk {
       this.tell()
     })
     ipcMain.handle('ask:call', (e, method: unknown, params: unknown) => this.fromBar(e) && typeof method === 'string' && METHODS.has(method) ? this.call(method, params) : Promise.reject(new Error('not allowed')))
-    ipcMain.on('ask:resize', (e, height: unknown) => this.fromBar(e) && typeof height === 'number' && this.resize(height))
+    ipcMain.on('ask:resize', (e, width: unknown, height: unknown) => this.fromBar(e) && typeof width === 'number' && typeof height === 'number' && this.resize(width, height))
     ipcMain.on('ask:close', (e) => this.fromBar(e) && this.hideBar())
-    ipcMain.on('ask:point', (e) => this.fromBar(e) && this.started?.canPick && this.startPointing())
+    ipcMain.on('ask:busy', (e, on: unknown) => this.fromBar(e) && (this.busy = on === true))
+    ipcMain.on('ask:ring', (e, color: unknown) => this.fromBar(e) && typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) && this.showRing(color))
+    ipcMain.on('ask:expand', (e) => this.fromBar(e) && this.expand())
+    ipcMain.on('ask:copy', (e, text: unknown) => this.fromBar(e) && typeof text === 'string' && clipboard.writeText(text))
+    ipcMain.handle('ask:write', (e, text: unknown) => (this.fromBar(e) ? this.write(typeof text === 'string' ? text : undefined) : false))
+    ipcMain.on('ask:recording', (e, yes: unknown) => this.fromBar(e) && this.answerRecording(yes === true))
     ipcMain.on('ask:open', (e, conversationId: unknown) => {
       if (!this.fromBar(e) || typeof conversationId !== 'string') return
       this.hideBar()
@@ -91,10 +104,11 @@ export class ScreenAsk {
   // ---------- settings ----------
 
   prefs(): ScreenPrefs {
-    const fallback: ScreenPrefs = { on: true, hotkey: DEFAULT_HOTKEY }
+    // Off on Windows until the person turns it on: its program was never tried on a real one.
+    const fallback: ScreenPrefs = { on: process.platform !== 'win32', hotkey: DEFAULT_HOTKEY }
     try {
       const p = JSON.parse(readFileSync(this.deps.prefsFile, 'utf8')) as Partial<ScreenPrefs>
-      return { on: p.on !== false, hotkey: p.hotkey && HOTKEYS.includes(p.hotkey) ? p.hotkey : fallback.hotkey }
+      return { on: p.on ?? fallback.on, hotkey: p.hotkey && HOTKEYS.includes(p.hotkey) ? p.hotkey : fallback.hotkey, ...(p.recordingLater ? { recordingLater: true } : {}) }
     } catch {
       return fallback
     }
@@ -209,8 +223,9 @@ export class ScreenAsk {
 
   private async trigger(): Promise<void> {
     // Pressed again with the bar open: it closes, as Spotlight does.
-    if (this.barVisible()) return this.hideBar()
+    if (this.barVisible() && !this.mini) return this.hideBar()
     if (this.opening) return
+    this.hideBar()
     this.opening = true
     try {
       // Mac and Windows: the bar opens at once with the window's name, and its picture and text come
@@ -220,7 +235,7 @@ export class ScreenAsk {
     } finally {
       this.opening = false
     }
-    if (this.barVisible() && this.started?.canPick) this.startPointing()
+    if (this.barVisible() && this.started?.canPick && !this.needsRecording()) this.startPointing()
   }
 
   private async openFast(): Promise<void> {
@@ -240,16 +255,28 @@ export class ScreenAsk {
     if (!this.pointing || !this.barVisible()) return
     const p = this.started?.units === 'pixels' ? this.toDip({ x, y, w: 0, h: 0 }) : { x, y }
     if (this.overOurs(p)) return
-    // The click settles it: the outline stays on it a moment, and the bar says what it is right away.
+    clearTimeout(this.settle)
+    // The balloon goes there at once, by what the pointer was last seen on; the reading may correct it.
     const hit = this.lastHit
-    this.stopPointing({ keep: true })
-    if (hit) {
-      this.draw(hit.box, hit.label, true)
-      setTimeout(() => !this.pointing && this.hideOverlays(), 650)
-    } else this.hideOverlays()
-    const bar = this.bar
-    if (hit && bar && !bar.isDestroyed()) bar.webContents.send('ask:picked', { ...(hit.name ? { name: hit.name } : {}), ...(hit.role ? { role: hit.role } : {}) })
+    const on = hit && p.x >= hit.box.x - 2 && p.x <= hit.box.x + hit.box.w + 2 && p.y >= hit.box.y - 2 && p.y <= hit.box.y + hit.box.h + 2 ? hit : undefined
+    if (on) {
+      this.land(on.box, { x, y }, p)
+      this.bar?.webContents.send('ask:picked', { ...(on.name ? { name: on.name } : {}), ...(on.role ? { role: on.role } : {}), ...(on.editable ? { editable: true } : {}), ...this.spot() })
+    }
     await this.capture({ x, y }, { update: true })
+  }
+
+  // The balloon's place beside what was clicked. `at`: the click in the program's own coordinates.
+  private land(box: Rect, at: { x: number; y: number }, p: { x: number; y: number }): void {
+    this.target = { box, at }
+    this.area = areaOf(screen.getDisplayNearestPoint({ x: Math.round(p.x), y: Math.round(p.y) }))
+    this.place = placeCard(this.area, box, p)
+    this.draw(box)
+    this.putBar()
+  }
+
+  private spot(): Pick<AskPayload, 'grows' | 'max' | 'stand'> {
+    return { grows: this.place.grows, max: this.place.max, stand: this.place.stand }
   }
 
   private startPointing(): void {
@@ -258,26 +285,46 @@ export class ScreenAsk {
     this.lastHit = undefined
     this.pointedFrom = screen.getCursorScreenPoint()
     this.lastPoint = { x: NaN, y: NaN }
-    this.bar?.webContents.send('ask:pointing', true)
     this.showOverlays()
     clearInterval(this.tracking)
     this.tracking = setInterval(() => void this.track(), 33)
     void this.track()
   }
 
-  // Something was picked, the question was sent, or the bar closed.
+  // The question was sent, or the balloon closed.
   private stopPointing(o: { keep?: boolean } = {}): void {
-    const was = this.pointing
     this.pointing = false
     clearInterval(this.tracking)
+    clearTimeout(this.settle)
     this.tracking = undefined
     if (!o.keep) this.hideOverlays()
     this.tellPointing(false)
-    if (was) this.bar?.webContents.send('ask:pointing', false)
   }
 
   private hideOverlays(): void {
+    clearInterval(this.ring)
+    this.ring = undefined
     for (const w of this.overlays.values()) if (!w.isDestroyed()) w.hide()
+  }
+
+  // Sent: the screen goes back to normal, with a thin ring in the agent's color around what it is about,
+  // for as long as that is still there (a window moved or a page scrolled leaves the ring behind).
+  private showRing(color: string): void {
+    const t = this.target
+    if (!t || this.pointing || !this.barVisible() || this.mini) return
+    this.showOverlays()
+    this.draw(t.box, color)
+    clearInterval(this.ring)
+    this.ring = setInterval(() => {
+      void this.helper.request<Hit>('at', t.at, 1000).then(
+        (hit) => {
+          const found = hit.element ?? hit.window
+          const box = found && this.toDip(found)
+          if (!box || Math.abs(box.x - t.box.x) > 3 || Math.abs(box.y - t.box.y) > 3) this.hideOverlays()
+        },
+        () => {}
+      )
+    }, WATCH)
   }
 
   private tellPointing(on: boolean): void {
@@ -288,23 +335,28 @@ export class ScreenAsk {
     })
   }
 
-  // Over the bar (or another window of ours) clicks are its own; anywhere else, they pick.
+  // Over the balloon (or another window of ours) clicks are its own; anywhere else, they pick.
   private overOurs(p: { x: number; y: number }): boolean {
     return BrowserWindow.getAllWindows().some((w) => {
       if (w.isDestroyed() || !w.isVisible() || [...this.overlays.values()].includes(w)) return false
+      // Tucano's window may be open behind the others: on a Mac the program says whether it is the one in front (`own`).
+      if (w !== this.bar && isMac) return false
       const b = w.getBounds()
-      return p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height
+      // The balloon's window is bigger than it: the air around the card is the app's under it.
+      const air = w === this.bar ? { x: PAD.x - 4, top: 6, bottom: PAD.bottom - 4 } : { x: 0, top: 0, bottom: 0 }
+      return p.x >= b.x + air.x && p.x < b.x + b.width - air.x && p.y >= b.y + air.top && p.y < b.y + b.height - air.bottom
     })
   }
 
-  private draw(box: Rect | undefined, label: string, picked = false): void {
+  // The light on `box`, with the rest of that display dimmed; with a color, only a ring around it.
+  private draw(box: Rect | undefined, ring = ''): void {
     for (const [id, w] of this.overlays) {
       if (w.isDestroyed()) continue
       const d = screen.getAllDisplays().find((x) => x.id === id)
       if (!d) continue
       const onIt = !!box && box.x < d.bounds.x + d.bounds.width && box.x + box.w > d.bounds.x && box.y < d.bounds.y + d.bounds.height && box.y + box.h > d.bounds.y
       const local = onIt && box ? { x: box.x - d.bounds.x, y: box.y - d.bounds.y, w: box.w, h: box.h } : null
-      void w.webContents.executeJavaScript(`draw(${JSON.stringify({ box: local, label: onIt ? label : '', picked })})`).catch(() => {})
+      void w.webContents.executeJavaScript(`draw(${JSON.stringify({ box: local, ring })})`).catch(() => {})
     }
   }
 
@@ -313,23 +365,32 @@ export class ScreenAsk {
     const p = screen.getCursorScreenPoint()
     if (p.x === this.lastPoint.x && p.y === this.lastPoint.y) return
     this.lastPoint = p
+    clearTimeout(this.settle)
     if (this.overOurs(p)) {
       this.tellPointing(false)
-      return this.draw(undefined, '')
+      this.lastHit = undefined
+      return this.draw(this.target?.box)
     }
     this.tellPointing(true)
-    // The outline shows once the pointer moves on purpose, not the moment the bar opens.
+    // The light comes once the pointer moves on purpose, not the moment the balloon opens.
     if (!this.armed && Math.hypot(p.x - this.pointedFrom.x, p.y - this.pointedFrom.y) < 8) return
     this.armed = true
     this.querying = true
     try {
       const hit = await this.helper.request<Hit>('at', this.toNative(p), 1000)
       if (!this.tracking) return
-      const target = hit.element ?? hit.window
-      const box = target ? this.toDip(target) : undefined
-      const label = hit.element?.name?.slice(0, 60) || hit.window?.app || ''
-      this.lastHit = box ? { box, label, ...(hit.element?.name ? { name: hit.element.name.slice(0, 80) } : {}), ...(hit.element?.role ? { role: hit.element.role } : {}) } : undefined
-      this.draw(box, label)
+      if (hit.own) {
+        this.tellPointing(false)
+        this.lastHit = undefined
+        return this.draw(this.target?.box)
+      }
+      const found = hit.element ?? hit.window
+      const box = found ? this.toDip(found) : undefined
+      const el = hit.element
+      this.lastHit = box ? { box, ...(el?.name ? { name: el.name.slice(0, 80) } : {}), ...(el?.role ? { role: el.role } : {}), ...(el?.editable ? { editable: true } : {}) } : undefined
+      // On its way to the balloon the pointer crosses other things: they light up only if it stops there.
+      if (!this.target) this.draw(box)
+      else this.settle = setTimeout(() => this.pointing && this.draw(box ?? this.target?.box), SETTLE)
     } catch {
       // A slow app's tree: the next move asks again.
     } finally {
@@ -337,7 +398,7 @@ export class ScreenAsk {
     }
   }
 
-  // The highlight: a transparent window over each display that the pointer goes through.
+  // The light: a transparent window over each display that the pointer goes through.
   private showOverlays(): void {
     for (const d of screen.getAllDisplays()) {
       let w = this.overlays.get(d.id)
@@ -381,14 +442,14 @@ export class ScreenAsk {
       app: reading.window?.app || L('main.screen.unknownApp'),
       ...(reading.window?.title ? { title: reading.window.title } : {}),
       ...(reading.url ? { url: reading.url } : {}),
-      ...(reading.element ? { element: { role: reading.element.role, ...(reading.element.name ? { name: reading.element.name } : {}), ...(reading.element.value ? { value: reading.element.value } : {}) } } : {}),
+      ...(reading.element ? { element: { role: reading.element.role, ...(reading.element.name ? { name: reading.element.name } : {}), ...(reading.element.value ? { value: reading.element.value } : {}), ...(reading.element.editable ? { editable: true as const } : {}) } } : {}),
       ...(reading.text ? { text: reading.text } : {})
     }
   }
 
   private base(context: ScreenContext): AskPayload {
     const server = this.deps.server()
-    return { id: this.shown, lang: lang(), os: process.platform, hotkey: this.prefs().hotkey, screen: context, label: placeLabel(context), canPick: !!this.started?.canPick, ...(server ? { server: server.name } : {}) }
+    return { id: this.shown, lang: lang(), os: process.platform, hotkey: this.prefs().hotkey, screen: context, label: placeLabel(context), canPick: !!this.started?.canPick, ...this.spot(), ...(this.needsRecording() ? { needs: 'recording' as const } : {}), ...(server ? { server: server.name } : {}) }
   }
 
   // The app's own icon, small, for the bar's first line: the program sends it on a Mac; elsewhere it
@@ -437,7 +498,8 @@ export class ScreenAsk {
       const protect = !linux && this.barVisible() ? this.bar : undefined
       protect?.setContentProtection(true)
       if (linux) await new Promise((r) => setTimeout(r, 60))
-      const shot = await (this.started?.platform === 'wayland' ? this.waylandShot() : this.shot(display, win)).finally(() => {
+      // Without the permission a Mac would ask for it in the middle of the question: the balloon asks first.
+      const shot = await (this.started?.platform === 'wayland' ? this.waylandShot() : this.recordingAllowed() ? this.shot(display, win) : Promise.resolve(undefined)).finally(() => {
         if (protect && !protect.isDestroyed()) protect.setContentProtection(false)
         if (!hideBar) return
         this.capturing = false
@@ -446,6 +508,12 @@ export class ScreenAsk {
       })
       if (mine !== this.seq) return
       const el = reading.element && this.toDip(reading.element)
+      // What was clicked, as it was read: the balloon goes to it when the pointer had been seen on something else.
+      if (update && !whole && point && pointDip && this.pointing) {
+        const box = el ?? win
+        const now = this.target?.box
+        if (box && (!now || this.target?.at.x !== point.x || this.target.at.y !== point.y || Math.abs(box.x - now.x) > 3 || Math.abs(box.y - now.y) > 3 || Math.abs(box.w - now.w) > 3 || Math.abs(box.h - now.h) > 3)) this.land(box, point, pointDip)
+      }
       const outline = shot && el && win ? clampRect({ x: (el.x - shot.origin.x) * shot.k, y: (el.y - shot.origin.y) * shot.k, w: el.w * shot.k, h: el.h * shot.k }, shot.image.getSize()) : undefined
       const context = this.contextOf(reading)
       const size = shot?.image.getSize()
@@ -508,9 +576,38 @@ export class ScreenAsk {
     }
   }
 
+  private recordingAllowed(): boolean {
+    return !isMac || systemPreferences.getMediaAccessStatus('screen') === 'granted'
+  }
+
+  // macOS, the first time: the balloon says why before the system asks. "Not now" isn't asked again here
+  // (Settings › Tucano on screen still offers it), and questions go without the picture.
+  private needsRecording(): boolean {
+    return !this.recordingAllowed() && !this.prefs().recordingLater
+  }
+
+  private answerRecording(yes: boolean): void {
+    if (yes) {
+      void this.allow()
+      return this.hideBar()
+    }
+    writeFileSync(this.deps.prefsFile, JSON.stringify({ ...this.prefs(), recordingLater: true }))
+    if (this.barVisible() && this.started?.canPick) this.startPointing()
+  }
+
+  // A text the agent wrote, in the field it is about (no text: what was there, back). False: this program
+  // can't be written in from outside, or the field changed meanwhile; the balloon copies it instead.
+  private async write(text: string | undefined): Promise<boolean> {
+    try {
+      return (await this.helper.request<{ done: boolean }>('write', text === undefined ? { undo: true } : { text }, 2000)).done
+    } catch {
+      return false
+    }
+  }
+
   private createBar(): BrowserWindow {
     const win = new BrowserWindow({
-      width: BAR_WIDTH + SHADOW * 2,
+      width: CARD + PAD.x * 2,
       height: 200,
       show: false,
       frame: false,
@@ -526,10 +623,13 @@ export class ScreenAsk {
       ...(isMac ? { type: 'panel' as const } : {}),
       webPreferences: { preload: this.deps.preload, sandbox: true, contextIsolation: true, nodeIntegration: false }
     })
-    win.setAlwaysOnTop(true, 'floating')
+    win.setAlwaysOnTop(true, 'screen-saver', 1) // over the light, which is over everything else
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     win.on('blur', () => {
-      if (!win.webContents.isDevToolsOpened() && !this.capturing) this.hideBar()
+      if (win.webContents.isDevToolsOpened() || this.capturing || this.mini) return
+      // The person went on with something else: an answer on its way waits for them in the corner.
+      if (this.busy) this.shrink()
+      else this.hideBar()
     })
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) void shell.openExternal(url)
@@ -550,33 +650,57 @@ export class ScreenAsk {
     if (!this.bar || this.bar.isDestroyed()) this.bar = this.createBar()
     await this.barReady
     const bar = this.bar
-    const area = display.workArea
-    const width = Math.min(BAR_WIDTH + SHADOW * 2, area.width)
-    const b = bar.getBounds()
-    bar.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + area.height * 0.22 - SHADOW), width, height: b.height })
+    this.target = undefined
+    this.busy = false
+    this.mini = false
+    this.area = areaOf(display)
+    this.place = placeCard(this.area)
     // Shown at the card's own height: the page draws, says its size, and only then the window shows.
     const sized = new Promise<void>((resolve) => {
       this.sized = resolve
       setTimeout(resolve, 120)
     })
-    bar.webContents.send('ask:show', { ...payload, id: ++this.shown })
+    bar.webContents.send('ask:show', { ...payload, ...this.spot(), id: ++this.shown })
     await sized
     this.sized = undefined
+    this.putBar()
     if (isMac) bar.showInactive()
     else bar.show()
     bar.focus()
     bar.webContents.focus()
   }
 
-  private resize(height: number): void {
+  private resize(width: number, height: number): void {
+    this.card = { w: Math.max(40, Math.min(Math.round(width), CARD)), h: Math.max(40, Math.round(height)) }
+    this.putBar()
+    this.sized?.()
+  }
+
+  // The window around the card: its top stays still as the answer grows, or its bottom when it opened upward.
+  private putBar(): void {
     const bar = this.bar
     if (!bar || bar.isDestroyed()) return
-    const display = screen.getDisplayMatching(bar.getBounds())
-    const max = Math.round(display.workArea.height * 0.72)
+    const { w, h } = this.mini ? this.card : { w: CARD, h: Math.min(this.card.h, this.place.max) }
+    const top = this.mini ? this.area.y + this.area.h - 20 - h : this.place.grows === 'up' ? this.place.y - h : this.place.y
+    const left = this.mini ? this.area.x + this.area.w - 22 - w : this.place.x
+    const next = { x: left - PAD.x, y: top - PAD.top, width: w + PAD.x * 2, height: h + PAD.top + PAD.bottom }
     const b = bar.getBounds()
-    const h = Math.max(80, Math.min(Math.round(height) + SHADOW * 2, max))
-    if (h !== b.height) bar.setBounds({ ...b, height: h })
-    this.sized?.()
+    if (b.x !== next.x || b.y !== next.y || b.width !== next.width || b.height !== next.height) bar.setBounds(next)
+  }
+
+  private shrink(): void {
+    this.mini = true
+    this.hideOverlays()
+    this.bar?.webContents.send('ask:mini', true)
+  }
+
+  private expand(): void {
+    const bar = this.bar
+    if (!this.mini || !bar || bar.isDestroyed()) return
+    this.mini = false
+    bar.webContents.send('ask:mini', false)
+    bar.focus()
+    bar.webContents.focus()
   }
 
   private barVisible(): boolean {
@@ -585,6 +709,9 @@ export class ScreenAsk {
 
   private hideBar(): void {
     this.stopPointing()
+    this.target = undefined
+    this.busy = false
+    this.mini = false
     if (this.bar && !this.bar.isDestroyed() && this.bar.isVisible()) {
       this.bar.hide()
       this.bar.webContents.send('ask:hidden')
@@ -599,7 +726,11 @@ export class ScreenAsk {
 
   private async call(method: string, params: unknown): Promise<unknown> {
     // Sent: what it is about is settled, and clicks go back to the apps.
-    if (method === 'screenAsk') this.stopPointing()
+    if (method === 'screenAsk' && this.pointing) {
+      this.stopPointing({ keep: true })
+      if (this.target) this.showRing(ORANGE)
+      else this.hideOverlays()
+    }
     const server = this.deps.server()
     if (server) return server.contents.executeJavaScript(serverCall(method, params))
     const child = await this.deps.core()
@@ -639,6 +770,8 @@ export class ScreenAsk {
     })
   }
 }
+
+const areaOf = (d: Display): Rect => ({ x: d.workArea.x, y: d.workArea.y, w: d.workArea.width, h: d.workArea.height })
 
 export function clampRect(r: Rect, size: { width: number; height: number }): Rect | undefined {
   const x = Math.max(0, r.x)
@@ -691,27 +824,19 @@ export function serverCall(method: string, params: unknown): string {
 })(${JSON.stringify(method)}, ${JSON.stringify(params ?? null)})`
 }
 
-// The highlight's page: a thin orange ring around what is under the pointer, and its name in a small
-// dark tag once the pointer rests on it. No easing on the ring: it is where the pointer is, now.
+// The light's page: everything dimmed but what is under the pointer. Once the question is sent, only a thin
+// ring around it. No easing on its place: it is where the pointer is, now.
 const OVERLAY = `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:500 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif}
-#box{position:fixed;left:0;top:0;border:2px solid #ff7a1a;border-radius:7px;background:rgba(255,122,26,.05);opacity:0;pointer-events:none;will-change:transform;transition:opacity .12s}
-#box.picked{border-width:2.5px;background:rgba(255,122,26,.12);animation:pick .45s cubic-bezier(.2,.8,.2,1)}
-@keyframes pick{0%{box-shadow:0 0 0 0 rgba(255,122,26,.5)}100%{box-shadow:0 0 0 10px rgba(255,122,26,0)}}
-#label{position:fixed;left:0;top:0;padding:4px 8px;border-radius:6px;background:rgba(24,24,27,.88);color:#fff;white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .12s;box-shadow:0 4px 12px rgba(0,0,0,.18)}
-</style></head><body><div id="box"></div><div id="label"></div><script>
-const box=document.getElementById('box'),label=document.getElementById('label')
-let rest=0,last=''
+html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+#light{position:fixed;left:0;top:0;border-radius:10px;opacity:0;will-change:transform;box-shadow:0 0 0 1.5px rgba(255,250,240,.55),0 0 0 9999px rgba(20,12,22,.42);transition:opacity .18s}
+#light.ring{box-shadow:0 0 0 2px var(--c)}
+</style></head><body><div id="light"></div><script>
+const el=document.getElementById('light')
 window.draw=(s)=>{
-  clearTimeout(rest)
-  if(!s.box){box.style.opacity=0;label.style.opacity=0;last='';return}
-  const p=3,b=s.box
-  box.className=s.picked?'picked':''
-  Object.assign(box.style,{transform:'translate('+(b.x-p)+'px,'+(b.y-p)+'px)',width:(b.w+p*2)+'px',height:(b.h+p*2)+'px',opacity:1})
-  const key=s.label+'|'+b.x+','+b.y
-  if(key!==last)label.style.opacity=0
-  last=key
-  if(!s.label||s.picked)return
-  rest=setTimeout(()=>{label.textContent=s.label;const top=b.y-30;label.style.transform='translate('+Math.max(6,b.x-3)+'px,'+(top<6?b.y+b.h+8:top)+'px)';label.style.opacity=1},280)
+  if(!s.box){el.style.opacity=0;return}
+  const p=s.ring?3:5,b=s.box
+  el.className=s.ring?'ring':''
+  if(s.ring)el.style.setProperty('--c',s.ring)
+  Object.assign(el.style,{transform:'translate('+(b.x-p)+'px,'+(b.y-p)+'px)',width:(b.w+p*2)+'px',height:(b.h+p*2)+'px',opacity:1})
 }
 </script></body></html>`

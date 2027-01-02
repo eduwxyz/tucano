@@ -1,41 +1,60 @@
-// The bar of Tucano na tela: one line saying what the question is about (the window in front; a click
-// on anything on screen while the bar is open points it there), a big field for the question, and who
-// answers (the router picks; Tab picks by hand, before or after sending; "@nome" goes straight). The
-// question lands in that agent's DM, the answer streams in here, and more questions can follow it.
-// Enter sends, ↓ shows suggestions, Esc closes, ⌘/Ctrl+Enter opens the DM in Tucano.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+// The balloon of Tucano on screen: it opens beside what was clicked, with the face of who answers standing on
+// its edge. First the Tuca's, with a field and a few ways to start; once the question is sent, the agent's the
+// router picked (a click on the face picks another, before or after sending). The question lands in that agent's
+// DM and the answer streams in here, where it can be replied to, a call allowed, a question answered, and a text
+// put in the field it was written for. Left alone while the agent works, it waits as a face in the corner.
+// Enter sends, Tab opens the agents, Esc closes, ⌘/Ctrl+Enter opens the DM in Tucano.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import remarkGfm from 'remark-gfm'
 import { L, isLang, setLang } from '../../../shared/lang'
-import { placeParts, type AskPayload } from '../../../shared/screen'
-import type { ScreenAgent, ScreenAnswer, ScreenAsked } from '../../../shared/types'
-import { AgentAvatar, Icon, type IconName } from '../components/ui'
+import { splitDraft, suggestionsFor, type AskPayload, type Suggestion } from '../../../shared/screen'
+import type { ScreenAgent, ScreenAnswer, ScreenApproval, ScreenAsked } from '../../../shared/types'
+import { agentHex, AgentAvatar, TucaMark } from '../components/ui'
 import { StreamingMarkdown } from '../components/StreamingMarkdown'
+import { ownClick } from '../repeat-click'
 
 declare global {
   interface Window {
     tucanoAsk: {
       onShow: (cb: (payload: AskPayload) => void) => void
       onHidden: (cb: () => void) => void
-      onPicked: (cb: (hit: { name?: string; role?: string }) => void) => void
-      onPointing: (cb: (on: boolean) => void) => void
-      point: () => void
+      onPicked: (cb: (hit: Picked) => void) => void
+      onMini: (cb: (mini: boolean) => void) => void
       call: (method: string, params?: unknown) => Promise<unknown>
-      resize: (height: number) => void
+      resize: (width: number, height: number) => void
+      busy: (on: boolean) => void
+      ring: (color: string) => void
+      expand: () => void
+      write: (text?: string) => Promise<boolean>
+      copy: (text: string) => void
+      recording: (yes: boolean) => void
       close: () => void
       open: (conversationId: string) => void
     }
   }
 }
 
-const api = window.tucanoAsk
-const call = <T,>(method: string, params?: unknown): Promise<T> => api.call(method, params) as Promise<T>
-
-type Phase = 'compose' | 'routing' | 'answering'
+type Picked = { name?: string; role?: string; editable?: true } & Pick<AskPayload, 'grows' | 'max' | 'stand'>
 type Turn = { question: string; asked?: ScreenAsked; answer?: ScreenAnswer }
 
-const mac = navigator.platform.toLowerCase().includes('mac')
-const MOD = mac ? '⌘' : 'Ctrl'
-const done = (a?: ScreenAnswer): boolean => !!a && a.state !== 'waiting' && a.state !== 'working'
+const api = window.tucanoAsk
+const call = <T,>(method: string, params?: unknown): Promise<T> => api.call(method, params) as Promise<T>
+const going = (a?: ScreenAnswer): boolean => !a || a.state === 'waiting' || a.state === 'working'
+const FACE = 46
+const offer = (s: Suggestion): string =>
+  ({
+    better: () => L('ui.ask.s.better'),
+    shorter: () => L('ui.ask.s.shorter'),
+    mistakes: () => L('ui.ask.s.mistakes'),
+    write: () => L('ui.ask.s.write'),
+    explain: () => L('ui.ask.s.explain'),
+    solve: () => L('ui.ask.s.solve'),
+    why: () => L('ui.ask.s.why'),
+    reply: () => L('ui.ask.s.reply'),
+    summary: () => L('ui.ask.s.summary'),
+    todo: () => L('ui.ask.s.todo')
+  })[s]()
+const UNREAD = 400 // a button that just appeared under the pointer takes no click meant for what was there
 
 // The picture as sent: the window with what was clicked outlined in orange (the agent sees what was meant).
 async function outlined(p: AskPayload): Promise<{ name: string; mime: string; data: string } | undefined> {
@@ -65,33 +84,96 @@ async function outlined(p: AskPayload): Promise<{ name: string; mime: string; da
   return { name: `${p.screen.app}.jpg`, mime: 'image/jpeg', data }
 }
 
-// The window's picture, bigger, while the pointer is on the first line.
-function Peek({ p, peekRef }: { p: AskPayload; peekRef: RefObject<HTMLSpanElement | null> }): ReactNode {
-  if (!p.image) return null
-  const { width, height } = p.image
-  const o = p.outline
+const Up = (): ReactNode => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </svg>
+)
+const Out = (): ReactNode => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M8 16 17 7M9 7h8v8" />
+  </svg>
+)
+
+function Field({ value, onChange, onSend, hint, reply, inputRef }: { value: string; onChange: (v: string) => void; onSend: () => void; hint: string; reply?: boolean; inputRef: RefObject<HTMLInputElement | null> }): ReactNode {
+  const submit = (e: FormEvent): void => {
+    e.preventDefault()
+    onSend()
+  }
   return (
-    <span ref={peekRef} className="ask-peek">
-      <img src={`data:${p.image.mime};base64,${p.image.data}`} alt="" style={{ aspectRatio: `${width} / ${height}` }} />
-      {o && <b style={{ left: `${(o.x / width) * 100}%`, top: `${(o.y / height) * 100}%`, width: `${(o.w / width) * 100}%`, height: `${(o.h / height) * 100}%` }} />}
-    </span>
+    <form className={`ask-field ${reply ? 'ask-field--reply' : ''}`} onSubmit={submit}>
+      <input ref={inputRef} value={value} placeholder={hint} aria-label={hint} spellCheck={false} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+      <button type="submit" className={`ask-go ${value.trim() ? 'is-on' : ''}`} aria-label={L('ui.ask.send')} disabled={!value.trim()}>
+        <Up />
+      </button>
+    </form>
   )
 }
 
-function Context({ p, peek, onPeek, peekRef }: { p: AskPayload; peek: boolean; onPeek: (on: boolean) => void; peekRef: RefObject<HTMLSpanElement | null> }): ReactNode {
-  const { app, place } = placeParts(p.screen)
-  const el = p.screen.element?.name
+const Words = ({ children }: { children: string }): ReactNode => <StreamingMarkdown remarkPlugins={[remarkGfm]}>{children}</StreamingMarkdown>
+
+// A call the agent asks leave for, said whole. "Change" says what, and the agent asks again with it changed.
+function Allow({ approval, onDecide }: { approval: ScreenApproval; onDecide: (yes: boolean, reason?: string) => void }): ReactNode {
+  const [changing, setChanging] = useState(false)
+  const [reason, setReason] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const since = useRef(Date.now())
+  const decide = (yes: boolean, why?: string) => ownClick(() => Date.now() - since.current > UNREAD && onDecide(yes, why))
   return (
-    <span className={`ask-ctx ${p.pending ? 'is-pending' : ''} ${peek ? 'is-peek' : ''}`} onMouseEnter={() => onPeek(!!p.image)} onMouseLeave={() => onPeek(false)}>
-      {p.icon ? <img className="ask-ctx-icon" src={p.icon} alt="" /> : <span className="ask-ctx-icon ask-ctx-icon--letter">{app.slice(0, 1)}</span>}
-      <span className="ask-ctx-text">
-        <strong>{app}</strong>
-        {place && <span className="ask-ctx-place">{place}</span>}
-        {el && <span className="ask-ctx-el">{el.slice(0, 60)}</span>}
-      </span>
-      {p.server && <span className="ask-ctx-server">{L('ui.ask.onServer', { name: p.server })}</span>}
-      {peek && <Peek p={p} peekRef={peekRef} />}
-    </span>
+    <>
+      <div className="ask-say">{approval.why || L('ui.ask.mayI')}</div>
+      <div className="ask-draft">
+        <small>{approval.action} · {approval.connector}</small>
+        {approval.lines.map((l) => (
+          <p key={l.label} className="ask-line">
+            <span>{l.label}</span> {l.value}
+          </p>
+        ))}
+        {approval.texts.map((t) => (
+          <p key={t.label} className="ask-text">{t.value}</p>
+        ))}
+      </div>
+      {changing ? (
+        <Field value={reason} onChange={setReason} onSend={() => reason.trim() && onDecide(false, reason.trim())} hint={L('ui.ask.whatToChange')} reply inputRef={input} />
+      ) : (
+        <div className="ask-acts">
+          <button type="button" className="ask-yes" onClick={decide(true)}>{L('ui.ask.allow')}</button>
+          <button type="button" onClick={() => (setChanging(true), requestAnimationFrame(() => input.current?.focus()))}>{L('ui.ask.change')}</button>
+          <button type="button" className="ask-quiet" onClick={decide(false)}>{L('ui.ask.notNow')}</button>
+        </div>
+      )}
+    </>
+  )
+}
+
+// A text written for the field that was clicked: it goes there in the place of what it held, or to the clipboard
+// where a program doesn't take it.
+function Draft({ text, empty }: { text: string; empty: boolean }): ReactNode {
+  const [said, setSaid] = useState<{ text: string; undo?: boolean }>()
+  const put = async (): Promise<void> => {
+    if (await api.write(text)) return setSaid({ text: L('ui.ask.textPut'), undo: true })
+    api.copy(text)
+    setSaid({ text: L('ui.ask.textCopied') })
+  }
+  return (
+    <>
+      <div className="ask-draft ask-text">{text}</div>
+      {said ? (
+        <div className="ask-said-done" role="status">
+          {said.text}
+          {said.undo && (
+            <button type="button" className="ask-link" onClick={() => void api.write().then((ok) => setSaid({ text: ok ? L('ui.ask.undone') : L('ui.ask.notUndone') }))}>
+              {L('ui.ask.undo')}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="ask-acts">
+          <button type="button" className="ask-yes" onClick={ownClick(() => void put())}>{empty ? L('ui.ask.putTextEmpty') : L('ui.ask.putText')}</button>
+          <button type="button" onClick={() => (api.copy(text), setSaid({ text: L('ui.ask.copied') }))}>{L('ui.ask.copy')}</button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -99,128 +181,113 @@ export function Ask(): ReactNode {
   const [p, setP] = useState<AskPayload | null>(null)
   const [agents, setAgents] = useState<ScreenAgent[]>([])
   const [text, setText] = useState('')
-  const [more, setMore] = useState('') // the next question, under the answer
-  const [chosen, setChosen] = useState<string | undefined>() // picked with Tab before sending
-  const [phase, setPhase] = useState<Phase>('compose')
+  const [chosen, setChosen] = useState<string | undefined>() // picked by hand before sending
   const [turns, setTurns] = useState<Turn[]>([])
-  const [list, setList] = useState<'suggest' | 'agents' | null>(null)
+  const [picking, setPicking] = useState(false) // the card shows the agents
   const [sel, setSel] = useState(0)
   const [error, setError] = useState('')
-  const [pointing, setPointing] = useState(false)
-  const [entering, setEntering] = useState(0)
-  const [chipPop, setChipPop] = useState(0)
-  const [menuRoom, setMenuRoom] = useState(0)
-  const [peek, setPeek] = useState(false)
-  const [peekRoom, setPeekRoom] = useState(0)
-  const peekRef = useRef<HTMLSpanElement>(null)
+  const [mini, setMini] = useState(false)
+  const [landed, setLanded] = useState(0)
   const card = useRef<HTMLDivElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const moreInput = useRef<HTMLInputElement>(null)
   const following = useRef<string | undefined>(undefined)
   const latest = useRef<AskPayload | null>(null)
   const waiting = useRef<((p: AskPayload) => void)[]>([])
 
   useEffect(() => {
+    const focus = (): void => void requestAnimationFrame(() => input.current?.focus())
     api.onShow((payload) => {
       if (isLang(payload.lang)) setLang(payload.lang)
       latest.current = payload
       if (!payload.pending) for (const w of waiting.current.splice(0)) w(payload)
-      // The rest of what was read, or something else clicked on screen: the same question, about it.
-      if (payload.update) {
-        setP(payload)
-        if (payload.screen.element) setChipPop((n) => n + 1)
-        return
-      }
+      // The rest of what was read, or something else clicked: the same question, about it.
+      if (payload.update) return setP(payload)
       following.current = undefined
       setP(payload)
       setText('')
-      setMore('')
       setChosen(undefined)
-      setPhase('compose')
       setTurns([])
-      setList(null)
-      setSel(0)
+      setPicking(false)
       setError('')
-      setEntering((n) => n + 1)
-      requestAnimationFrame(() => input.current?.focus())
+      setMini(false)
+      setLanded((n) => n + 1)
+      focus()
       call<ScreenAgent[]>('screenAgents').then(setAgents, (e: Error) => setError(e.message))
     })
-    // A click on screen: the bar says what it is at once, before its picture arrives.
-    api.onPicked((hit) => {
-      setP((prev) => (prev ? { ...prev, pending: true, screen: { ...prev.screen, element: { role: hit.role ?? 'group', ...(hit.name ? { name: hit.name } : {}) } } } : prev))
-      setChipPop((n) => n + 1)
-      requestAnimationFrame(() => input.current?.focus())
+    // A click on screen: the balloon is there at once, before the picture arrives.
+    api.onPicked(({ grows, max, stand, name, role, editable }) => {
+      setP((prev) => {
+        if (!prev) return prev
+        const next: AskPayload = { ...prev, grows, max, stand, pending: true, screen: { ...prev.screen, element: { role: role ?? 'group', ...(name ? { name } : {}), ...(editable ? { editable } : {}) } } }
+        latest.current = next
+        return next
+      })
+      setPicking(false)
+      setLanded((n) => n + 1)
+      focus()
     })
-    api.onPointing(setPointing)
-    api.onHidden(() => {
-      following.current = undefined
-      setPointing(false)
+    api.onMini((on) => {
+      setMini(on)
+      if (!on) focus()
     })
+    api.onHidden(() => void (following.current = undefined))
   }, [])
 
-  // The window follows the card's height (one frame at a time, so typing doesn't shake it).
+  // The window follows the card's size (one frame at a time, so typing doesn't shake it).
   useLayoutEffect(() => {
     const el = card.current
     if (!el) return
     let frame = 0
+    // Its own size, not the one it has for a moment as it opens (ask-land scales it).
+    const tell = (): void => api.resize(el.offsetWidth, el.offsetHeight)
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => api.resize(el.getBoundingClientRect().height))
+      frame = requestAnimationFrame(tell)
     })
     ro.observe(el)
-    api.resize(el.getBoundingClientRect().height)
+    tell()
     return () => (ro.disconnect(), cancelAnimationFrame(frame))
-  }, [p?.id])
-
-  // The agents' menu sits over the card; the card makes room for it when it would spill.
-  useLayoutEffect(() => {
-    if (list !== 'agents' || !menu.current || !card.current) return setMenuRoom(0)
-    const c = card.current.getBoundingClientRect()
-    const m = menu.current.getBoundingClientRect()
-    setMenuRoom(Math.max(0, m.bottom - c.top + 10))
-  }, [list, agents.length])
-  useLayoutEffect(() => {
-    if (!peek || !peekRef.current || !card.current) return setPeekRoom(0)
-    const c = card.current.getBoundingClientRect()
-    const m = peekRef.current.getBoundingClientRect()
-    setPeekRoom(Math.max(0, m.bottom - c.top + 10))
-  }, [peek, p?.image?.data])
-
-  const suggestions = useMemo((): [string, IconName][] => {
-    if (!p) return []
-    const role = p.screen.element?.role
-    const field = role === 'field' || role === 'text' || role === 'cell'
-    return [
-      [L('ui.ask.suggestExplain'), 'ask'],
-      [L('ui.ask.suggestSummary'), 'lines'],
-      [L('ui.ask.suggestTodo'), 'check'],
-      [field ? L('ui.ask.suggestReply') : L('ui.ask.suggestNext'), 'send']
-    ]
-  }, [p])
+  }, [p?.id, mini])
 
   const first = turns[0]?.asked
   const last = turns.at(-1)
+  const answer = last?.answer
+  const sent = turns.length > 0
+  const working = sent && going(answer)
   const agentOf = (id?: string): ScreenAgent | undefined => agents.find((a) => a.id === id)
   const named = /^@([\p{L}\p{N}_.-]+)/u.exec(text)?.[1]?.toLowerCase()
-  const typedAgent = named ? agents.find((a) => a.handle.toLowerCase() === named || a.name.toLowerCase() === named) : undefined
-  const who = agentOf(first?.agentId) ?? agentOf(chosen) ?? typedAgent
-  const canMove = turns.length === 1
+  const who = agentOf(first?.agentId) ?? agentOf(chosen) ?? (named && !sent ? agents.find((a) => a.handle.toLowerCase() === named || a.name.toLowerCase() === named) : undefined)
+  const name = who?.name ?? 'Tuca'
+  const canMove = turns.length <= 1
 
-  // The answer, as it comes: read often until it ends.
+  useEffect(() => void api.busy(sent && (working || answer?.state === 'asking')), [sent, working, answer?.state])
+  useEffect(() => {
+    if (first && who && who.kind !== 'tuca') api.ring(agentHex(who))
+  }, [first?.messageId, who?.id])
+  // What is being written stays in sight, and so does what comes after it.
+  useEffect(() => {
+    const el = scroll.current
+    if (el && turns.length > 1) el.scrollTop = el.scrollHeight
+  }, [turns.length, answer?.text])
+
+  // The answer, as it comes: read often until it ends, and now and then while it waits on the person (they may
+  // answer in Tucano).
   const follow = useCallback((messageId: string) => {
     following.current = messageId
     const tick = async (): Promise<void> => {
       if (following.current !== messageId) return
+      let wait = 120
       try {
         const a = await call<ScreenAnswer>('screenAnswer', { messageId })
         if (following.current !== messageId) return
         setTurns((ts) => ts.map((t) => (t.asked?.messageId === messageId ? { ...t, answer: a } : t)))
-        if (a.state === 'waiting' || a.state === 'working') setTimeout(() => void tick(), 120)
-        else requestAnimationFrame(() => moreInput.current?.focus())
+        if (a.state === 'asking') wait = 1000
+        else if (!going(a)) return void requestAnimationFrame(() => input.current?.focus())
       } catch (e) {
-        setError((e as Error).message)
+        return setError((e as Error).message)
       }
+      setTimeout(() => void tick(), wait)
     }
     void tick()
   }, [])
@@ -233,30 +300,28 @@ export function Ask(): ReactNode {
   }
 
   const send = async (raw: string): Promise<void> => {
-    if (!p || !raw.trim() || phase !== 'compose') return
+    if (!p || !raw.trim() || sent) return
     const question = raw.replace(/^@[\p{L}\p{N}_.-]+[\s,:]*/u, '').trim() || raw.trim()
     setTurns([{ question }])
-    setList(null)
+    setText('')
     setError('')
-    setPhase('routing')
     try {
       const now = (await ready()) ?? p
       const image = await outlined(now)
       const r = await call<ScreenAsked>('screenAsk', { text: raw, screen: now.screen, ...(image ? { image } : {}), ...(chosen ? { agentId: chosen } : {}) })
       setTurns([{ question, asked: r }])
-      setPhase('answering')
       follow(r.messageId)
     } catch (e) {
       setTurns([])
-      setPhase('compose')
+      setText(raw)
       setError((e as Error).message)
     }
   }
 
-  const sendMore = async (): Promise<void> => {
-    const q = more.trim()
-    if (!p || !q || !first || !done(last?.answer)) return
-    setMore('')
+  const sendMore = async (raw: string): Promise<void> => {
+    const q = raw.trim()
+    if (!p || !q || !first || working) return
+    setText('')
     setError('')
     setTurns((ts) => [...ts, { question: q }])
     try {
@@ -265,78 +330,74 @@ export function Ask(): ReactNode {
       follow(r.messageId)
     } catch (e) {
       setTurns((ts) => ts.slice(0, -1))
-      setMore(q)
+      setText(q)
       setError((e as Error).message)
     }
   }
 
-  const pickAgent = async (id: string): Promise<void> => {
-    setList(null)
+  const decide = async (id: string, yes: boolean, reason?: string): Promise<void> => {
+    const of = last?.asked?.messageId
+    if (!of) return
+    following.current = undefined
+    setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 ? { ...t, answer: { state: 'working', text: '' } } : t)))
+    try {
+      await call('decideApproval', { id, decision: yes ? 'approved' : 'refused', ...(reason ? { reason } : {}) })
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    follow(of)
+  }
+
+  const pickAgent = async (id: string | undefined): Promise<void> => {
+    setPicking(false)
     if (!first) {
       setChosen(id)
-      input.current?.focus()
-      return
+      return void requestAnimationFrame(() => input.current?.focus())
     }
-    if (id === first.agentId || !canMove) return
+    if (!id || id === first.agentId || !canMove) return
     // After sending: the question moves to the other agent's DM, and the answer starts over.
+    const before = turns[0]!
     following.current = undefined
-    setTurns((ts) => [{ question: ts[0]!.question }])
-    setPhase('routing')
+    setTurns([{ question: before.question }])
+    setChosen(id)
     try {
       const r = await call<ScreenAsked>('screenMove', { messageId: first.messageId, agentId: id })
-      setTurns((ts) => [{ question: ts[0]!.question, asked: r }])
-      setPhase('answering')
+      setTurns([{ question: before.question, asked: r }])
       follow(r.messageId)
     } catch (e) {
-      setPhase('answering')
+      setTurns([before])
       setError((e as Error).message)
+      if (going(before.answer)) follow(first.messageId)
     }
   }
+  const openAgents = (): void => {
+    if (!canMove) return
+    setPicking(!picking)
+    setSel(Math.max(0, agents.findIndex((a) => a.id === (first?.agentId ?? chosen))))
+  }
 
-  const rows = list === 'agents' ? agents.length : list === 'suggest' ? suggestions.length : 0
-
-  // Keys for the whole bar, wherever the focus is (a click on the answer keeps them working).
+  // Keys for the whole balloon, wherever the focus is (a click on the answer keeps them working).
   const onKey = (e: KeyboardEvent): void => {
     if (!p) return
     if (e.key === 'Escape') {
       e.preventDefault()
-      if (list) return setList(null)
-      return api.close()
+      return picking ? setPicking(false) : api.close()
     }
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
-      if (first) api.open(first.conversationId)
-      return
+      return first && api.open(first.conversationId)
     }
-    if (e.key === 'Tab') {
+    if (e.key === 'Tab' && !e.shiftKey && !sent) {
       e.preventDefault()
-      if (first && !canMove) return
-      if (list === 'agents') return setList(null)
-      setList('agents')
-      setSel(Math.max(0, agents.findIndex((a) => a.id === (first?.agentId ?? chosen))))
-      return
+      return openAgents()
     }
-    if (e.key === 'ArrowDown' && !list && phase === 'compose' && !text) {
+    if (!picking || !agents.length) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      setList('suggest')
-      setSel(0)
-      return
-    }
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows > 0) {
+      setSel((s) => (s + (e.key === 'ArrowDown' ? 1 : agents.length - 1)) % agents.length)
+    } else if (e.key === 'Enter') {
       e.preventDefault()
-      if (e.key === 'ArrowUp' && sel === 0 && list === 'suggest') return setList(null)
-      setSel((s) => (s + (e.key === 'ArrowDown' ? 1 : rows - 1)) % rows)
-      return
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      if (list === 'agents' && agents[sel]) return void pickAgent(agents[sel].id)
-      if (list === 'suggest') {
-        const s = suggestions[sel]?.[0]
-        if (s) return (setText(s), void send(s))
-      }
-      if (phase === 'compose') return void send(text)
-      if (document.activeElement === moreInput.current) void sendMore()
+      void pickAgent(agents[sel]?.id)
     }
   }
   const keys = useRef(onKey)
@@ -348,142 +409,143 @@ export function Ask(): ReactNode {
   }, [])
 
   if (!p) return null
-  const routing = phase === 'routing' && !who
+  const face = (size: number): ReactNode => (who && who.kind !== 'tuca' ? <AgentAvatar agent={who} size={size} busy={working} asks={answer?.state === 'asking'} /> : <TucaMark size={size} busy={working} />)
 
-  return (
-    <div className="ask-wrap">
-      <div ref={card} key={entering} className="ask-card" style={menuRoom || peekRoom ? { minHeight: Math.max(menuRoom, peekRoom) } : undefined}>
-        <div className="ask-head">
-          <span key={chipPop} className={chipPop ? 'ask-pop' : undefined}>
-            <Context p={p} peek={peek && !pointing} onPeek={setPeek} peekRef={peekRef} />
-          </span>
-          {p.canPick && phase === 'compose' && (
-            <button type="button" className={`ask-aim ${pointing ? 'is-on' : ''}`} onClick={() => api.point()} title={L('ui.ask.pointAgain')}>
-              <Icon name="pointer" size={14} />
-            </button>
-          )}
-        </div>
-
-        <div className="ask-input">
-          {phase === 'compose' ? (
-            <input
-              ref={input}
-              value={text}
-              placeholder={L('ui.ask.placeholder')}
-              spellCheck={false}
-              onChange={(e) => {
-                setText(e.target.value)
-                setSel(0)
-                if (list === 'suggest') setList(null)
-              }}
-            />
-          ) : (
-            <div className="ask-asked">{turns[0]?.question}</div>
-          )}
-          <button
-            type="button"
-            className={`ask-who ${routing ? 'is-thinking' : who ? 'is-picked' : ''}`}
-            disabled={!!first && !canMove}
-            onClick={() => {
-              setList(list === 'agents' ? null : 'agents')
-              setSel(Math.max(0, agents.findIndex((a) => a.id === (first?.agentId ?? chosen))))
-            }}
-            title={L('ui.ask.tabToChange')}
-          >
-            {routing ? (
-              <span className="shimmer">{L('ui.ask.picking')}</span>
-            ) : who ? (
-              <>
-                <AgentAvatar agent={who} size={20} busy={last?.answer?.state === 'working'} still />
-                {who.name}
-              </>
-            ) : (
-              L('ui.ask.tucanoPicks')
-            )}
-            {(!first || canMove) && <Icon name="caret" size={12} />}
+  if (mini)
+    return (
+      <div className="ask-wrap is-up">
+        <div ref={card} className="ask-mini">
+          <button type="button" className="ask-mini__open" onClick={() => api.expand()}>
+            {face(36)}
+            <span role="status">{working ? L('ui.ask.working', { name }) : answer?.state === 'asking' ? L('ui.ask.needsYou', { name }) : answer?.state === 'failed' ? L('ui.ask.failed', { name }) : L('ui.ask.finished', { name })}</span>
           </button>
-          {list === 'agents' && (
-            <div ref={menu} className="ask-menu" role="listbox">
-              <div className="ask-sec">{first ? L('ui.ask.moveTo') : L('ui.ask.whoAnswers')}</div>
-              {agents.map((a, i) => (
-                <button type="button" key={a.id} className={`ask-row ${i === sel ? 'is-on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => void pickAgent(a.id)}>
-                  <AgentAvatar agent={a} size={22} still />
-                  <span>
-                    {a.name}
-                    {a.role && <small>{a.role}</small>}
-                  </span>
-                  {a.id === first?.agentId && <span className="ask-meta">{L('ui.ask.answering')}</span>}
+          <button type="button" className="ask-mini__x" aria-label={L('ui.ask.close')} onClick={() => api.close()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
+          </button>
+        </div>
+      </div>
+    )
+
+  const el = p.screen.element
+  const offers = suggestionsFor(p.screen)
+  const hint = !el
+    ? p.canPick ? L('ui.ask.placeholder') : L('ui.ask.placeholderNoPick')
+    : el.editable
+      ? (el.value ?? '').trim() ? L('ui.ask.askText') : L('ui.ask.askWrite')
+      : offers.includes('solve') ? L('ui.ask.askError') : offers[0] === 'why' ? L('ui.ask.askNumber') : L('ui.ask.askThis')
+
+  const body = (): ReactNode => {
+    if (p.needs === 'recording' && !sent)
+      return (
+        <>
+          <div className="ask-say ask-say--first">
+            <strong>{L('ui.ask.recordingTitle')}</strong>
+            <p className="ask-soft">{L('ui.ask.recordingWhy')}</p>
+          </div>
+          <div className="ask-acts">
+            <button type="button" className="ask-yes" onClick={() => api.recording(true)}>{L('ui.ask.recordingAllow')}</button>
+            <button type="button" onClick={() => (api.recording(false), setP({ ...p, needs: undefined }), requestAnimationFrame(() => input.current?.focus()))}>{L('ui.ask.notNow')}</button>
+          </div>
+        </>
+      )
+    if (picking)
+      return (
+        <div className="ask-agents" role="listbox" aria-label={L('ui.ask.whoAnswers')}>
+          <div className="ask-sec">{L('ui.ask.whoAnswers')}</div>
+          {agents.map((a, i) => (
+            <button type="button" role="option" aria-selected={a.id === (first?.agentId ?? chosen)} key={a.id} className={`ask-row ${i === sel ? 'is-on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => void pickAgent(a.id)}>
+              <AgentAvatar agent={a} size={34} still />
+              <span>
+                <b>{a.name}</b>
+                {a.role && <small>{a.role}</small>}
+              </span>
+            </button>
+          ))}
+        </div>
+      )
+    if (!sent)
+      return (
+        <>
+          <Field value={text} onChange={setText} onSend={() => void send(text)} hint={hint} inputRef={input} />
+          {el && (
+            <div className="ask-chips">
+              {offers.map((s) => (
+                <button type="button" key={s} onClick={ownClick(() => void send(offer(s)))}>
+                  {offer(s)}
                 </button>
               ))}
-              {first && <div className="ask-menu-note">{L('ui.ask.moveNote')}</div>}
             </div>
           )}
-        </div>
-
-        {list === 'suggest' && phase === 'compose' && (
-          <div className="ask-list" role="listbox">
-            {suggestions.map(([t, g], i) => (
-              <button type="button" key={t} className={`ask-row ${i === sel ? 'is-on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => (setText(t), void send(t))}>
-                <span className="ask-g">
-                  <Icon name={g} size={14} />
-                </span>
-                <span>{t}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {phase !== 'compose' && (
-          <div className="ask-answer">
-            {turns.map((t, i) => {
-              const a = t.answer
-              const live = i === turns.length - 1
-              return (
-                <div key={i} className="ask-turn">
-                  {i > 0 && <div className="ask-q">{t.question}</div>}
-                  {!a || a.state === 'waiting' || (a.state === 'working' && !a.text) ? (
-                    <div className="ask-status shimmer">{!t.asked ? (who ? L('ui.ask.sending', { name: who.name }) : L('ui.ask.pickingWho')) : a?.doing || L('ui.ask.thinking', { name: who?.name ?? '' })}</div>
-                  ) : (
-                    <div className="ask-ans">
-                      <StreamingMarkdown remarkPlugins={[remarkGfm]}>{a.text}</StreamingMarkdown>
-                      {live && a.state === 'working' && a.doing && <div className="ask-status shimmer">{a.doing}</div>}
-                      {a.state === 'asking' && <div className="ask-note">{L('ui.ask.answerInTucano')}</div>}
-                      {a.state === 'failed' && <div className="ask-note ask-note--bad">{a.error}</div>}
-                    </div>
+          {p.server && <div className="ask-server">{L('ui.ask.onServer', { name: p.server })}</div>}
+        </>
+      )
+    return (
+      <>
+        <div ref={scroll} className="ask-scroll">
+          {turns.map((t, i) => {
+            const a = t.answer
+            const live = i === turns.length - 1
+            const draft = a?.state === 'done' && el?.editable ? splitDraft(a.text) : undefined
+            return (
+              <div key={i} className="ask-turn">
+                <div className="ask-q">
+                  <span>{t.question}</span>
+                  {i === 0 && first && (
+                    <button type="button" title={L('ui.ask.openInTucano')} aria-label={L('ui.ask.openInTucano')} onClick={() => api.open(first.conversationId)}>
+                      <Out />
+                    </button>
                   )}
                 </div>
-              )
-            })}
-          </div>
+                {draft ? (
+                  <>
+                    {draft.before && <div className="ask-say"><Words>{draft.before}</Words></div>}
+                    <Draft key={draft.draft} text={draft.draft} empty={!(el?.value ?? '').trim()} />
+                    {draft.after && <div className="ask-say"><Words>{draft.after}</Words></div>}
+                  </>
+                ) : (
+                  a?.text && <div className="ask-say"><Words>{a.text}</Words></div>
+                )}
+                {going(a) && <div className="ask-doing" role="status">{!t.asked ? (who ? L('ui.ask.sending', { name }) : L('ui.ask.pickingWho')) : a?.doing || L('ui.ask.thinking', { name })}</div>}
+                {live && a?.approval && <Allow key={a.approval.id} approval={a.approval} onDecide={(yes, why) => void decide(a.approval!.id, yes, why)} />}
+                {live && a?.options && (
+                  <div className="ask-opts">
+                    {a.options.map((o) => (
+                      <button type="button" key={o} onClick={ownClick(() => void sendMore(o))}>{o}</button>
+                    ))}
+                  </div>
+                )}
+                {a?.state === 'failed' && a.error && <div className="ask-say ask-soft">{a.error}</div>}
+                {live && a?.inApp && first && (
+                  <div className="ask-acts">
+                    <button type="button" className="ask-yes" onClick={() => api.open(first.conversationId)}>{L('ui.ask.openInTucano')}</button>
+                  </div>
+                )}
+                {live && a?.state === 'failed' && (
+                  <div className="ask-acts">
+                    <button type="button" className="ask-yes" onClick={ownClick(() => void sendMore(t.question))}>{L('ui.ask.tryAgain')}</button>
+                    {canMove && agents.length > 1 && <button type="button" onClick={openAgents}>{L('ui.ask.askOther')}</button>}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        {first && !working && !answer?.approval && !answer?.inApp && answer?.state !== 'failed' && (
+          <Field value={text} onChange={setText} onSend={() => void sendMore(text)} hint={L('ui.ask.askMore', { name })} reply inputRef={input} />
         )}
+      </>
+    )
+  }
 
-        {first && done(last?.answer) && (
-          <div className="ask-more">
-            <input ref={moreInput} value={more} placeholder={L('ui.ask.askMore', { name: who?.name ?? '' })} spellCheck={false} onChange={(e) => setMore(e.target.value)} />
-          </div>
-        )}
-
-        {error && <div className="ask-error">{error}</div>}
-
-        <div className="ask-foot">
-          <span className="ask-hint">{first && who ? L('ui.ask.inDm', { name: who.name }) : pointing ? L('ui.ask.pointHint') : p.canPick && phase === 'compose' ? L('ui.ask.pointAgainHint') : ''}</span>
-          <span className="ask-keys">
-            {phase === 'compose' && !text && (
-              <span>
-                <kbd>↓</kbd> {L('ui.ask.suggestions')}
-              </span>
-            )}
-            {(!first || canMove) && (
-              <span>
-                <kbd>⇥</kbd> {first ? L('ui.ask.move') : L('ui.ask.agent')}
-              </span>
-            )}
-            {first && (
-              <span>
-                <kbd>{MOD}↵</kbd> {L('ui.ask.openInTucano')}
-              </span>
-            )}
-          </span>
+  return (
+    <div className={`ask-wrap ${p.grows === 'up' ? 'is-up' : ''}`} style={{ ['--stand' as string]: `${p.stand}px`, ['--max' as string]: `${p.max}px` }}>
+      <div key={landed} className="ask-balloon">
+        <button type="button" key={who?.id ?? 'tuca'} className={`ask-face ${working ? 'is-busy' : ''}`} disabled={!canMove} aria-label={L('ui.ask.changeAgent', { name })} title={name} onClick={openAgents}>
+          {face(FACE)}
+        </button>
+        <div ref={card} className="ask-card">
+          {body()}
+          {error && <div className="ask-error" role="alert">{error}</div>}
         </div>
       </div>
     </div>

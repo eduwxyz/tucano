@@ -2,6 +2,7 @@
 // picked kept on the message and the picture attached; the bar follows the answer; moving it to
 // another agent takes it (and its reply) out of the first DM. Over the real core with fake engines.
 import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Agent, Artifact, Conversation, Message, ScreenAgent, ScreenAnswer, ScreenAsked } from '../src/shared/types'
 import { screenBlock } from '../src/core/context'
@@ -112,6 +113,59 @@ describe('a question from the screen', () => {
   })
 })
 
+describe('what an agent needs from the person, in the balloon', () => {
+  let nina: ScreenAgent
+  const ask = async (text: string): Promise<ScreenAsked> => ana.call<ScreenAsked>('screenAsk', { text, screen, agentId: nina.id })
+  const answerIs = async (id: string, state: ScreenAnswer['state']): Promise<ScreenAnswer> => {
+    let a!: ScreenAnswer
+    await until(async () => (a = await ana.call<ScreenAnswer>('screenAnswer', { messageId: id })).state === state)
+    return a
+  }
+  beforeAll(async () => {
+    nina = (await ana.call<ScreenAgent[]>('screenAgents')).find((a) => a.handle === 'nina')!
+    const id = await ana.call<string>('addConnector', { input: { name: 'Tarefas', kind: 'stdio', command: process.execPath, args: [join(import.meta.dirname, '..', 'scripts', 'demo-mcp-server.mjs')], env: { DEMO_TASKS_FILE: join(core.dataDir, 'tasks.json') } } })
+    await until(async () => (await ana.call<{ connectors: { id: string; tools: unknown[] }[] }>('snapshot')).connectors.some((c) => c.id === id && c.tools.length > 0))
+    const agent = (await snap()).agents.find((a) => a.id === nina.id)!
+    await ana.call('saveAgent', { agent: { ...agent, grants: { ...agent.grants, [id]: 'read_write' } }, channelIds: [] })
+  })
+
+  it('brings a call to allow, whole, and after the yes the answer that goes on from it', async () => {
+    const asked = await ask('apague a tarefa 2')
+    const a = await answerIs(asked.messageId, 'asking')
+    expect(a.approval).toMatchObject({ action: 'delete task', connector: 'Tarefas', lines: [{ label: 'id', value: '2' }], texts: [] })
+    expect(a.inApp).toBeUndefined()
+    await ana.call('decideApproval', { id: a.approval!.id, decision: 'approved' })
+    const done = await answerIs(asked.messageId, 'done')
+    const s = await snap()
+    const first = s.messages.find((m) => m.run?.replyTo === asked.messageId)!
+    const last = s.messages.find((m) => m.run?.continues === first.id)!
+    expect(last).toBeTruthy()
+    expect(done.text).toBe(last.text)
+  })
+
+  it('takes a no with what to change, which the agent hears', async () => {
+    const asked = await ask('apague a tarefa 3')
+    const a = await answerIs(asked.messageId, 'asking')
+    await ana.call('decideApproval', { id: a.approval!.id, decision: 'refused', reason: 'era a 1' })
+    await answerIs(asked.messageId, 'done')
+    expect((await snap()).messages.some((m) => m.run?.continues && m.conversationId === asked.conversationId)).toBe(true)
+  })
+
+  it('brings a question, which the next message answers', async () => {
+    const asked = await ask('me faça uma pergunta')
+    const a = await answerIs(asked.messageId, 'asking')
+    expect(a.text).toContain('Pra quando você precisa disso?')
+    expect(a.options).toBeUndefined()
+    const more = await ana.call<ScreenAsked>('screenAsk', { text: 'sexta', screen, agentId: nina.id, followUp: asked.messageId })
+    await answerIs(more.messageId, 'done')
+  })
+
+  it("leaves several questions at once to Tucano's own window", async () => {
+    const asked = await ask('me ajuda a decidir')
+    expect(await answerIs(asked.messageId, 'asking')).toMatchObject({ inApp: true })
+  })
+})
+
 describe('what the agent reads', () => {
   it('says where the question came from, and the window text only while it is recent', () => {
     const full = screenBlock(screen, true)
@@ -121,5 +175,10 @@ describe('what the agent reads', () => {
     expect(full).toContain('Pedro: e o reembolso?')
     expect(screenBlock(screen, false)).not.toContain('Pedro: e o reembolso?')
     expect(screenBlock({ app: 'Finder' }, true)).toMatch(/janela toda|whole window/)
+  })
+  it('is told where to put a text, only when the field takes one', () => {
+    const field = { role: 'field', value: 'Temos cestas.' }
+    expect(screenBlock({ app: 'Notes', element: { ...field, editable: true } }, true)).toContain('```')
+    expect(screenBlock({ app: 'Notes', element: field }, true)).not.toContain('```')
   })
 })

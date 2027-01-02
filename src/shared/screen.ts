@@ -10,6 +10,7 @@ export const DEFAULT_HOTKEY: ScreenHotkey = 'ctrl+space'
 export interface ScreenPrefs {
   on: boolean
   hotkey: ScreenHotkey
+  recordingLater?: boolean // macOS: "not now" to the window's picture, in the balloon
 }
 
 // How it stands, for that section.
@@ -24,7 +25,7 @@ export interface ScreenState extends ScreenPrefs {
 
 export type Box = { x: number; y: number; w: number; h: number }
 
-// What the bar gets when it opens.
+// What the balloon gets when it opens.
 export interface AskPayload {
   id: number
   lang: string
@@ -36,8 +37,12 @@ export interface AskPayload {
   pending?: boolean // opened at once: the picture and the window's text are on their way
   outline?: Box // what was clicked, in the image's pixels
   label: string // "Slack · #suporte"
+  needs?: 'recording' // macOS: the window's picture isn't allowed yet
   server?: string // the server's name, when the place on screen is one
   canPick: boolean // a click on screen points the question at what was clicked
+  grows: Place['grows'] // where the card is (placeCard)
+  max: number
+  stand: number
   update?: boolean // a click while the bar was open: the same question, about something else
 }
 
@@ -74,4 +79,71 @@ export function placeLabel(s: Pick<ScreenContext, 'app' | 'title' | 'url'>): str
 export function hotkeyLabel(k: ScreenHotkey, space: string, mac: boolean): string {
   const keys = k.split('+').map((x) => (x === 'ctrl' ? (mac ? '⌃' : 'Ctrl') : x === 'alt' ? (mac ? '⌥' : 'Alt') : x === 'shift' ? (mac ? '⇧' : 'Shift') : space))
   return mac ? `${keys.slice(0, -1).join('')} ${keys.at(-1)}` : keys.join('+')
+}
+
+// ---------- where the balloon goes ----------
+
+export const CARD = 396 // its width
+// Room in its window around the card: for the face that stands on its edge, and for its shadow.
+export const PAD = { x: 30, top: 48, bottom: 44 }
+const GAP = 44 // from what was clicked to the card under it: the face stands there
+const EDGE = 18 // from the screen's edges
+const ENOUGH = 300 // a card needs this much height to hold an answer
+
+// The card's place: under what was clicked, else over it, else beside it, else by the pointer. `grows`
+// says which edge stays still as the answer comes; `stand` is the face's place along the card's edge.
+export interface Place {
+  x: number
+  y: number // the card's top when it grows down, its bottom when it grows up
+  grows: 'down' | 'up'
+  max: number // how tall it may get
+  stand: number
+}
+
+export function placeCard(area: Box, target?: Box, pointer?: { x: number; y: number }): Place {
+  const right = area.x + area.w
+  const bottom = area.y + area.h
+  const clamp = (v: number, lo: number, hi: number): number => Math.round(Math.max(lo, Math.min(hi, v)))
+  // Nothing clicked: at the bottom, out of the way of what one wants to point at.
+  if (!target) return { x: Math.round(area.x + (area.w - CARD) / 2), y: bottom - 28, grows: 'up', max: Math.round(area.h * 0.7), stand: 20 }
+  const x = clamp(target.x + Math.min(8, target.w / 2), area.x + EDGE, right - CARD - EDGE)
+  // By a small thing, the face stands right at it.
+  const stand = target.w < 200 ? clamp(target.x + target.w / 2 - x - 23, 20, CARD - 92) : 20
+  const below = bottom - (target.y + target.h) - GAP - EDGE
+  if (below >= ENOUGH) return { x, y: Math.round(target.y + target.h + GAP), grows: 'down', max: Math.round(below), stand }
+  const above = target.y - 14 - area.y - PAD.top
+  if (above >= ENOUGH) return { x, y: Math.round(target.y - 14), grows: 'up', max: Math.round(above), stand }
+  const top = clamp(target.y + 8, area.y + PAD.top, bottom - ENOUGH - EDGE)
+  const side = { y: top, grows: 'down' as const, max: bottom - top - EDGE, stand: 20 }
+  if (target.x + target.w + 16 + CARD + EDGE <= right) return { ...side, x: Math.round(target.x + target.w + 16) }
+  if (target.x - 16 - CARD - EDGE >= area.x) return { ...side, x: Math.round(target.x - 16 - CARD) }
+  // As big as the screen (a whole page): next to where it was clicked.
+  const p = pointer ?? { x: target.x + target.w / 2, y: target.y + target.h / 2 }
+  const y = clamp(p.y + GAP, area.y + PAD.top, bottom - ENOUGH - EDGE)
+  return { x: clamp(p.x - 40, area.x + EDGE, right - CARD - EDGE), y, grows: 'down', max: bottom - y - EDGE, stand: 20 }
+}
+
+// ---------- what the balloon offers ----------
+
+export type Suggestion = 'better' | 'shorter' | 'mistakes' | 'write' | 'explain' | 'solve' | 'why' | 'reply' | 'summary' | 'todo'
+
+// Two or three ways to start, from what was clicked and nothing else (no model is asked).
+export function suggestionsFor(s: ScreenContext): Suggestion[] {
+  const el = s.element
+  if (!el) return ['summary', 'todo']
+  const text = (el.value || el.name || '').trim()
+  if (el.editable) return text ? ['better', 'shorter', 'mistakes'] : ['write']
+  if (/\b(erros?|falh(a|ou)|error|failed|failure|exception|denied|negado|inv[aá]lid[oa]|hata)\b/i.test(text)) return ['explain', 'solve']
+  if (/\d/.test(text) && /^[\s\p{Sc}R+\-−–(]*[\d.,\s]+\s*[%)kKmMbi]*$/u.test(text)) return ['why', 'explain']
+  if (text.length > 140) return ['reply', 'summary', 'todo']
+  return ['explain', 'todo']
+}
+
+// A text the agent wrote for the field that was clicked: alone in one block (src/core/context.ts asks for
+// it that way), so a button can put it there. With none, or more than one, the answer is only read.
+export function splitDraft(answer: string): { before: string; draft: string; after: string } | undefined {
+  const blocks = [...answer.matchAll(/^```[^\n`]*\n([\s\S]*?)\n?```[ \t]*$/gm)]
+  if (blocks.length !== 1 || !blocks[0]![1]!.trim()) return undefined
+  const b = blocks[0]!
+  return { before: answer.slice(0, b.index).trim(), draft: b[1]!, after: answer.slice(b.index + b[0].length).trim() }
 }

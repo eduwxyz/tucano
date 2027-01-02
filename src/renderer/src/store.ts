@@ -847,10 +847,6 @@ function apply(e: CoreEvent): void {
         return { ...s, browserSessionsRev: s.browserSessionsRev + 1 }
       case 'routine':
         return { ...s, routines: upsert(s.routines, e.routine) }
-      case 'messages_removed': {
-        const gone = new Set(e.ids)
-        return { ...s, messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) } }
-      }
       case 'conversation_removed': {
         keepDraft(e.id, '')
         thoughts.clear(messagesIn(s, e.id).map((message) => message.id))

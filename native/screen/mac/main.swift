@@ -279,15 +279,84 @@ func hit(_ p: CGPoint) -> (CGWin, AXUIElement?, AXUIElement?)? {
   return (w, found, windowOf(found))
 }
 
-func elementField(_ el: AXUIElement?, _ w: CGWin) -> [String: Any]? {
-  guard let el = el, let r = rect(el) else { return nil }
+// The field a piece of text is in, when a person may write there: what is pointed at is the whole field.
+// A long one isn't offered back (only the first `maxValue` characters are read, so a new text would lose the rest).
+func fieldAround(_ el: AXUIElement) -> AXUIElement? {
+  var cur: AXUIElement? = el
+  for _ in 0..<7 {
+    guard let c = cur else { return nil }
+    let role = str(c, kAXRoleAttribute) ?? ""
+    if ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) { return editable(c) ? c : nil }
+    if role == "AXWindow" || role == "AXWebArea" { return nil }
+    cur = attr(c, kAXParentAttribute).map { $0 as! AXUIElement }
+  }
+  return nil
+}
+
+func editable(_ el: AXUIElement) -> Bool {
+  if str(el, kAXSubroleAttribute) == "AXSecureTextField" { return false }
+  if let on = attr(el, kAXEnabledAttribute) as? Bool, !on { return false }
+  var settable: DarwinBoolean = false
+  guard AXUIElementIsAttributeSettable(el, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue else { return false }
+  return ((attr(el, kAXValueAttribute) as? String)?.count ?? 0) <= maxValue
+}
+
+// The field last read for a question, with what it held: `write` puts a text there, and only there.
+var picked: (field: AXUIElement, was: String)?
+var written: (field: AXUIElement, was: String, now: String)?
+
+func setText(_ el: AXUIElement, _ text: String) -> Bool {
+  guard AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, text as CFTypeRef) == .success else { return false }
+  // Some apps say yes and change nothing: it counts once the field holds it.
+  let clean = { (s: String) in s.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+  for _ in 0..<10 {
+    if clean((attr(el, kAXValueAttribute) as? String) ?? "") == clean(text) { return true }
+    usleep(30_000)
+  }
+  return false
+}
+
+func write(_ text: String?) -> Bool {
+  if let text = text {
+    guard let p = picked, editable(p.field), ((attr(p.field, kAXValueAttribute) as? String) ?? "") == p.was else { return false }
+    guard setText(p.field, text) else { return false }
+    written = (p.field, p.was, (attr(p.field, kAXValueAttribute) as? String) ?? text)
+    picked = (p.field, written!.now)
+    return true
+  }
+  // No text: back to what it was, when nobody touched it since.
+  guard let w = written, ((attr(w.field, kAXValueAttribute) as? String) ?? "") == w.now, setText(w.field, w.was) else { return false }
+  written = nil
+  picked = (w.field, w.was)
+  return true
+}
+
+func elementField(_ found: AXUIElement?, _ w: CGWin) -> [String: Any]? {
+  guard let found = found else { return nil }
+  let field = fieldAround(found)
+  let el = field ?? found
+  guard let r = rect(el) else { return nil }
   // The whole window isn't a thing that was picked.
   if abs(r.width - w.bounds.width) < 4 && abs(r.height - w.bounds.height) < 4 { return nil }
   if roleOf(el) == "window" { return nil }
-  return elemJSON(el, r)
+  var m = elemJSON(el, r)
+  if field != nil { m["editable"] = true }
+  return m
+}
+
+// Tucano's own ordinary window is the one in front at the point (the light and the balloon sit above those).
+func ownWindowAt(_ p: CGPoint) -> Bool {
+  guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+  for w in list {
+    guard w[kCGWindowLayer as String] as? Int == 0, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b), r.contains(p) else { continue }
+    if let alpha = w[kCGWindowAlpha as String] as? Double, alpha <= 0.01 { continue }
+    return w[kCGWindowOwnerPID as String] as? pid_t == hotkey.appPid
+  }
+  return false
 }
 
 func at(_ p: CGPoint) -> [String: Any] {
+  if ownWindowAt(p) { return ["own": true] }
   guard let (w, el, axw) = hit(p) else { return [:] }
   var m: [String: Any] = ["window": winJSON(w, axWindow: axw)]
   if let e = elementField(el, w) { m["element"] = e }
@@ -390,6 +459,8 @@ func read(_ p: CGPoint?, quick: Bool = false) -> [String: Any] {
   var m: [String: Any] = ["window": wj]
   if let e = elementField(el, win) { m["element"] = e }
   if quick { return m }
+  written = nil
+  picked = el.flatMap { fieldAround($0) }.map { ($0, (attr($0, kAXValueAttribute) as? String) ?? "") }
   if let u = urlFrom(el, window: axw) { m["url"] = u }
   let area = m["url"] != nil ? axw.flatMap { find($0, role: "AXWebArea", budget: 400) } : nil
   if let root = area ?? axw ?? (attr(appElement(win.pid), kAXFocusedWindowAttribute).map { $0 as! AXUIElement }) {
@@ -445,6 +516,10 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     let p = try point(req)
     let quick = req["quick"] as? Bool ?? false
     return work.sync { read(p, quick: quick) }
+  case "write":
+    let text = req["text"] as? String
+    if text == nil && req["undo"] as? Bool != true { throw Failure(code: "bad_request", message: "text or undo is needed") }
+    return ["done": work.sync { write(text) }]
   case "screenshot":
     throw Failure(code: "unsupported", message: "the app takes the picture on a Mac")
   default:

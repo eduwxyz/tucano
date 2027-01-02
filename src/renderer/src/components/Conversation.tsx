@@ -1,4 +1,5 @@
 import { placeLabel } from '../../../shared/screen'
+import { toolWords } from '../../../shared/tool-words'
 import { useVisibleClock as useNow, useVisibleDay } from '../visible-clock'
 import { useVirtualRows } from '../virtual-rows'
 import { dayStarts } from '../day-dividers'
@@ -180,14 +181,7 @@ export function Details({ label, initiallyOpen = false, children }: { label: str
   )
 }
 
-// A tool's name as words: "create_issue" → "create issue", "getPullRequest" → "get pull request".
-export const toolWords = (name: string): string =>
-  name
-    .replace(/^mcp__[^_]+__/, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_\-.]+/g, ' ')
-    .trim()
-    .toLowerCase()
+export { toolWords }
 
 export const accountLabel = (label: string, account?: string): string => (account ? `${label} (${L('ui.conversation.account')} ${account})` : label)
 

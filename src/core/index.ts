@@ -18,6 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
+import { screenApproval } from '../shared/screen-approval'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, serviceAsked, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type ImageUpload, type ScreenContext, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged, type ServerView } from './people'
 import { restricted } from '../shared/access'
@@ -137,7 +138,7 @@ import { followersOf, seedTeamDefaults, withFollows } from './team-defaults'
 import { SearchGate, searchMessages as searchMessagesFor } from './message-search'
 import { workspacePorts } from './ports'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
-import { isNewQuestion } from '../shared/questions'
+import { isNewQuestion, questionsOf } from '../shared/questions'
 import { companyNetwork } from './network'
 import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTelemetry, takeOtelEnv, testTelemetry, tracedEngines, tracesWanted, tracing, type OtelConfig } from './telemetry'
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
@@ -3175,7 +3176,7 @@ function cleanScreen(s: ScreenContext): ScreenContext {
   const t = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
   const el = s.element && typeof s.element === 'object' ? s.element : undefined
   const role = t(el?.role, 40)
-  const element = role ? { role, ...(t(el?.name, 500) ? { name: t(el?.name, 500)! } : {}), ...(t(el?.value, 2000) ? { value: t(el?.value, 2000)! } : {}) } : undefined
+  const element = role ? { role, ...(t(el?.name, 500) ? { name: t(el?.name, 500)! } : {}), ...(t(el?.value, 2000) ? { value: t(el?.value, 2000)! } : {}), ...(el?.editable === true ? { editable: true as const } : {}) } : undefined
   const title = t(s.title, 300)
   const url = t(s.url, 2000)
   const text = t(s.text, 8000)
@@ -4138,13 +4139,30 @@ const api: Handlers = {
     const m = db.message(messageId)
     if (!m) return { state: 'waiting', text: '' }
     reachMessage(ctx, messageId)
-    const reply = db.recentMessages(m.conversationId, 50).filter((r) => r.author.kind === 'agent' && r.run?.replyTo === m.id).at(-1)
+    const recent = db.recentMessages(m.conversationId, 50).filter((r) => r.author.kind === 'agent')
+    let reply = recent.filter((r) => r.run?.replyTo === m.id).at(-1)
+    // A reply woken by an approval goes on from the one that asked: the answer is the last of them.
+    for (let next = reply, n = 0; next && n < 50; n++) {
+      const from: string = next.id
+      next = recent.filter((r) => r.run?.continues === from).at(-1)
+      if (next) reply = next
+    }
     const run = reply?.run
     if (!reply || !run) return { state: 'waiting', text: '' }
+    const asked = run.approvalId ? db.approval(run.approvalId) : undefined
+    // Decided: the call is being made, and the reply that goes on from it hasn't started yet.
+    if (asked && asked.state !== 'pending' && run.status !== 'working' && asked.decidedAt && Date.now() - asked.decidedAt < 120_000 && (run.status === 'done' || run.status === 'waiting_approval')) return { state: 'working', text: '' }
     const step = run.steps.at(-1)
     if (run.status === 'working') return { state: 'working', text: reply.text || screenStreams.get(reply.id) || '', ...(step?.label ? { doing: step.label } : {}) }
-    if (run.status === 'waiting_input') return { state: 'asking', text: run.question ?? reply.text }
-    if (run.status === 'waiting_approval') return { state: 'asking', text: reply.text || L('core.index.screenWaitsApproval') }
+    if (run.status === 'waiting_input') {
+      const [only, ...more] = questionsOf(run)
+      const options = only && !more.length && only.kind === 'single' ? only.options?.map((o) => o.label) : undefined
+      return { state: 'asking', text: [reply.text, only && !more.length ? only.question : run.question].filter((x, i, all) => x && all.indexOf(x) === i).join('\n\n'), ...(options?.length ? { options } : {}), ...(more.length ? { inApp: true as const } : {}) }
+    }
+    if (run.status === 'waiting_approval') {
+      const approval = asked && people.canDecide(ctx.person, asked) && people.canSeeApproval(ctx.person, asked) ? screenApproval(asked) : undefined
+      return { state: 'asking', text: reply.text || (approval ? '' : L('core.index.screenWaitsApproval')), ...(approval ? { approval } : { inApp: true as const }) }
+    }
     if (run.status === 'failed' || run.status === 'interrupted' || run.status === 'limit_reached') return { state: 'failed', text: reply.text, error: run.error ?? L('core.index.screenAnswerFailed') }
     return { state: 'done', text: reply.text }
   },

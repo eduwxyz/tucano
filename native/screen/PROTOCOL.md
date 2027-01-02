@@ -64,6 +64,7 @@ type Elem = Rect & {
   role: string     // a short role in English: "button", "text", "link", "cell", "row", "image", "group"…
   name?: string    // its label or visible text
   value?: string   // what it holds (a field's text, a cell's value), up to 2,000 characters
+  editable?: true  // a field the person can write in, whole in `value`: `write` may put a text there (macOS)
 }
 ```
 
@@ -136,7 +137,8 @@ Elsewhere: `{"accessibility": true}`.
 
 What is under that point, fast (this runs while the pointer moves, a few times a second, and should
 answer in under 50 ms). Result: `{"window"?: Win, "element"?: Elem}`. `element` is the deepest one at
-the point whose rectangle is not the whole window. The app's own windows (`appPid`) are skipped.
+the point whose rectangle is not the whole window. The app's own windows (`appPid`) are skipped; on macOS,
+where one of them is an ordinary window in front at that point, the result is `{"own": true}`.
 
 ### `read`
 
@@ -157,6 +159,18 @@ bar is about when it opens.
 
 With `"quick": true` it leaves out `url` and `text` and answers in a few milliseconds: the app reads
 the window in front that way to open the bar at once, then reads the rest at the window's middle.
+
+### `write`
+
+```json
+{"id": 9, "cmd": "write", "text": "Café de sábado, pronto na sua porta."}
+{"id": 10, "cmd": "write", "undo": true}
+```
+
+Puts a text in the field the last `read` found `editable`, in the place of what it held, or (`undo`) puts
+back what was there. Only when the field still holds what was read (or written): a person's own typing is
+never lost. Result `{"done": true}` once the field holds the text, `{"done": false}` when it couldn't (the
+app then copies the text). macOS only so far: elsewhere `unknown_command`, and the app copies.
 
 ### `screenshot`
 

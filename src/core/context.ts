@@ -453,6 +453,7 @@ export function screenBlock(s: ScreenContext, full: boolean): string {
     s.title && L('core.context.screenWindow', { title: s.title }),
     s.url && L('core.context.screenPage', { url: s.url }),
     picked ? L('core.context.screenPicked', { what: picked }) : L('core.context.screenWholeWindow'),
+    el?.editable && L('core.context.screenEditable'),
     full && s.text && `${L('core.context.screenText')}\n<<<\n${s.text}\n>>>`
   ]
     .filter(Boolean)

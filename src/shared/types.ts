@@ -767,7 +767,7 @@ export interface ScreenContext {
   app: string // "Slack", "Google Chrome"
   title?: string // the window's title
   url?: string // a browser's page
-  element?: { role: string; name?: string; value?: string } // what was clicked (none: the whole window)
+  element?: { role: string; name?: string; value?: string; editable?: true } // what was clicked (none: the whole window); editable: a field the person writes in, whole in `value`
   text?: string // the window's visible text, up to 8,000 characters
 }
 
@@ -782,12 +782,25 @@ export interface ScreenAsked {
   reason?: string
 }
 
+// A call waiting for the person's yes, in lines they read whole (src/shared/screen-approval.ts).
+export interface ScreenApproval {
+  id: string
+  action: string // "send email"
+  connector: string
+  why?: string
+  lines: { label: string; value: string }[]
+  texts: { label: string; value: string }[] // the long ones: the message itself
+}
+
 // The answer to a question from the screen, as it stands: nothing yet, being written (the text so far and
 // what the agent is doing), done, failed, or a question back to the person (answered in the DM).
 export interface ScreenAnswer {
   state: 'waiting' | 'working' | 'done' | 'failed' | 'asking'
   text: string
   doing?: string // the step it is on, in a few words ("Lendo o GitHub")
+  approval?: ScreenApproval // 'asking': a call the balloon can take the yes for
+  inApp?: true // 'asking': something only Tucano's own window can take
+  options?: string[] // 'asking': one question with these answers; picking one sends it as the next message
   error?: string
 }
 

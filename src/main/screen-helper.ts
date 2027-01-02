@@ -8,8 +8,8 @@ import { createInterface } from 'node:readline'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type HelperWin = Rect & { app: string; title?: string; pid?: number; id?: string; appPath?: string; icon?: string }
-export type HelperElem = Rect & { role: string; name?: string; value?: string }
-export type Hit = { window?: HelperWin; element?: HelperElem }
+export type HelperElem = Rect & { role: string; name?: string; value?: string; editable?: boolean }
+export type Hit = { window?: HelperWin; element?: HelperElem; own?: boolean }
 export type Reading = Hit & { url?: string; text?: string }
 export type Started = { platform: 'mac' | 'windows' | 'x11' | 'wayland'; units: 'points' | 'pixels'; canPick: boolean }
 
