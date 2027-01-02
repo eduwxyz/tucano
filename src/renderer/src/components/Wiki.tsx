@@ -353,12 +353,25 @@ export function tick(bodies: Body[], links: (readonly [number, number])[], deg: 
       const b = bodies[j]!
       const dx = a.x - b.x
       const dy = a.y - b.y
-      const d2 = Math.max(dx * dx + dy * dy, 30)
+      const d2raw = dx * dx + dy * dy
+      const d2 = Math.max(d2raw, 30)
       const f = 70 / d2
       a.vx += dx * f
       a.vy += dy * f
       b.vx -= dx * f
       b.vy -= dy * f
+      // keep a minimum center-to-center distance so dots don't overlap in dense clusters
+      const minD = (10 + (Math.sqrt(deg[i]!) + Math.sqrt(deg[j]!)) * 2.4) / SPREAD + 5
+      if (d2raw < minD * minD) {
+        const d = Math.sqrt(d2raw)
+        const ux = d > 0 ? dx / d : Math.cos(i * 2.399963)
+        const uy = d > 0 ? dy / d : Math.sin(i * 2.399963)
+        const push = d > 0 ? ((minD - d) / minD) * 0.5 : 0.5
+        a.vx += ux * push
+        a.vy += uy * push
+        b.vx -= ux * push
+        b.vy -= uy * push
+      }
     }
   for (const [i, j] of links) {
     const a = bodies[i]!
@@ -511,22 +524,78 @@ export function forTheMap(graph: Graph): Graph {
   return { ...graph, nodes: [...byTitle.values()], edges }
 }
 
+export type LabelSpot = { x: number; y: number; anchor: 'middle' | 'start' | 'end' }
+export type LabelItem = { title: string; x: number; y: number; r: number; w: number; first: boolean; links: number }
+export type LabelDot = { x: number; y: number; r: number }
+
+const labelBox = (spot: LabelSpot, w: number): { x0: number; y0: number; x1: number; y1: number } => ({
+  x0: spot.anchor === 'middle' ? spot.x - w / 2 - 3 : spot.anchor === 'start' ? spot.x - 3 : spot.x - w - 3,
+  x1: spot.anchor === 'middle' ? spot.x + w / 2 + 3 : spot.anchor === 'start' ? spot.x + w + 3 : spot.x + 3,
+  y0: spot.y - 12,
+  y1: spot.y + 4
+})
+
 // Which names fit: the ones asked for first (the page lit and what it links to), then the most
-// linked, each placed only where it doesn't cover one already placed. Zooming in makes room for more.
-export function fitLabels(items: { title: string; x: number; y: number; w: number; first: boolean; links: number }[], max = MAX_LABELS): Set<string> {
+// linked, each trying candidate spots around its dot so it doesn't cover another name or dot.
+export function fitLabels(items: LabelItem[], dots: LabelDot[] = [], max = MAX_LABELS): Map<string, LabelSpot> {
   const CELL = 64
   const taken = new Map<string, { x0: number; y0: number; x1: number; y1: number }[]>()
-  const out = new Set<string>()
+  const dotGrid = new Map<string, LabelDot[]>()
+  for (const d of dots) {
+    const pad = d.r + 2
+    for (let cx = Math.floor((d.x - pad) / CELL); cx <= Math.floor((d.x + pad) / CELL); cx++)
+      for (let cy = Math.floor((d.y - pad) / CELL); cy <= Math.floor((d.y + pad) / CELL); cy++) {
+        const key = `${cx},${cy}`
+        ;(dotGrid.get(key) ?? dotGrid.set(key, []).get(key)!).push(d)
+      }
+  }
+  const out = new Map<string, LabelSpot>()
   const order = [...items].sort((a, b) => Number(b.first) - Number(a.first) || b.links - a.links)
   for (const it of order) {
     if (out.size >= max && !it.first) break
-    const box = { x0: it.x - it.w / 2 - 3, y0: it.y - 12, x1: it.x + it.w / 2 + 3, y1: it.y + 5 }
-    const cells: string[] = []
-    for (let cx = Math.floor(box.x0 / CELL); cx <= Math.floor(box.x1 / CELL); cx++) for (let cy = Math.floor(box.y0 / CELL); cy <= Math.floor(box.y1 / CELL); cy++) cells.push(`${cx},${cy}`)
-    const hit = cells.some((c) => taken.get(c)?.some((o) => box.x0 < o.x1 && o.x0 < box.x1 && box.y0 < o.y1 && o.y0 < box.y1))
-    if (hit && !it.first) continue
-    for (const c of cells) (taken.get(c) ?? taken.set(c, []).get(c)!).push(box)
-    out.add(it.title)
+    const r = it.r
+    const candidates: LabelSpot[] = [
+      { x: it.x, y: it.y + r + 15, anchor: 'middle' },
+      { x: it.x, y: it.y - r - 6, anchor: 'middle' },
+      { x: it.x + r + 6, y: it.y + 4, anchor: 'start' },
+      { x: it.x - r - 6, y: it.y + 4, anchor: 'end' },
+      { x: it.x + r + 4, y: it.y + r + 12, anchor: 'start' },
+      { x: it.x - r - 4, y: it.y + r + 12, anchor: 'end' },
+      { x: it.x + r + 4, y: it.y - r - 4, anchor: 'start' },
+      { x: it.x - r - 4, y: it.y - r - 4, anchor: 'end' }
+    ]
+    let chosen: { spot: LabelSpot; box: { x0: number; y0: number; x1: number; y1: number }; cells: string[] } | null = null
+    for (const spot of candidates) {
+      const box = labelBox(spot, it.w)
+      const cells: string[] = []
+      for (let cx = Math.floor(box.x0 / CELL); cx <= Math.floor(box.x1 / CELL); cx++)
+        for (let cy = Math.floor(box.y0 / CELL); cy <= Math.floor(box.y1 / CELL); cy++) cells.push(`${cx},${cy}`)
+      const hitLabel = cells.some((c) => taken.get(c)?.some((o) => box.x0 < o.x1 && o.x0 < box.x1 && box.y0 < o.y1 && o.y0 < box.y1))
+      if (hitLabel) continue
+      const hitDot = cells.some((c) =>
+        dotGrid.get(c)?.some((d) => {
+          const nx = Math.max(box.x0, Math.min(d.x, box.x1))
+          const ny = Math.max(box.y0, Math.min(d.y, box.y1))
+          const cr = d.r + 2
+          return (d.x - nx) ** 2 + (d.y - ny) ** 2 < cr * cr
+        })
+      )
+      if (!hitDot) {
+        chosen = { spot, box, cells }
+        break
+      }
+    }
+    if (!chosen && !it.first) continue
+    if (!chosen) {
+      const spot = candidates[0]!
+      const box = labelBox(spot, it.w)
+      const cells: string[] = []
+      for (let cx = Math.floor(box.x0 / CELL); cx <= Math.floor(box.x1 / CELL); cx++)
+        for (let cy = Math.floor(box.y0 / CELL); cy <= Math.floor(box.y1 / CELL); cy++) cells.push(`${cx},${cy}`)
+      chosen = { spot, box, cells }
+    }
+    for (const c of chosen.cells) (taken.get(c) ?? taken.set(c, []).get(c)!).push(chosen.box)
+    out.set(it.title, chosen.spot)
   }
   return out
 }
@@ -663,7 +732,9 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
   const many = graph.nodes.length > 40
   // a ring around each page to hover it by: on a map of thousands it costs more than it helps
   const crowded = graph.nodes.length > GROUPED_FROM
+  const noOpeningAnim = crowded || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   const radius = (nd: Graph['nodes'][number]): number => (nd.title === selected || nd.title === holding ? 9 : 5 + Math.sqrt(nd.links) * 2.4) * scale
+  const fontSize = (links: number): number => 12 + Math.min(4, Math.floor(Math.sqrt(links) * 0.9))
   const short = (t: string): string => (t.length > 28 ? `${t.slice(0, 26)}…` : t)
   // What's far off the screen isn't drawn: a big wiki is thousands of pages, most of them out of
   // view. The part drawn is the screen and one more screen around it, so moving the map redraws it
@@ -680,21 +751,28 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
     onPointerEnter: () => !drag.current && setHover(nd.title),
     onPointerLeave: () => setHover((h) => (h === nd.title ? null : h))
   })
-  const dot = (nd: Graph['nodes'][number], i: number, p: Pos, o: { label: boolean; lit: boolean; dim: boolean; halo: boolean }): ReactNode => {
+  const dot = (nd: Graph['nodes'][number], i: number, p: Pos, o: { spot: LabelSpot | null; lit: boolean; dim: boolean; halo: boolean }): ReactNode => {
     const r = radius(nd)
+    const fs = fontSize(nd.links)
+    const hub = !crowded && nd.links >= 4
     return (
       <g
         key={nd.title}
         {...point(nd)}
-        className={`wk-node ${nd.missing ? 'is-missing' : ''} ${o.dim ? 'is-dim' : ''} ${o.lit ? 'is-lit' : ''} ${nd.title === selected ? 'is-sel' : ''} ${nd.title === holding ? 'is-held' : ''}`}
-        style={{ ['--k' as string]: kindColor(nd.kind), ['--i' as string]: i }}
+        className={`wk-node ${nd.missing ? 'is-missing' : ''} ${o.dim ? 'is-dim' : ''} ${o.lit ? 'is-lit' : ''} ${hub ? 'is-hub' : ''} ${nd.title === selected ? 'is-sel' : ''} ${nd.title === holding ? 'is-held' : ''}`}
+        style={{ ['--k' as string]: kindColor(nd.kind), ['--i' as string]: i, ['--d' as string]: `${Math.min(i * 10, 220)}ms` }}
         transform={`translate(${p.x} ${p.y})`}
       >
         {pending.has(nd.title) && <circle className="wk-node__ping" r={r + 4} />}
         {o.halo && <circle className="wk-node__halo" r={r + 8} />}
         <circle className="wk-node__dot" r={r} />
-        {o.label && (
-          <text y={r + 15} textAnchor="middle">
+        {o.spot && (
+          <text
+            x={o.spot.x - p.x}
+            y={o.spot.y - p.y}
+            textAnchor={o.spot.anchor}
+            style={fs > 12 ? { fontSize: `${fs}px`, fontWeight: 600 } : undefined}
+          >
             {short(nd.title)}
           </text>
         )}
@@ -706,17 +784,22 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
   // map of thousands of pages redraws a few dozen.
   const base = useMemo(() => {
     if (!view) return null
-    const named = ((): Set<string> | null => {
+    const minLinks = k > 1.05 ? 0 : k > 0.75 ? 2 : k > 0.5 ? 3 : 5
+    const spots = ((): Map<string, LabelSpot> | null => {
       if (!many) return null
-      const items: Parameters<typeof fitLabels>[0] = []
+      const items: LabelItem[] = []
+      const dots: LabelDot[] = []
       for (const nd of graph.nodes) {
         const p = at(nd.title)
         if (!p || side(p)) continue
+        const r = radius(nd)
+        dots.push({ x: p.x, y: p.y, r })
         const first = nd.title === selected
-        if (!first && !(k > 1.05 || nd.links >= 3)) continue
-        items.push({ title: nd.title, x: p.x, y: p.y + radius(nd) + 15, w: short(nd.title).length * 6.6, first, links: nd.links })
+        if (!first && nd.links < minLinks) continue
+        const fs = fontSize(nd.links)
+        items.push({ title: nd.title, x: p.x, y: p.y, r, w: short(nd.title).length * (6.6 * (fs / 12)), first, links: nd.links })
       }
-      return fitLabels(items, MAX_LABELS * 9)
+      return fitLabels(items, dots, MAX_LABELS * 9)
     })()
     return (
       <>
@@ -740,7 +823,9 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
         {graph.nodes.map((nd, i) => {
           const p = at(nd.title)
           if (!p || side(p)) return null
-          return dot(nd, i, p, { label: !named || named.has(nd.title), lit: false, dim: !shown(nd.title), halo: !crowded || nd.title === selected })
+          const r = radius(nd)
+          const spot = spots ? (spots.get(nd.title) ?? null) : { x: p.x, y: p.y + r + 15, anchor: 'middle' as const }
+          return dot(nd, i, p, { spot, lit: false, dim: !shown(nd.title), halo: !crowded || nd.title === selected })
         })}
       </>
     )
@@ -752,13 +837,18 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
     if (!view || !lit) return null
     const index = new Map(graph.nodes.map((n, i) => [n.title, i]))
     const ids = [lit, ...(around ?? [])].filter((t) => index.has(t))
-    const items: Parameters<typeof fitLabels>[0] = []
+    const items: LabelItem[] = []
+    const dots: LabelDot[] = []
     for (const t of ids) {
       const nd = graph.nodes[index.get(t)!]!
       const p = at(t)
-      if (p) items.push({ title: t, x: p.x, y: p.y + radius(nd) + 15, w: short(t).length * 6.6, first: t === lit, links: nd.links })
+      if (!p) continue
+      const r = radius(nd)
+      const fs = fontSize(nd.links)
+      dots.push({ x: p.x, y: p.y, r })
+      items.push({ title: t, x: p.x, y: p.y, r, w: short(t).length * (6.6 * (fs / 12)), first: t === lit, links: nd.links })
     }
-    const named = many ? fitLabels(items) : null
+    const spots = many ? fitLabels(items, dots) : null
     const from = at(lit)
     return (
       <>
@@ -773,7 +863,10 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
           const i = index.get(t)!
           const nd = graph.nodes[i]!
           const p = at(t)
-          return p && dot(nd, i, p, { label: !named || named.has(t), lit: t === lit, dim: !shown(t), halo: t === lit })
+          if (!p) return null
+          const r = radius(nd)
+          const spot = spots ? (spots.get(t) ?? null) : { x: p.x, y: p.y + r + 15, anchor: 'middle' as const }
+          return dot(nd, i, p, { spot, lit: t === lit, dim: !shown(t), halo: t === lit })
         })}
       </>
     )
@@ -782,7 +875,7 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
   return (
     <div
       ref={ref}
-      className={`wk-canvas ${panning ? 'is-panning' : ''} ${holding ? 'is-holding' : ''} ${many ? 'is-many' : ''}`}
+      className={`wk-canvas ${panning ? 'is-panning' : ''} ${holding ? 'is-holding' : ''} ${many ? 'is-many' : ''} ${noOpeningAnim ? 'is-no-anim' : ''}`}
       style={view ? { backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${26 * k}px ${26 * k}px` } : undefined}
       onPointerDown={(e) => {
         if (!view || e.button !== 0) return
