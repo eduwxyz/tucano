@@ -11402,7 +11402,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .wk-calm { display: flex; gap: 10px; align-items: center; padding: 18px; border-radius: 14px; background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 14px; }
 .wk-more { justify-self: start; margin-top: 8px; color: var(--text-2); }
 
-.wiki-change { padding: 16px 18px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); display: grid; gap: 12px; }
+.wiki-change { padding: 16px 18px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); display: grid; gap: 12px; overflow-wrap: anywhere; }
 .wiki-change--pending { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 1px 0 var(--accent-soft), 0 8px 24px -14px color-mix(in srgb, var(--accent) 60%, transparent); }
 .wiki-change--conflict { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); }
 .wiki-change--undone, .wiki-change--refused { opacity: 0.6; }
