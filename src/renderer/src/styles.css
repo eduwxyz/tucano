@@ -11464,10 +11464,14 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .wk-add__line input { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font: inherit; font-size: 13px; color: var(--text); }
 .wk-add__msg { grid-column: 1 / -1; display: grid; gap: 4px; }
 .wk-sources { display: grid; margin-top: 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--panel); overflow: hidden; }
-.wk-source { display: flex; gap: 12px; align-items: center; padding: 11px 14px; border: 0; border-top: 1px solid var(--border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* A status that would leave the title less than some six letters, or cover a word under it, goes to a line of its own. Lines
+   start 9 before the title, which is what a status has beside its words, and the badge comes back to its place, 14 from the edge. */
+.wk-source { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 11px 14px 11px 49px; border: 0; border-top: 1px solid var(--border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .wk-source:first-child { border-top: 0; }
 .wk-source:hover { background: var(--hover); }
-.wk-source__main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.wk-source > .wk-badge-file { margin-left: -35px; }
+.wk-source > .wk-status { max-width: 100%; }
+.wk-source__main { flex: auto; width: min-content; min-width: 52px; display: grid; gap: 1px; }
 .wk-source__main b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-source__main small { color: var(--text-3); font-size: 12px; }
 .wk-status { flex: none; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; }
