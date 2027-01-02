@@ -66,13 +66,19 @@
 .dc-chip { display: inline-flex; align-items: center; gap: 5px; border-color: transparent; background: var(--active); }
 
 /* ---------- one folder ---------- */
-.dc-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-3); font-size: 13px; }
+.dc-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
 .dc-crumbs button { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .dc-crumbs button:hover { color: var(--text); }
 .dc-crumbs b { color: var(--text); font-weight: 500; }
 .dc-crumbs__step { display: inline-flex; align-items: center; gap: 6px; }
-.dc-fhead { display: flex; align-items: center; gap: 12px; margin: 12px 0 10px; }
+.dc-fhead { container: folder-head / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 10px; }
 .dc-fhead h3 { flex: 1; min-width: 0; margin: 0; font-family: var(--i-display); font-weight: 800; font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Too narrow for a short name beside the buttons, as on a phone: the name has the first line, and they go below it. What
+   says who sees the folder takes the room the others leave, and more lines when it needs them. */
+@container folder-head (max-width: 480px) {
+  .dc-fhead h3 { flex-basis: calc(100% - 50px); }
+  .dc-fhead > .btn--ghost { flex: 1 1 0; max-width: max-content; height: auto; min-height: 28px; margin-right: auto; overflow-wrap: anywhere; text-align: left; white-space: normal; }
+}
 .dc-rule { display: block; margin: 0 0 14px; font-size: 13px; }
 .dc-rule > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; color: var(--text-2); }
 .dc-rule > summary::-webkit-details-marker { display: none; }
