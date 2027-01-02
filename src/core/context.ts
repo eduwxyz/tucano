@@ -7,7 +7,7 @@
 import { L, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
 import { cardText } from '../shared/result'
-import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
+import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type ScreenContext, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { WORK_COPY } from './work-copies'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
@@ -442,6 +442,28 @@ export const snip = (text: string, max: number): string => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
+// A question asked from the screen (Tucano na tela): where it came from and what was clicked, and,
+// while it is recent (`full`), the window's text as the system's accessibility read it.
+export function screenBlock(s: ScreenContext, full: boolean): string {
+  const quote = (t: string): string => `"${snip(t, 400)}"`
+  // What is on screen may hold the marks around it: they are its own only here.
+  const fenced = (t: string): string => `<<<\n${t.replace(/<<<|>>>/g, '')}\n>>>`
+  const el = s.element
+  const picked = el ? [el.role, el.name && quote(el.name), el.value && el.value !== el.name && `= ${quote(el.value)}`].filter(Boolean).join(' ') : ''
+  return [
+    s.area ? L('core.context.screenAskedFromArea', { app: s.app }) : L('core.context.screenAskedFrom', { app: s.app }),
+    s.title && L('core.context.screenWindow', { title: s.title }),
+    s.url && L('core.context.screenPage', { url: s.url }),
+    !s.area && (picked ? L('core.context.screenPicked', { what: picked }) : L('core.context.screenWholeWindow')),
+    el?.editable && L('core.context.screenEditable'),
+    full && s.area?.text && `${L('core.context.screenAreaText')}\n${fenced(s.area.text)}`,
+    full && s.text && `${s.area ? L('core.context.screenAround') : L('core.context.screenText')}\n${fenced(s.text)}`,
+    L('core.context.screenIsData')
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 // The blocks, and which block each message became (where its images go).
 export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; blockOf: Map<string, number> } {
   const { agent, conversation, messages, agents, me, task, summary, images, files, thread, before = [], searchable, unix, people, live } = opts
@@ -499,10 +521,13 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
   }
 
   // A question asked with ask_user is part of what the agent said.
+  // The window's text goes with the last few messages only: older ones say where they came from.
+  const recent = new Set(messages.slice(-4).map((m) => m.id))
   const body = (m: Message): string =>
     [
       m.text.trim(),
       m.run?.result && L('core.context.resultCardUnderIt', { card: cardText(m.run.result) }),
+      m.screen && screenBlock(m.screen, recent.has(m.id)),
       ...(images?.get(m.id) ?? []).map((n) => L('core.context.attachedImageN', { n })),
       ...(files?.get(m.id) ?? []).map((n) => L('core.context.attachedFileN', { n })),
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),

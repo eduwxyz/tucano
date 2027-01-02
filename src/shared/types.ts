@@ -757,6 +757,52 @@ export interface Message {
   editedAt?: number // when its person last changed what it says, or which version of it is shown
   version?: { n: number; of: number } // edited after an agent answered: the version shown (and read by the agents), of how many
   threadArchivedAt?: number // on the message that started a thread: set aside, one line in the conversation until something new is said in it
+  screen?: ScreenContext // asked from the screen (Tucano na tela): what was picked there. The DM shows where; the agent reads all of it
+}
+
+// What a question asked from the screen was about (src/main/screen-ask.ts): the app and window it came
+// from, what was clicked, and the window's text as the system's accessibility read it. The picture
+// goes with the message as an image.
+export interface ScreenContext {
+  app: string // "Slack", "Google Chrome"
+  title?: string // the window's title
+  url?: string // a browser's page
+  element?: { role: string; name?: string; value?: string; editable?: true } // what was clicked (none: the whole window); editable: a field the person writes in, whole in `value`
+  area?: { text?: string } // the person drew an area instead of clicking: the picture is only that, and `text` here is what is inside it
+  text?: string // the window's visible text, up to 8,000 characters
+}
+
+// The agents a question from the screen may go to, as the bar draws them (the Tuca first).
+export type ScreenAgent = Pick<Agent, 'id' | 'name' | 'handle' | 'role' | 'color' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish' | 'kind'>
+
+// Where a question from the screen went: its message, the DM, the agent, and why the router picked it.
+export interface ScreenAsked {
+  messageId: string
+  conversationId: string
+  agentId: string
+  reason?: string
+}
+
+// A call waiting for the person's yes, in lines they read whole (src/shared/screen-approval.ts).
+export interface ScreenApproval {
+  id: string
+  action: string // "send email"
+  connector: string
+  why?: string
+  lines: { label: string; value: string }[]
+  texts: { label: string; value: string }[] // the long ones: the message itself
+}
+
+// The answer to a question from the screen, as it stands: nothing yet, being written (the text so far and
+// what the agent is doing), done, failed, or a question back to the person (answered in the DM).
+export interface ScreenAnswer {
+  state: 'waiting' | 'working' | 'done' | 'failed' | 'asking'
+  text: string
+  doing?: string // the step it is on, in a few words ("Lendo o GitHub")
+  approval?: ScreenApproval // 'asking': a call the balloon can take the yes for
+  inApp?: true // 'asking': something only Tucano's own window can take
+  options?: string[] // 'asking': one question with these answers; picking one sends it as the next message
+  error?: string
 }
 
 // When a message was said: a reply when it ended, anything else when it was written. `at` stays when it

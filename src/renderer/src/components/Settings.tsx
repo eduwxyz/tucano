@@ -24,7 +24,7 @@ import { lentWords, PC } from '../lent'
 import { confirmDialog } from './Dialogs'
 import { Block, Line, Pick } from './Lines'
 import { Modal } from './Modal'
-import { ActionRulesList, BackupCard, BrowserClickCard, Card, ClassifiersCard, ClassifierUsesCard, confirmNoGuardrails, lentComputers, notifyHint, PhoneCard, ServerPictureRow, TeamCard, Toggle, VoiceCard, WorkspaceDangerArea, WorkspaceTelegramNotice } from './Pages'
+import { ActionRulesList, BackupCard, BrowserClickCard, Card, ClassifiersCard, ClassifierUsesCard, confirmNoGuardrails, lentComputers, notifyHint, PhoneCard, ScreenAskCard, ServerPictureRow, TeamCard, Toggle, VoiceCard, WorkspaceDangerArea, WorkspaceTelegramNotice } from './Pages'
 import { ActivityPane, AdminOnly, OpenInAppButton, PairPhoneCard, PeoplePane } from './People'
 import { hasServers, NodeCard, useServers } from './Servers'
 import { Subject } from './SettingsLayout'
@@ -255,6 +255,7 @@ function General({ sections, open, admin, owner }: Parts & { admin: boolean; own
           <Switch name={L('ui.set.showEveryStep')} on={settings.stepsOpen === true} onChange={(stepsOpen) => updateSettings({ stepsOpen })} />
           <Switch name={L('ui.set.showThinking')} on={settings.showThinking === true} onChange={(showThinking) => updateSettings({ showThinking })} />
           {admin && <Line name={L('ui.set.speakInstead')} open={() => open('voice')}>{settings.voice?.hidden ? L('ui.set.off') : ''}</Line>}
+          {window.tucano.screen && <Line name={L('ui.settingsStructure.screen')} open={() => open('screen')} />}
         </Block>
       </Subject>
       <Subject id="workspace-name" sections={sections}>
@@ -637,6 +638,8 @@ function Behind({ sub, sections, onBack }: { sub: string; onBack: () => void } &
       return <Subject id="app-sidebar" sections={sections}><p className="set-lead">{L('ui.pages.whatShowsInTheSidebarUnticked')}</p><SidebarParts /></Subject>
     case 'voice':
       return <Subject id="app-dictation" sections={sections}><VoiceCard /></Subject>
+    case 'screen':
+      return <Subject id="app-screen" sections={sections}>{window.tucano.screen && <ScreenAskCard />}</Subject>
     case 'context':
       return (
         <Subject id="you-context" sections={sections}>

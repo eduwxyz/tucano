@@ -34,6 +34,7 @@ export function settingsStructure({ admin, owner, team, servers, web }: Settings
     { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), keys: ['sounds', 'reachOut'], scope: 'personal', visible: true },
     { id: 'app-conversation', page: 'geral', label: L('ui.settingsStructure.conversations'), keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
     { id: 'app-dictation', page: 'geral', sub: 'voice', label: L('ui.settingsStructure.dictation'), keys: ['voice'], scope: 'mixed', visible: admin },
+    { id: 'app-screen', page: 'geral', sub: 'screen', label: L('ui.settingsStructure.screen'), keys: [], scope: 'computer', visible: servers },
     { id: 'workspace-name', page: 'geral', label: L('ui.settingsStructure.workspace'), keys: ['workspaceLabel', 'workspacePicture'], scope: 'workspace', visible: admin },
     { id: 'app-feedback', page: 'geral', label: L('ui.settingsStructure.sendFeedback'), keys: ['surveys', 'telemetry'], scope: 'mixed', visible: true },
     { id: 'app-updates', page: 'geral', label: L('ui.settingsStructure.updates'), keys: [], scope: 'computer', visible: admin },
@@ -82,7 +83,7 @@ export const subOf = (section: SettingsSection): string | undefined => ('sub' in
 
 // The pages in the menu's order, with their subjects in reading order.
 const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
-  geral: ['app-appearance', 'app-skin', 'app-sidebar', 'app-notifications', 'app-conversation', 'app-dictation', 'workspace-name', 'app-feedback', 'app-updates'],
+  geral: ['app-appearance', 'app-skin', 'app-sidebar', 'app-notifications', 'app-conversation', 'app-dictation', 'app-screen', 'workspace-name', 'app-feedback', 'app-updates'],
   voce: ['you-name', 'you-context', 'app-account'],
   agentes: ['agents-permissions', 'agents-rules', 'agents-limits', 'agents-routines', 'agents-tuca'],
   modelos: ['models-ready', 'models-runtimes', 'models-accounts', 'models-team', 'models-agents'],
@@ -160,6 +161,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'app-account': [L('ui.settingsStructure.signIn2'), L('ui.settingsStructure.signOut'), L('ui.settingsStructure.email'), L('ui.settingsStructure.yourTucanos'), L('ui.settingsStructure.store'), L('ui.settingsStructure.publish')],
     'app-notifications': [L('ui.settingsStructure.agentsWriteToYouFirst'), L('ui.settingsStructure.reminders'), L('ui.settingsStructure.sounds'), L('ui.settingsStructure.testANotification')],
     'app-dictation': [L('ui.settingsStructure.dictationModel'), L('ui.settingsStructure.microphone'), L('ui.settingsStructure.detectTheLanguage'), 'whisper'],
+    'app-screen': [L('ui.settingsStructure.screenKey'), L('ui.settingsStructure.screenAsk'), L('ui.settingsStructure.accessibility'), 'Ctrl+Space'],
     'agents-tuca': [L('ui.settingsStructure.applyTucasChangesRightAway'), L('ui.settingsStructure.undo')],
     'agents-browser': [L('ui.settingsStructure.agentsBrowser'), 'Jev', 'TypeSafe', L('ui.settingsStructure.proxy')],
     'models-agents': [L('ui.settingsStructure.eachAgentsModel'), L('ui.settingsStructure.changeModelsForSeveralAgents')],

@@ -4,6 +4,7 @@ import type { UpdateState } from '../../shared/types'
 import type { OmarchyState } from '../../shared/omarchy'
 import type { WorkspaceList, WorkspaceParts } from '../../shared/workspaces'
 import type { DesktopPlaces, Lending, LendingAnswer, LendingAsk, Place } from '../../shared/servers'
+import type { ScreenHotkey, ScreenState } from '../../shared/screen'
 
 // Seu iPhone: on, where the phone finds this computer, and how many are on the line now.
 export type NotifyState = 'on' | 'ask' | 'blocked' | 'insecure' | 'unsupported'
@@ -89,6 +90,13 @@ declare global {
         set: (on: boolean) => Promise<PhoneState | undefined>
         code: () => Promise<{ link: string; expiresAt: number } | undefined>
         onChanged: (cb: (state: PhoneState) => void) => () => void
+      }
+      // desktop only: Tucano na tela (src/main/screen-ask.ts), this computer's settings for it
+      screen?: {
+        state: () => Promise<ScreenState>
+        set: (prefs: { on?: boolean; hotkey?: ScreenHotkey }) => Promise<ScreenState>
+        allow: () => Promise<ScreenState>
+        onChanged: (cb: (state: ScreenState) => void) => () => void
       }
       servers?: {
         // desktop only: Tucanos on servers, shown in this window over the app; open: the one on screen

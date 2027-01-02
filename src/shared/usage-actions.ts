@@ -11,6 +11,10 @@ export const COUNTED: Record<Method, boolean> = {
   revealArtifact: true,
   saveArtifact: true,
   sendMessage: false,
+  screenAgents: false,
+  screenAsk: false, // a message, counted as one
+  screenMove: true,
+  screenAnswer: false,
   typing: false,
   olderMessages: false,
   threadMessages: false,

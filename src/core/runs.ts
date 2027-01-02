@@ -16,9 +16,9 @@ import { lentPlaces, onlyOnTheirs, whenItDrops, workplaceSection, type Where } f
 import { workplaceOf } from '../shared/workplace'
 import type { CoreEvent } from '../shared/rpc'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
+import type { GrantLevel, LeaveAsk, ScreenContext, TucaLeave } from '../shared/types'
 import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONNECT_SERVICE, serviceAsked, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Reach, type ReachWaiting, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
-import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
+import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, screenBlock, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { saysNothing, type Brought } from './reach'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
@@ -867,7 +867,7 @@ export class Runner {
   // `answers`: the question this answers, from the inbox or the decisions card (its asker answers,
   // wherever the person writes from). The caller checked that they may answer it.
   // `id`: the message's, chosen by the caller (src/core/mcp.ts waits on its replies); `via`: a harness sent it over MCP.
-  async send(conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, by?: string, opts: { answers?: string; files?: FileUpload[]; id?: string; via?: string; mode?: 'steer'; steerTo?: string; again?: { id: string; before: string } } = {}): Promise<void> {
+  async send(conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, by?: string, opts: { answers?: string; files?: FileUpload[]; id?: string; via?: string; mode?: 'steer'; steerTo?: string; again?: { id: string; before: string }; screen?: ScreenContext } = {}): Promise<void> {
     const { db, emit } = this.deps
     const conv = db.conversation(conversationId)
     // "/objetivo …" from before: every message now runs until it's done, so it reads as the message itself.
@@ -935,7 +935,7 @@ export class Runner {
       return
     }
 
-    const mine: Message = edited ?? { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
+    const mine: Message = edited ?? { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}), ...(opts.screen ? { screen: opts.screen } : {}) }
     // An answer goes in the thread of what it answers. A message of mine outside one opens it
     // only where the conversation answers in threads; elsewhere the answers follow in the conversation.
     // With more than one person a call opens its thread too, but an answer to a question asked outside one
@@ -2095,6 +2095,57 @@ export class Runner {
     this.deps.emit({ type: 'message', message: { ...m }, ...(attemptStart ? { attemptStart: true } : {}) })
   }
 
+  // A question asked from the screen (Tucano na tela) goes to one agent, picked the way a channel picks:
+  // the classifier when one routes, else the router's model. Nobody picked, or the pick failed: the
+  // first of `agents` (the caller puts the Tuca there), so the question always lands somewhere.
+  async pickForScreen(opts: { text: string; screen?: ScreenContext; agents: Agent[]; person: Person; messageId: string }): Promise<{ agent: Agent; reason: string; ms: number }> {
+    const started = Date.now()
+    const { agents } = opts
+    const fallback = (reason: string): { agent: Agent; reason: string; ms: number } => ({ agent: agents[0]!, reason, ms: Date.now() - started })
+    if (agents.length <= 1) return fallback('')
+    const settings = await this.deps.settings()
+    const asked: Message = {
+      id: 'screen-question',
+      conversationId: 'screen',
+      author: { kind: 'person', id: opts.person.id },
+      // What was on screen counts as much as the words: "o que é isso?" over a Linear issue is Linear's.
+      text: [opts.text, opts.screen && snip(screenBlock({ ...opts.screen, ...(opts.screen.area?.text ? { area: { text: opts.screen.area.text.slice(0, 1200) } } : {}), text: opts.screen.text?.slice(0, opts.screen.area?.text ? 300 : 1200) }, true), 2000)].filter(Boolean).join('\n\n'),
+      at: Date.now()
+    }
+    const input = { messages: [asked], agents, me: opts.person.name || settings.workspaceName, connectors: this.deps.connectors?.list() }
+    const first = (picked: Agent[], reason: string): { agent: Agent; reason: string; ms: number } | undefined => {
+      const a = picked.find((p) => agents.some((x) => x.id === p.id))
+      return a ? { agent: a, reason, ms: Date.now() - started } : undefined
+    }
+    try {
+      const routing = classifierFor(settings, 'routing')
+      if (routing) {
+        const key = await this.deps.jev?.key('routing')
+        if (key) {
+          const j = await routeJev({ ...input, key, target: this.deps.jev?.target?.('routing') ?? routing, fetch: this.deps.jev?.fetch })
+          if (!('error' in j)) return first(j.agents, j.reason) ?? fallback(j.reason)
+          console.warn(`[screen] ${routing.name} failed (${j.error}); the router model decides`)
+        }
+      }
+      const model = usable(modelInfo(settings.routerModel)) ?? modelInfo('haiku')!
+      const login = loginsInOrder(settings, model.engine).find((l) => l.ready)
+      if (!settings.engines[model.engine].installed || !login) return fallback('')
+      const cwd = join(this.deps.workDir, '_router')
+      mkdirSync(cwd, { recursive: true })
+      const account = login.account && this.deps.dataDir ? accountDir(this.deps.dataDir, login.account.id) : undefined
+      const r = await route({ ...input, engine: this.deps.engines[model.engine], model: model.id, cwd, account })
+      if (r.usage) this.deps.db.addReceipt({ ...r.usage, model: model.id, ms: r.ms, messageId: opts.messageId, agentId: 'router', engine: model.engine, at: Date.now() })
+      if ('error' in r) {
+        console.warn(`[screen] the router failed: ${r.error}`)
+        return fallback('')
+      }
+      return first(r.agents, r.reason) ?? fallback(r.reason)
+    } catch (e) {
+      console.warn('[screen] picking', e)
+      return fallback('')
+    }
+  }
+
   // The router reads the thread it picks for, and the conversation's other threads in a line each.
   // `parallel`: the prompt was sent beside the reply running there, so the reply the router picks goes
   // beside it too (see `routed`), instead of waiting for that reply to end.
@@ -2559,8 +2610,9 @@ export class Runner {
     const attempt = opts.existing ? { startedAt: started } : {}
     // Trying again doesn't stop what the reply had left running: its line stays, and its end still calls the agent back.
     const left = (opts.existing?.run?.background ?? []).filter((b) => carried.length || b.state === 'running')
-    const again: Partial<Run> = { ...attempt, ...(left.length ? { background: left } : {}), ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
     const replyTo = opts.trigger ?? opts.replyTo ?? opts.existing?.run?.replyTo
+    // A reply that ends before it starts (no login, no tokens left) says what it answers too: the balloon on screen waits on it.
+    const again: Partial<Run> = { ...attempt, ...(replyTo ? { replyTo } : {}), ...(left.length ? { background: left } : {}), ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
     // The job this reply is part of: handed along (a hand-off, a request, what came back), kept on a retry, or
     // set off by the message it answers. One with none starts its own (a routine's run, an approval's outcome).
     const jobId = opts.job ?? opts.existing?.run?.job ?? replyTo ?? msg.id

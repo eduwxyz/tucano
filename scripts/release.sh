@@ -78,6 +78,9 @@ node scripts/whisper.mjs mac x64
 # The WhatsApp link program (native/whatsapp, Go), built for each chip and signed with the app.
 node scripts/whatsapp-link.mjs mac arm64
 node scripts/whatsapp-link.mjs mac x64
+# The program behind Tucano na tela (native/screen/mac, Swift), built for each chip and signed with the app.
+node scripts/screen-helper.mjs mac arm64
+node scripts/screen-helper.mjs mac x64
 npx electron-builder --mac dmg zip --arm64 --x64 --publish never \
   --config.directories.output="$OUT" \
   --config.mac.identity="$IDENTITY" \

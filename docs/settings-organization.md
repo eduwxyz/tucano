@@ -15,7 +15,7 @@ behind a line (`sub`), its name, the settings keys it owns, its scope and who ca
 
 | Page | Subjects |
 | --- | --- |
-| General | Appearance · Notifications · Conversations · Workspace's name · Feedback · Updates |
+| General | Appearance · Notifications · Conversations · Tucano on screen · Workspace's name · Feedback · Updates |
 | You | Your name · What they need to know · Tucano account |
 | Team rules | How far they go alone · Rules by action · Limits · Routines · Tuca |
 | AI models | Connected AIs · Accounts · Team model and reserve · Every agent's model |

@@ -18,7 +18,8 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, serviceAsked, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { screenApproval } from '../shared/screen-approval'
+import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, serviceAsked, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type ImageUpload, type ScreenContext, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged, type ServerView } from './people'
 import { restricted } from '../shared/access'
 import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
@@ -137,7 +138,7 @@ import { followersOf, seedTeamDefaults, withFollows } from './team-defaults'
 import { SearchGate, searchMessages as searchMessagesFor } from './message-search'
 import { workspacePorts } from './ports'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
-import { isNewQuestion } from '../shared/questions'
+import { isNewQuestion, questionsOf } from '../shared/questions'
 import { companyNetwork } from './network'
 import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTelemetry, takeOtelEnv, testTelemetry, tracedEngines, tracesWanted, tracing, type OtelConfig } from './telemetry'
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
@@ -702,6 +703,7 @@ let titles: Titles | undefined
 function emit(event: CoreEvent): void {
   // The last words of a reply whose message was deleted while it ran: no page hears of it again.
   if ((event.type === 'message' && db.messageDeleted(event.message)) || ((event.type === 'delta' || event.type === 'thinking') && db.messageDeleted(event))) return
+  if (event.type === 'message' || event.type === 'delta') followScreen(event)
   const more = event.type === 'message' && db.recordActivity(event.message, viewing)
   hub.emit(event)
   if (event.type === 'message') titles?.forReply(event.message)
@@ -3163,6 +3165,48 @@ function reach(ctx: Ctx, conversationId: string | undefined): void {
 }
 // A message from a channel's heritage (People.visibleAt) is, to a member, as if it weren't there.
 // The person's DM with an agent: the one there is, or a new one.
+// Tucano na tela: the agents a person may ask from the screen, the Tuca first (where a question goes
+// when the router can't pick), then the team in the sidebar's order.
+function screenCandidates(ctx: Ctx): Agent[] {
+  const all = agentsFor(db, ctx.person, db.agents()).filter((a) => !a.archived && !a.deleted)
+  return [...all.filter((a) => a.kind === 'tuca'), ...all.filter((a) => a.kind !== 'tuca')]
+}
+// What the app sent about the screen, as kept: only the fields there are, each its size.
+function cleanScreen(s: ScreenContext): ScreenContext {
+  const t = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
+  const el = s.element && typeof s.element === 'object' ? s.element : undefined
+  const role = t(el?.role, 40)
+  const element = role ? { role, ...(t(el?.name, 500) ? { name: t(el?.name, 500)! } : {}), ...(t(el?.value, 2000) ? { value: t(el?.value, 2000)! } : {}), ...(el?.editable === true ? { editable: true as const } : {}) } : undefined
+  const title = t(s.title, 300)
+  const url = t(s.url, 2000)
+  const text = t(s.text, 8000)
+  return { app: t(s.app, 100) ?? '?', ...(title ? { title } : {}), ...(url ? { url } : {}), ...(s.area && typeof s.area === 'object' ? { area: t(s.area.text, 8000) ? { text: t(s.area.text, 8000)! } : {} } : element ? { element } : {}), ...(text ? { text } : {}) }
+}
+// The questions asked from the screen while the app runs, and the text their replies have streamed so
+// far (deltas never reach the database): the bar reads it with screenAnswer.
+const screenAsked = new Set<string>()
+const screenStreams = new Map<string, string>()
+// The ones that never got to the DM, and why: the balloon says so instead of waiting.
+const screenLost = new Map<string, string>()
+function sendFromScreen(id: string, sent: Promise<unknown>, what: string): void {
+  screenAsked.add(id)
+  bg(sent.catch((e: unknown) => {
+    screenLost.set(id, e instanceof Error ? e.message : String(e))
+    throw e
+  }), what)
+}
+function followScreen(event: CoreEvent): void {
+  if (event.type === 'message') {
+    const replyTo = event.message.run?.replyTo
+    if (!replyTo || !screenAsked.has(replyTo)) return
+    if (event.message.run?.status === 'working') screenStreams.set(event.message.id, event.message.text || (screenStreams.get(event.message.id) ?? ''))
+    else screenStreams.delete(event.message.id)
+  } else if (event.type === 'delta') {
+    const so = screenStreams.get(event.id)
+    if (so !== undefined) screenStreams.set(event.id, so + event.text)
+  }
+}
+
 function dmFor(ctx: Ctx, agentId: string): string {
   assertAgentVisible(db, ctx.person, agentId)
   // With the Tuca a person has several: the one last talked in.
@@ -4025,6 +4069,110 @@ const api: Handlers = {
   },
   // One DM per agent and person.
   openDm: ({ agentId }, ctx) => dmFor(ctx, agentId),
+
+  // ---------- Tucano na tela (src/main/screen-ask.ts) ----------
+  screenAgents: (_p, ctx) =>
+    screenCandidates(ctx).map((a) => ({ id: a.id, name: a.name, handle: a.handle, role: a.role, color: a.color, ...(a.customColor ? { customColor: a.customColor } : {}), ...(a.picture ? { picture: a.picture } : {}), ...(a.avatar ? { avatar: a.avatar } : {}), ...(a.avatarFinish ? { avatarFinish: a.avatarFinish } : {}), ...(a.kind ? { kind: a.kind } : {}) })),
+  screenAsk: async ({ text, screen, image, agentId, followUp }, ctx) => {
+    const candidates = screenCandidates(ctx)
+    if (candidates.length === 0) throw new Error(L('core.index.screenNoAgent'))
+    let body = text.trim()
+    if (!body) throw new Error(L('core.index.screenEmptyQuestion'))
+    // A question after the answer, in the bar: it goes on in the same DM, as a plain message.
+    if (followUp) {
+      reachMessage(ctx, followUp)
+      const first = db.message(followUp)
+      if (!first?.screen || first.author.kind !== 'person' || first.author.id !== ctx.person.id) throw new Error(L('core.index.thatMessageNoLongerExists'))
+      const agent = candidates.find((a) => a.id === agentId)
+      if (!agent || dmFor(ctx, agent.id) !== first.conversationId) throw new Error(L('core.index.thatAgentNoLongerExists'))
+      const id = randomUUID()
+      sendFromScreen(id, runner.send(first.conversationId, body, [], undefined, ctx.person.id, { id }), 'screenAsk')
+      usageAction(ctx.person.id, 'message', placeOf(first.conversationId), [])
+      return { messageId: id, conversationId: first.conversationId, agentId: agent.id }
+    }
+    // "@lia o que é isso?": straight to her, no router.
+    let agent = agentId ? candidates.find((a) => a.id === agentId) : undefined
+    if (agentId && !agent) throw new Error(L('core.index.thatAgentNoLongerExists'))
+    const named = !agent ? /^@([\p{L}\p{N}_.-]+)[\s,:]*/u.exec(body) : null
+    if (named) {
+      const n = named[1]!.toLowerCase()
+      agent = candidates.find((a) => a.handle.toLowerCase() === n || a.name.toLowerCase() === n)
+      if (agent && body.length > named[0].length) body = body.slice(named[0].length).trim()
+    }
+    const messageId = randomUUID()
+    const context = cleanScreen(screen)
+    let reason: string | undefined
+    if (!agent) {
+      const picked = await runner.pickForScreen({ text: body, screen: context, agents: candidates, person: ctx.person, messageId })
+      agent = picked.agent
+      reason = picked.reason || undefined
+    }
+    const conversationId = dmFor(ctx, agent.id)
+    sendFromScreen(messageId, runner.send(conversationId, body, image ? [image] : [], undefined, ctx.person.id, { id: messageId, screen: context }), 'screenAsk')
+    usageAction(ctx.person.id, 'message', placeOf(conversationId), image ? [image] : [])
+    return { messageId, conversationId, agentId: agent.id, ...(reason ? { reason } : {}) }
+  },
+  screenMove: async ({ messageId, agentId }, ctx) => {
+    reachMessage(ctx, messageId)
+    const m = db.message(messageId)
+    if (!m?.screen || m.author.kind !== 'person' || m.author.id !== ctx.person.id) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    const agent = screenCandidates(ctx).find((a) => a.id === agentId)
+    if (!agent) throw new Error(L('core.index.thatAgentNoLongerExists'))
+    const from = m.conversationId
+    if (dmFor(ctx, agent.id) === from) return { messageId, conversationId: from, agentId }
+    // Its replies stop first, and end, so nothing of them is written back after they're gone.
+    const replies = (): Message[] => db.recentMessages(from, 200).filter((r) => r.run?.replyTo === m.id)
+    for (const r of replies()) if (r.run?.status === 'working' || r.run?.status === 'waiting_input') runner.stop(r.id)
+    for (let i = 0; i < 50 && replies().some((r) => r.run?.status === 'working'); i++) await new Promise((r) => setTimeout(r, 100))
+    const images = db.artifactsOf(m.id).flatMap((a): ImageUpload[] => {
+      if (a.kind !== 'image') return []
+      try {
+        const data = readFileSync(join(dataDir, 'artifacts', a.id, a.name)).toString('base64')
+        return [{ name: a.name, mime: a.name.endsWith('.png') ? 'image/png' : a.name.endsWith('.webp') ? 'image/webp' : 'image/jpeg', data }]
+      } catch {
+        return []
+      }
+    })
+    const gone = [m.id, ...replies().map((r) => r.id)]
+    const { artifacts } = db.deleteMessages(gone)
+    emit({ type: 'messages_removed', conversationId: from, ids: gone, artifacts: artifacts.map((a) => a.id) })
+    const id = randomUUID()
+    const conversationId = dmFor(ctx, agent.id)
+    sendFromScreen(id, runner.send(conversationId, m.text, images, undefined, ctx.person.id, { id, screen: m.screen }), 'screenMove')
+    return { messageId: id, conversationId, agentId: agent.id }
+  },
+  screenAnswer: ({ messageId }, ctx) => {
+    const m = db.message(messageId)
+    const lost = screenLost.get(messageId)
+    if (!m) return lost !== undefined ? { state: 'failed', text: '', error: lost } : { state: 'waiting', text: '' }
+    reachMessage(ctx, messageId)
+    const recent = db.recentMessages(m.conversationId, 50).filter((r) => r.author.kind === 'agent')
+    let reply = recent.filter((r) => r.run?.replyTo === m.id).at(-1)
+    // A reply woken by an approval goes on from the one that asked: the answer is the last of them.
+    for (let next = reply, n = 0; next && n < 50; n++) {
+      const from: string = next.id
+      next = recent.filter((r) => r.run?.continues === from).at(-1)
+      if (next) reply = next
+    }
+    const run = reply?.run
+    if (!reply || !run) return lost !== undefined ? { state: 'failed', text: '', error: lost } : { state: 'waiting', text: '' }
+    const asked = run.approvalId ? db.approval(run.approvalId) : undefined
+    // Decided: the call is being made, and the reply that goes on from it hasn't started yet.
+    if (asked && asked.state !== 'pending' && run.status !== 'working' && asked.decidedAt && Date.now() - asked.decidedAt < 120_000 && (run.status === 'done' || run.status === 'waiting_approval')) return { state: 'working', text: '' }
+    const step = run.steps.at(-1)
+    if (run.status === 'working') return { state: 'working', text: reply.text || screenStreams.get(reply.id) || '', ...(step?.label ? { doing: step.label } : {}) }
+    if (run.status === 'waiting_input') {
+      const [only, ...more] = questionsOf(run)
+      const options = only && !more.length && only.kind === 'single' ? only.options?.map((o) => o.label) : undefined
+      return { state: 'asking', text: [reply.text, only && !more.length ? only.question : run.question].filter((x, i, all) => x && all.indexOf(x) === i).join('\n\n'), ...(options?.length ? { options } : {}), ...(more.length ? { inApp: true as const } : {}) }
+    }
+    if (run.status === 'waiting_approval') {
+      const approval = asked && people.canDecide(ctx.person, asked) && people.canSeeApproval(ctx.person, asked) ? screenApproval(asked) : undefined
+      return { state: 'asking', text: reply.text || (approval ? '' : L('core.index.screenWaitsApproval')), ...(approval ? { approval } : { inApp: true as const }) }
+    }
+    if (run.status === 'failed' || run.status === 'interrupted' || run.status === 'limit_reached') return { state: 'failed', text: reply.text, error: run.error ?? (run.status === 'limit_reached' && reply.text ? '' : L('core.index.screenAnswerFailed')) }
+    return { state: 'done', text: reply.text }
+  },
 
   // ---------- the board's to-dos (Quadro) ----------
   tasks: (_p, ctx) => db.tasks(ctx.person.id),
