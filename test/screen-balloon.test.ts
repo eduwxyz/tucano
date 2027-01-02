@@ -49,6 +49,7 @@ describe('what it offers first', () => {
     expect(of()).toEqual(['summary', 'todo'])
     expect(of({ role: 'field', value: 'Temos cestas de café.', editable: true })).toEqual(['better', 'shorter', 'mistakes'])
     expect(of({ role: 'field', value: '', editable: true })).toEqual(['write'])
+    expect(of({ role: 'field', name: 'Resposta para a cliente', editable: true })).toEqual(['write'])
     expect(of({ role: 'text', name: 'Erro 504: o servidor não respondeu' })).toEqual(['explain', 'solve'])
     for (const n of ['1,9%', 'R$ 31.400', '$1,200.50', '-12', '(3.4%)']) expect(of({ role: 'cell', name: n }), n).toEqual(['why', 'explain'])
     expect(of({ role: 'text', name: 'Oi, Ana. '.repeat(20) })).toEqual(['reply', 'summary', 'todo'])

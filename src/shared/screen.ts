@@ -131,8 +131,9 @@ export type Suggestion = 'better' | 'shorter' | 'mistakes' | 'write' | 'explain'
 export function suggestionsFor(s: ScreenContext): Suggestion[] {
   const el = s.element
   if (!el) return ['summary', 'todo']
+  // A field's name is its label: an empty one has a name too.
+  if (el.editable) return el.value?.trim() ? ['better', 'shorter', 'mistakes'] : ['write']
   const text = (el.value || el.name || '').trim()
-  if (el.editable) return text ? ['better', 'shorter', 'mistakes'] : ['write']
   if (/\b(erros?|falh(a|ou)|error|failed|failure|exception|denied|negado|inv[aá]lid[oa]|hata)\b/i.test(text)) return ['explain', 'solve']
   if (/\d/.test(text) && /^[\s\p{Sc}R+\-−–(]*[\d.,\s]+\s*[%)kKmMbi]*$/u.test(text)) return ['why', 'explain']
   if (text.length > 140) return ['reply', 'summary', 'todo']

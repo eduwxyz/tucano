@@ -303,6 +303,7 @@ func editable(_ el: AXUIElement) -> Bool {
 
 // The field last read for a question, with what it held: `write` puts a text there, and only there.
 var picked: (field: AXUIElement, was: String)?
+var pickedIn: (window: AXUIElement?, pid: pid_t, label: String?) = (nil, 0, nil)
 var written: (field: AXUIElement, was: String, now: String)?
 
 func setText(_ el: AXUIElement, _ text: String) -> Bool {
@@ -316,7 +317,37 @@ func setText(_ el: AXUIElement, _ text: String) -> Bool {
   return false
 }
 
+func label(_ el: AXUIElement) -> String? { str(el, kAXTitleAttribute) ?? str(el, kAXDescriptionAttribute) }
+
+// A browser drops its tree while nobody reads it, and a page may draw itself again: what was held is then dead.
+// The same field is found again by its label and its text, and only when a single one matches.
+func alive(_ el: AXUIElement, holds: String) -> AXUIElement? {
+  if str(el, kAXRoleAttribute) != nil { return el }
+  guard pickedIn.pid != 0 else { return nil }
+  let app = appElement(pickedIn.pid)
+  let deadline = Date().addingTimeInterval(2)
+  while Date() < deadline {
+    var found: [AXUIElement] = []
+    func walk(_ e: AXUIElement, _ depth: Int) {
+      if found.count > 1 || depth > 60 || Date() > deadline { return }
+      if ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(str(e, kAXRoleAttribute) ?? "") {
+        if ((attr(e, kAXValueAttribute) as? String) ?? "") == holds, label(e) == pickedIn.label { found.append(e) }
+        return
+      }
+      for c in children(e) { walk(c, depth + 1) }
+    }
+    let same = pickedIn.window.flatMap { str($0, kAXRoleAttribute) != nil ? $0 : nil }
+    for w in same.map({ [$0] }) ?? (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] { walk(w, 0) }
+    if Date() < deadline, found.count == 1 { return found[0] }
+    if found.count > 1 { return nil }
+    usleep(150_000) // the tree is being built again
+  }
+  return nil
+}
+
 func write(_ text: String?) -> Bool {
+  if let p = picked, let el = alive(p.field, holds: p.was) { picked = (el, p.was) }
+  if text == nil, let w = written, let el = alive(w.field, holds: w.now) { written = (el, w.was, w.now) }
   if let text = text {
     guard let p = picked, editable(p.field), ((attr(p.field, kAXValueAttribute) as? String) ?? "") == p.was else { return false }
     guard setText(p.field, text) else { return false }
@@ -341,7 +372,31 @@ func elementField(_ found: AXUIElement?, _ w: CGWin) -> [String: Any]? {
   if roleOf(el) == "window" { return nil }
   var m = elemJSON(el, r)
   if field != nil { m["editable"] = true }
+  // Between two lines of a paragraph a browser gives the block around it, with no words of its own.
+  else if m["name"] == nil, m["value"] == nil, let words = wordsIn(el) {
+    m["name"] = clip(words, 300)
+    if m["role"] as? String == "group" { m["role"] = "text" }
+  }
   return m
+}
+
+// The words of a small block. Nothing when it holds more than a few pieces: that is a part of the page, not a text.
+func wordsIn(_ root: AXUIElement) -> String? {
+  let deadline = Date().addingTimeInterval(0.06)
+  var words: [String] = []
+  var seen = 0
+  func walk(_ e: AXUIElement, _ depth: Int) -> Bool {
+    seen += 1
+    if seen > 24 || depth > 4 || Date() > deadline { return false }
+    if str(e, kAXRoleAttribute) == "AXStaticText" {
+      if let t = str(e, kAXValueAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { words.append(t) }
+      return true
+    }
+    for c in children(e) where !walk(c, depth + 1) { return false }
+    return true
+  }
+  guard walk(root, 0), !words.isEmpty else { return nil }
+  return words.joined(separator: " ")
 }
 
 // Tucano's own ordinary window is the one in front at the point (the light and the balloon sit above those).
@@ -461,6 +516,7 @@ func read(_ p: CGPoint?, quick: Bool = false) -> [String: Any] {
   if quick { return m }
   written = nil
   picked = el.flatMap { fieldAround($0) }.map { ($0, (attr($0, kAXValueAttribute) as? String) ?? "") }
+  pickedIn = (axw, win.pid, picked.flatMap { label($0.field) })
   if let u = urlFrom(el, window: axw) { m["url"] = u }
   let area = m["url"] != nil ? axw.flatMap { find($0, role: "AXWebArea", budget: 400) } : nil
   if let root = area ?? axw ?? (attr(appElement(win.pid), kAXFocusedWindowAttribute).map { $0 as! AXUIElement }) {

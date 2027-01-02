@@ -599,7 +599,7 @@ export class ScreenAsk {
   // can't be written in from outside, or the field changed meanwhile; the balloon copies it instead.
   private async write(text: string | undefined): Promise<boolean> {
     try {
-      return (await this.helper.request<{ done: boolean }>('write', text === undefined ? { undo: true } : { text }, 2000)).done
+      return (await this.helper.request<{ done: boolean }>('write', text === undefined ? { undo: true } : { text }, 6000)).done
     } catch {
       return false
     }
