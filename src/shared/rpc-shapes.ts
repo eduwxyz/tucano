@@ -9,6 +9,7 @@ import type { Method } from './rpc'
 export const SHAPES: Record<Method, Record<string, string>> = {
   markRead: { conversationId: 's' },
   snapshot: {},
+  roster: { includeArchived: 'b?' },
   artifactText: { id: 's' },
   revealArtifact: { id: 's' },
   saveArtifact: { id: 's' },

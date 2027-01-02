@@ -3459,6 +3459,7 @@ const api: Handlers = {
     }, { server: serverMode })
     return { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
   }),
+  roster: ({ includeArchived }, ctx) => db.reading(() => people.rosterFor(ctx.person, { includeArchived })),
   // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
   // this is what a command printed or a tool returned (a file of someone's computer, rows of a
   // database), so it goes to whoever the reply was for and to admins, and to nobody else.
