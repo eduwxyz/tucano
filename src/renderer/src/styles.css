@@ -23526,3 +23526,32 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .ask__context p {
   margin: 0;
 }
+
+/* A question asked from the screen (Tucano na tela): where it came from, over what was asked. */
+.msg__screen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 2px 0 4px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text-2, var(--text));
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.msg__screen-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.msg__screen-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.75;
+}

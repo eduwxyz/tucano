@@ -229,6 +229,13 @@ export class Servers {
     this.deps.changed()
   }
 
+  // The server on screen, for what asks its Tucano from outside its page (Tucano na tela, src/main/screen-ask.ts).
+  onScreen(): { name: string; contents: WebContents } | null {
+    const view = this.active ? this.views.get(this.active) : undefined
+    const saved = this.active ? this.list().find((x) => x.id === this.active) : undefined
+    return view && saved && !view.webContents.isDestroyed() ? { name: serverName(saved.origin), contents: view.webContents } : null
+  }
+
   // Back to this computer's Tucano, in the same window.
   showLocal(): void {
     if (this.active) this.setOpen(this.active, false)

@@ -10,6 +10,7 @@ build/whisper
 .tucano-local
 .env
 build/whatsapp
+build/screen
 /native/whatsapp/whatsapp
 /native/whatsapp/tucano-whatsapp
 

@@ -115,6 +115,7 @@ import { Select } from './Select'
 import { AccessPill, type PillOption, type PillTone } from './AccessPill'
 import { STORE_SERVICES, type StoreService } from '../../../shared/store'
 import type { NotifyState } from '../rpc'
+import { HOTKEYS, hotkeyLabel, type ScreenHotkey, type ScreenState } from '../../../shared/screen'
 import { useWorkspaceList } from './Workspaces'
 import { SettingsSubjectTitle } from './SettingsLayout'
 import { workspaceLabel } from '../../../shared/workspaces'
@@ -2603,6 +2604,57 @@ export function ModelSelect(p: { value: string; onChange: (v: string) => void; j
 // `data-ui`: the name of where it is, written by the build for the usage data (scripts/lib/usage-controls.mjs).
 export function Toggle({ on, onChange, disabled, label, 'data-ui': of }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string; 'data-ui'?: string }): ReactNode {
   return <button data-ui-of={of} className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
+}
+
+// Tucano na tela (src/main/screen-ask.ts): a shortcut anywhere brings the bar over any app. This
+// computer's, not the workspace's: on or off, the shortcut, and on a Mac the two permissions it needs.
+export function ScreenAskCard(): ReactNode {
+  const api = window.tucano.screen!
+  const [state, setState] = useState<ScreenState | null>(null)
+  useEffect(() => {
+    void api.state().then(setState)
+    return api.onChanged(setState)
+  }, [api])
+  if (!state) return null
+  const mac = state.platform === 'mac' || navigator.platform.toLowerCase().includes('mac')
+  const label = (k: ScreenHotkey): string => hotkeyLabel(k, L('ui.pages.screenSpace'), mac)
+  const key = label(state.hotkey)
+  const needs = mac && (!state.accessibility || !state.screenRecording)
+  return (
+    <Card title={L('ui.pages.screenTitle')} lead={L('ui.pages.screenLead', { key })}>
+      <div className="key-row">
+        <Icon name="eye" />
+        <div className="grow">
+          <strong>{L('ui.pages.screenOn')}</strong>
+          <p className="muted small">{state.available ? L('ui.pages.screenOnHint') : L('ui.pages.screenMissing')}</p>
+        </div>
+        <Toggle on={state.on} disabled={!state.available} onChange={(on) => void api.set({ on }).then(setState)} />
+      </div>
+      {state.on && (
+        <div className="key-row">
+          <Icon name="key" />
+          <div className="grow">
+            <strong>{L('ui.pages.screenKey')}</strong>
+            <p className="muted small">{state.platform === 'wayland' ? L('ui.pages.screenKeyWayland') : L('ui.pages.screenKeyHint')}</p>
+          </div>
+          <Select aria-label={L('ui.pages.screenKey')} value={state.hotkey} onChange={(v) => v && void api.set({ hotkey: v as ScreenHotkey }).then(setState)} options={HOTKEYS.map((k) => ({ value: k, label: label(k) }))} />
+        </div>
+      )}
+      {state.on && needs && (
+        <div className="key-row">
+          <Icon name="lock" />
+          <div className="grow">
+            <strong>{!state.accessibility ? L('ui.pages.screenAllowAccessibility') : L('ui.pages.screenAllowRecording')}</strong>
+            <p className="muted small">{!state.accessibility ? L('ui.pages.screenAccessibilityWhy') : L('ui.pages.screenRecordingWhy')}</p>
+          </div>
+          <button type="button" className="btn btn--primary" onClick={() => void api.allow().then(setState)}>
+            {L('ui.pages.screenAllow')}
+          </button>
+        </div>
+      )}
+      {state.on && state.error && <p className="small error">{state.error}</p>}
+    </Card>
+  )
 }
 
 // ---------- Settings ----------

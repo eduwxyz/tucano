@@ -1,6 +1,6 @@
 // The contract between the renderer and the core, carried over a MessagePort.
 import type { Answer } from './questions'
-import type { MiniApp } from './types'
+import type { MiniApp, ScreenAgent, ScreenAnswer, ScreenAsked, ScreenContext } from './types'
 
 // What a mini-app's call comes back as (src/core/mini-apps.ts callMiniApp).
 export type MiniAppCallResult = { ok: true; result: unknown } | { ok: false; error: string; confirm?: true }
@@ -110,6 +110,11 @@ export interface Api {
   setChannelMembers(p: { id: string; agentIds: string[] }): void
   deleteConversation(p: { id: string }): void // a channel or a DM, with its messages and routines
   openDm(p: { agentId: string }): string
+  // Tucano na tela (src/main/screen-ask.ts): a question about something picked on screen, asked in an agent's DM.
+  screenAgents(): ScreenAgent[] // the agents this person may ask, the Tuca first
+  screenAsk(p: { text: string; screen: ScreenContext; image?: ImageUpload; agentId?: string; followUp?: string }): Promise<ScreenAsked> // no agentId and no "@name" at the start: the router picks; followUp: the first question's id, and this one goes on in its DM
+  screenMove(p: { messageId: string; agentId: string }): Promise<ScreenAsked> // to another agent: the question (stopped, with its replies) leaves the first DM
+  screenAnswer(p: { messageId: string }): ScreenAnswer
   tasks(): Task[] // my to-dos on the board (Quadro), in order
   saveTask(p: { task: TaskInput }): Task // new (no id) at the top, or changed; throws why not (an agent I don't see, an empty title)
   removeTask(p: { id: string }): void

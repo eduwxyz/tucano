@@ -187,6 +187,14 @@
           "**/*",
           "!VERSION"
         ]
+      },
+      {
+        "from": "build/screen/${os}-${arch}",
+        "to": "screen",
+        "filter": [
+          "**/*",
+          "!VERSION"
+        ]
       }
     ],
     "protocols": [

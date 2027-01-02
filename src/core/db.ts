@@ -59,6 +59,7 @@ import {
   type Settings,
   type Skill,
   type SkillVersion,
+  type ScreenContext,
   type ThreadSummary,
   type ToolClass,
   type Trigger,
@@ -1087,7 +1088,9 @@ const COLUMNS: [string, string, string][] = [
   ['messages', 'version', 'INTEGER'],
   ['messages', 'versions', 'INTEGER'],
   // An agent whose skill proposals apply on their own (Agent.skillsAuto): 1; unset, each waits for a yes.
-  ['agents', 'skills_auto', 'INTEGER']
+  ['agents', 'skills_auto', 'INTEGER'],
+  // What a question asked from the screen was about (Message.screen, src/main/screen-ask.ts), as JSON.
+  ['messages', 'screen', 'TEXT']
 ]
 
 // A version of a message put away (message_versions): what the message itself said, and the rows of what followed it.
@@ -2215,6 +2218,7 @@ export class Db {
       ...(r['send_mode'] === 'queue' ? { sendMode: 'queue' as const } : {}),
       ...(r['title'] ? { title: str(r['title']) } : {}),
       ...(r['via'] ? { via: str(r['via']) } : {}),
+      ...(r['screen'] ? { screen: JSON.parse(str(r['screen'])) as ScreenContext } : {}),
       ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {}),
       ...(r['edited_at'] ? { editedAt: Number(r['edited_at']) } : {}),
       ...(r['thread_archived_at'] ? { threadArchivedAt: Number(r['thread_archived_at']) } : {}),
@@ -2648,7 +2652,7 @@ export class Db {
     if (this.messageDeleted(m)) return
     this.db
       .prepare(
-        `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode, screen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET text = excluded.text, run = excluded.run, stop_job = excluded.stop_job, send_mode = excluded.send_mode`
       )
       .run(
@@ -2663,7 +2667,8 @@ export class Db {
         m.threadId ?? null,
         m.via ?? null,
         m.stop?.job ?? null,
-        m.sendMode ?? null
+        m.sendMode ?? null,
+        m.screen ? JSON.stringify(m.screen) : null
       )
   }
 

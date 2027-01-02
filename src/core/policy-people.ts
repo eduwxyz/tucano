@@ -113,6 +113,10 @@ export const NEEDS: Record<Method, Need> = {
   setChannelMembers: 'anyone',
   deleteConversation: 'target', // one's DM; a channel, admins
   openDm: 'anyone',
+  screenAgents: 'anyone',
+  screenAsk: 'anyone',
+  screenMove: 'anyone',
+  screenAnswer: 'anyone',
   // one's own to-dos on the board: each handler checks it's theirs
   tasks: 'anyone',
   saveTask: 'anyone',

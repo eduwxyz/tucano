@@ -1,3 +1,4 @@
+import { placeLabel } from '../../../shared/screen'
 import { useVisibleClock as useNow, useVisibleDay } from '../visible-clock'
 import { useVirtualRows } from '../virtual-rows'
 import { dayStarts } from '../day-dividers'
@@ -1237,6 +1238,13 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </div>
         )}
         {ask && showAsk && <RoutineAsk ask={ask} />}
+        {message.screen && (
+          <div className="msg__screen" title={[message.screen.title, message.screen.url].filter(Boolean).join('\n') || undefined}>
+            <span className="msg__screen-dot" aria-hidden />
+            {L('ui.conversation.fromTheScreen', { place: placeLabel(message.screen) })}
+            {message.screen.element?.name && <span className="msg__screen-what"> · {message.screen.element.name.slice(0, 80)}</span>}
+          </div>
+        )}
         {/* A run is taller than the screen, so the way into the thread can't sit at its start: it rides the
             top of the run here, in the same block, and leaves with the run's last line. Without threads, or
             without a run, it stays where it was, at the corner of the message (ThreadLink). */}

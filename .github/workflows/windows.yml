@@ -54,6 +54,11 @@ jobs:
           go-version-file: native/whatsapp/go.mod
           cache-dependency-path: native/whatsapp/go.sum
       - run: node scripts/whatsapp-link.mjs win x64 # the WhatsApp link program, packed in the app
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: native/screen/go.mod
+          cache-dependency-path: native/screen/go.sum
+      - run: node scripts/screen-helper.mjs win x64 # the program behind Tucano na tela, packed in the app
       - name: Build the installer
         run: npx electron-builder --win nsis --x64 --publish never --config.directories.output=dist-win
       - run: ls -la dist-win && cat dist-win/latest.yml
