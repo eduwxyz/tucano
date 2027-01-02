@@ -364,6 +364,92 @@ describe('remember (long term)', () => {
   })
 })
 
+describe('undoing what an agent saved', () => {
+  const save = (text: string, replaces?: string, by: Partial<Agent> = {}): string =>
+    memory.remember({ ...db.agent('a1')!, ...by }, db.conversation('d1')!, { text, about: 'user', ...(replaces ? { replaces } : {}) }).memory!.id
+  const states = (): Record<string, string> => Object.fromEntries(db.memories().map((m) => [m.text, m.state]))
+
+  it('brings back the one it replaced, one step at a time, and can be learned again', () => {
+    const nine = save('entrega às 9h')
+    const eleven = save('entrega às 11h', nine)
+    const noon = save('entrega ao meio-dia', eleven)
+
+    memory.undo(eleven) // late: noon took its place
+    expect(states()).toEqual({ 'entrega às 9h': 'archived', 'entrega às 11h': 'archived', 'entrega ao meio-dia': 'active' })
+
+    memory.undo(noon)
+    memory.undo(noon) // a second click
+    expect(states()).toEqual({ 'entrega às 9h': 'archived', 'entrega às 11h': 'active' })
+
+    memory.undo(eleven)
+    expect(states()).toEqual({ 'entrega às 9h': 'active' })
+
+    save('entrega às 11h', nine)
+    expect(active()).toEqual(['entrega às 11h'])
+  })
+
+  it('forgets it when there is nothing to bring back', () => {
+    memory.undo(save('prefere PR pequeno')) // replaced nothing
+    const nine = save('entrega às 9h')
+    const eleven = save('entrega às 11h', nine)
+    memory.forget(nine)
+    memory.undo(eleven)
+    expect(states()).toEqual({ 'prefere PR pequeno': 'forgotten', 'entrega às 9h': 'forgotten', 'entrega às 11h': 'forgotten' })
+  })
+
+  it('leaves the old one archived while another that replaced it stands', () => {
+    const nine = save('entrega às 9h')
+    const ten = save('entrega às 10h', nine, { memory: 'approve' })
+    const eleven = save('entrega às 11h', nine, { memory: 'approve' })
+    memory.decide(ten, true)
+    memory.decide(eleven, true)
+    memory.undo(eleven)
+    expect(active()).toEqual(['entrega às 10h'])
+    const noon = save('entrega ao meio-dia', ten)
+    memory.undo(noon)
+    memory.undo(ten) // now nothing else stands in its place
+    expect(active()).toEqual(['entrega às 9h'])
+  })
+
+  it('nor when what stands is an update of that other one, or its own words were forgotten since', () => {
+    const nine = save('entrega às 9h')
+    const ten = save('entrega às 10h', nine, { memory: 'approve' })
+    const eleven = save('entrega às 11h', nine, { memory: 'approve' })
+    memory.decide(ten, true)
+    memory.decide(eleven, true)
+    save('entrega ao meio-dia', ten)
+    memory.undo(eleven)
+    expect(active()).toEqual(['entrega ao meio-dia'])
+
+    const tabs = save('prefere tabs')
+    const spaces = save('prefere espaços', tabs)
+    memory.forget(save('prefere tabs'))
+    memory.undo(spaces)
+    expect(active()).toEqual(['entrega ao meio-dia'])
+  })
+
+  it('a suggestion waiting to replace it replaces the one that came back', () => {
+    const nine = save('entrega às 9h')
+    const eleven = save('entrega às 11h', nine)
+    const noon = save('entrega ao meio-dia', eleven, { memory: 'approve' })
+    memory.undo(eleven)
+    expect(active()).toEqual(['entrega às 9h'])
+    memory.decide(noon, true)
+    expect(active()).toEqual(['entrega ao meio-dia'])
+  })
+
+  it('changes nothing when a write fails', () => {
+    const nine = save('entrega às 9h')
+    const eleven = save('entrega às 11h', nine)
+    const before = db.memories()
+    vi.spyOn(db, 'saveMemory').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    expect(() => memory.undo(eleven)).toThrow('disk full')
+    expect(db.memories()).toEqual(before)
+  })
+})
+
 describe('extraction', () => {
   function chat(): void {
     put('c1', { kind: 'agent', id: 'a1' }, 'eu prefiro tabs, aliás')

@@ -16,7 +16,7 @@ import { DelegationActions } from '../DelegationActions'
 import { describeRoutine } from '../Routines'
 import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, verbOf } from './what'
 import { ownClick } from '../../repeat-click'
-import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
+import { agentById, browserProfiles, canDecide, decideApproval, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoMemory, undoProposal, useStore, type State } from '../../store'
 import { LeveConnect } from './Connect'
 import { ServiceRequestCard } from '../ConnectorStore'
 import { serviceAsked } from '../../../../shared/types'
@@ -286,7 +286,7 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
       ...(p.undo && Date.now() < p.undo.until ? { undo: () => void undoProposal(message.id, index) } : {})
     })),
     ...routines.map((r) => ({ key: r.id, icon: 'clock' as const, text: L('ui.leve.message.capitalFirstline', { capital: capital(describeRoutine(r)), firstLine: firstLine(r.prompt, 80) || r.name }), undo: () => removeRoutine(r.id), open: () => navigate({ kind: 'feito', tab: 'rotinas' }) })),
-    ...memories.map((m) => ({ key: m.id, icon: 'doc' as const, text: L('ui.leve.message.notedText', { text: m.text }), undo: () => forgetMemory(m.id) }))
+    ...memories.map((m) => ({ key: m.id, icon: 'doc' as const, text: L('ui.leve.message.notedText', { text: m.text }), undo: () => undoMemory(m.id) }))
   ]
   if (!items.length) return null
   return (

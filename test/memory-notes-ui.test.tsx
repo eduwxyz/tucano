@@ -17,13 +17,13 @@ vi.mock('../src/renderer/src/store', async (original) => {
   return {
     ...real,
     useStore: <T,>(select: (s: unknown) => T): T => select({ ...real.getState(), memories, routines }),
-    forgetMemory: vi.fn(),
+    undoMemory: vi.fn(),
     decideMemory: vi.fn(),
     removeRoutine: vi.fn(),
     navigate: vi.fn()
   }
 })
-const { decideMemory, forgetMemory, navigate, removeRoutine } = await import('../src/renderer/src/store')
+const { decideMemory, navigate, removeRoutine, undoMemory } = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
 const { MemoryNotes, RoutineNotes, escTakenAbove } = await import('../src/renderer/src/components/Conversation')
 
@@ -80,7 +80,7 @@ describe('memories kept in a reply', () => {
     const undos = [...pop.querySelectorAll('button')].filter((b) => b.textContent === 'Desfazer')
     expect(undos).toHaveLength(2)
     await click(undos[1]!)
-    expect(forgetMemory).toHaveBeenCalledWith('m2')
+    expect(undoMemory).toHaveBeenCalledWith('m2')
   })
 
   it('a forgotten or updated one shows struck, with no undo', async () => {
@@ -91,6 +91,13 @@ describe('memories kept in a reply', () => {
     expect(document.querySelector('.note-pop__item--archived')?.textContent).toContain('Depois atualizada')
     expect(document.querySelector('.note-pop__item--forgotten')).not.toBeNull()
     expect(text()).not.toContain('Desfazer')
+  })
+
+  it('a forgotten one that had replaced another says the older one did not come back', async () => {
+    memories = [{ ...memory('m1', 'Entrega às 11h', 'forgotten'), replaces: 'm0' }]
+    await show(<MemoryNotes ids={['m1']} />)
+    await click(pill())
+    expect(document.querySelector('.note-pop__item--forgotten')?.textContent).toContain('A que ela substituiu não voltou')
   })
 
   it('when every one was forgotten, the pill says that', async () => {

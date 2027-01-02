@@ -1662,6 +1662,7 @@ export const editMemory = (id: string, text: string): void => void fire(memoryFa
 export const confirmMemory = (id: string): void => void fire(memoryFailed(), 'confirmMemory', { id })
 export const decideMemory = (id: string, accept: boolean): void => void fire(memoryFailed(), 'decideMemory', { id, accept })
 export const forgetMemory = (id: string, reason?: string): void => void fire(L('ui.store.iCouldntForgetTheMemory'), 'forgetMemory', { id, reason })
+export const undoMemory = (id: string): void => void fire(L('ui.docs.docArrivals.iCouldntUndoIt'), 'undoMemory', { id })
 export const purgeMemory = (id: string): void => void fire(L('ui.store.iCouldntDeleteTheMemory'), 'purgeMemory', { id })
 export const editSummary = (conversationId: string, text: string): void => void fire(L('ui.store.iCouldntSaveTheSummary'), 'editSummary', { conversationId, text })
 export const summarizeNow = (conversationId: string): void => void fire(L('ui.store.iCouldntSummarizeTheConversation'), 'summarizeNow', { conversationId })

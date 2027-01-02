@@ -9,7 +9,7 @@ O texto em **Configurações › Você** › **O que eles precisam saber** é ou
 
 ## Como entram
 1. Você ensina: em **Memória** (Memory), no campo **Ensinar algo sobre você**, escreva e Enter guarda.
-2. Um agente guarda durante a conversa, conforme o modo dele (**Memórias**, na página do agente): **Grava sozinho** (guarda e avisa com **Guardou na memória** sob a mensagem; clique pra ler o texto e usar **Desfazer**), **Pede aprovação** (espera você guardar) ou **Só lê** (usa as memórias, mas não guarda novas).
+2. Um agente guarda durante a conversa, conforme o modo dele (**Memórias**, na página do agente): **Grava sozinho** (guarda e avisa com **Guardou na memória** sob a mensagem; clique pra ler o texto e usar **Desfazer**; se ela tinha tomado o lugar de outra, a de antes volta), **Pede aprovação** (espera você guardar) ou **Só lê** (usa as memórias, mas não guarda novas).
 3. O modelo da memória aprende das conversas. Em **Configurações › Avançado**, **O que ele aprende sobre você**: **Pede antes**, **Guarda sozinho** ou **Nada**. Só conta o que você disse, nunca o que um agente supôs.
 
 ## A tela Memória

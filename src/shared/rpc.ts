@@ -198,6 +198,7 @@ export interface Api {
   confirmMemory(p: { id: string }): void // "still valid"
   decideMemory(p: { id: string; accept: boolean }): void // a pending one
   forgetMemory(p: { id: string; reason?: string }): void
+  undoMemory(p: { id: string }): void // one an agent saved: what it replaced stands again
   purgeMemory(p: { id: string }): void // removes even the record that it was forgotten
   editSummary(p: { conversationId: string; text: string }): void
   summarizeNow(p: { conversationId: string }): void

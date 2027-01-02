@@ -771,6 +771,32 @@ export class Memories {
     if (m && m.state !== 'forgotten') this.save({ ...m, state: 'forgotten', reason })
   }
 
+  // Takes back one save, not the subject: what it took the place of stands again, and the save leaves no
+  // record, so it can be learned later. With nothing to bring back, it is forgotten.
+  undo(id: string): void {
+    const { db, emit } = this.deps
+    const m = db.memory(id)
+    if (m?.state !== 'active') return
+    const old = m.replaces ? db.memory(m.replaces) : undefined
+    const others = db.memories({ scope: m.scope }).filter((x) => x.id !== id)
+    if (old?.state !== 'archived') return this.forget(id)
+    // Two suggestions accepted for the same memory: the other one, or what came after it, still stands in its place.
+    const after = (x: Memory): boolean => x.replaces === old.id || others.some((y) => y.id === x.replaces && after(y))
+    // The same words kept or forgotten since: forgotten is forgotten, and kept twice is once too many.
+    const again = (x: Memory): boolean => (x.state === 'active' || x.state === 'forgotten') && normalize(x.text) === normalize(old.text) && (!!scopePerson(old.scope) || x.privateTo === old.privateTo)
+    if (others.some((x) => (x.state === 'active' && after(x)) || again(x))) return this.forget(id)
+    // A suggestion waiting to replace this one now replaces what came back: accepted, they would both stand.
+    const waiting = others.filter((x) => x.state === 'pending' && x.replaces === id).map((x) => ({ ...x, replaces: old.id }))
+    const changed: Memory[] = [{ ...old, state: 'active' }, ...waiting]
+    db.tx(() => {
+      db.deleteMemory(id)
+      for (const x of changed) db.saveMemory(x)
+    })
+    const whose = m.privateTo ?? scopePerson(m.scope)
+    emit({ type: 'memory_removed', id, ...(whose ? { for: whose } : {}) })
+    for (const x of changed) emit({ type: 'memory', memory: x })
+  }
+
   purge(id: string): void {
     if (this.deps.db.memory(id)?.state === 'forgotten') this.remove(id)
   }

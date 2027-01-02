@@ -3289,7 +3289,7 @@ export class Db {
       .prepare(
         `INSERT INTO memories (id, scope, text, state, origin, agent_id, conversation_id, message_ids, replaces, reason, private_to, created_at, confirmed_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET text = excluded.text, state = excluded.state, reason = excluded.reason, private_to = excluded.private_to, confirmed_at = excluded.confirmed_at`
+         ON CONFLICT (id) DO UPDATE SET text = excluded.text, state = excluded.state, replaces = excluded.replaces, reason = excluded.reason, private_to = excluded.private_to, confirmed_at = excluded.confirmed_at`
       )
       .run(m.id, this.scopeOf(m.scope), m.text, m.state, m.origin, m.agentId ?? null, m.conversationId ?? null, JSON.stringify(m.messageIds), m.replaces ?? null, m.reason ?? null, m.privateTo ?? null, m.createdAt, m.confirmedAt)
   }

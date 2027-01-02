@@ -123,6 +123,19 @@ describe('G. every event reaches only who may see what it is about', () => {
     expect(people.eventFor(removed, ana)).toMatchObject({ type: 'memory_removed', id: m.id })
   })
 
+  it('nor is one undone, or the one that came back in its place', () => {
+    const { db, people, bruno, ana } = twoPeople()
+    const events: CoreEvent[] = []
+    const memory = new Memories({ db, engines: {} as never, settings: async () => ({}) as Settings, emit: (e) => void events.push(e), workDir: '' })
+    const save = (text: string, replaces?: string): string => memory.remember(db.agent('a1')!, db.conversation('dm-ana')!, { text, about: 'user', replaces }).memory!.id
+    const friday = save('tem consulta médica sexta')
+    const monday = save('tem consulta médica segunda', friday)
+    events.length = 0
+    memory.undo(monday)
+    expect(events.map((e) => people.eventFor(e, ana))).toMatchObject([{ type: 'memory_removed', id: monday }, { type: 'memory', memory: { id: friday, state: 'active' } }])
+    expect(events.map((e) => people.eventFor(e, bruno))).toEqual([undefined, undefined])
+  })
+
   it('each kind of event, for someone outside what it is about (the list is every CoreEvent there is)', () => {
     const { db, people, bruno, ana } = twoPeople()
     db.saveMessage({ id: 'm-dm', conversationId: 'dm-ana', author: { kind: 'person', id: ana.id }, text: 'segredo', at: 1 })

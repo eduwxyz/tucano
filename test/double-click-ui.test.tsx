@@ -383,6 +383,10 @@ const answers: Record<string, (params: any) => unknown> = {
     told('forgetMemory', id)
     forget(id)
   },
+  undoMemory: ({ id }) => {
+    told('undoMemory', id)
+    forget(id)
+  },
   purgeMemory: ({ id }) => {
     told('purgeMemory', id)
     forget(id)
@@ -772,6 +776,14 @@ const completo: List[] = [
     says: ['decideMemory', false],
     waits: { memories: IDS.map((id) => memory(id)) },
     what: 'Discarding a memory from a reply'
+  },
+  {
+    answer: () => L('ui.conversation.undo'),
+    first: () => L('ui.conversation.keptNMemories', { n: 2 }),
+    page: <MemoryNotes ids={[...IDS]} />,
+    says: ['undoMemory'],
+    waits: { memories: IDS.map((id) => memory(id, { replaces: `before-${id}`, state: 'active' })) },
+    what: 'Undoing a memory from a reply'
   },
   {
     answer: () => L('ui.skills.skillProposal.approve'),

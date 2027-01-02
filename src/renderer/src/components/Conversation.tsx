@@ -69,7 +69,6 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   editSummary,
   editThreadSummary,
   ENGINES,
-  forgetMemory,
   modelById,
   navigate,
   openExternal,
@@ -121,6 +120,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   personById,
   mentionsOnly,
   teamMode,
+  undoMemory,
   useWholeSteps,
   type Person,
   type State
@@ -2702,11 +2702,11 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
             <div key={m.id} className={`note-pop__item note-pop__item--${m.state}`}>
               <p className="note-pop__text">{m.text}</p>
               {m.state === 'active' ? (
-                <button className="link" onClick={() => forgetMemory(m.id)}>
+                <button className="link" onClick={ownClick(() => undoMemory(m.id))}>
                   {L('ui.conversation.undo')}
                 </button>
               ) : (
-                <span className="muted small">{m.state === 'archived' ? L('ui.conversation.laterUpdated') : L('ui.conversation.forgotten')}</span>
+                <span className="muted small">{m.state === 'archived' ? L('ui.conversation.laterUpdated') : m.replaces ? L('ui.conversation.forgottenOlderNotBack') : L('ui.conversation.forgotten')}</span>
               )}
             </div>
           ))}
