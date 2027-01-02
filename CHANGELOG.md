@@ -176,6 +176,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** o 1Password Environments entra na loja de conectores, em Desenvolvimento: o agente vê os nomes dos segredos dos seus Environments, sem nunca ver os valores. Precisa do app do 1Password no computador que roda o conector; escritas e montagens locais de .env começam desligadas.
 > - **Novo:** arquive várias skills de uma vez, em Conhecimento › Skills: marque as que não quer mais e confirme uma vez só. Dá pra reativar cada uma depois.
 > - **Novo:** o Monid entra na loja de conectores, em Pesquisa: dados e endpoints de pesquisa do TikTok, YouTube e Reddit. Ele é um gateway pago: algumas consultas gastam saldo da sua carteira pré-paga no Monid, e o aviso aparece antes de conectar.
+> - **Novo:** o Roam Virtual Office entra na loja de conectores, em Projetos e tarefas: conversas, reuniões, transcrições, gravações e calendário do seu escritório virtual, com o login do próprio Roam no navegador.
 > - **Melhorado:** quando você escreve no meio de um trabalho, na conversa direta com o agente, a resposta já sabe o que está em andamento. Se a mensagem é sobre aquele trabalho, ela chega até ele. Se é outro assunto, ele responde ao lado, sem parar o trabalho.
 > - **Melhorado:** um agente num endpoint próprio, com muitos conectores, não manda mais todas as ferramentas em cada chamada ao modelo. As que ele não usou nos últimos dias ficam atrás de uma busca: cada chamada fica bem menor, e a primeira vez que ele usa uma delas numa resposta custa uma chamada a mais.
 > - **Melhorado:** quem ligou "Ajudar a melhorar o Tucano" passa a mandar também o uso das telas novas: se o cartão do trabalho foi aberto, quais botões dele e quantos pedidos de mudança saíram, sempre em números. O que está escrito, os nomes dos arquivos e o código nunca vão.
@@ -200,6 +201,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **1Password Environments in the connector store.** Runs the 1Password desktop app's MCP server on the machine running the connector, in Development. The agent can list Environments and secret names (never values) after authorizing in 1Password; writes and local .env mounts start off until turned on.
 - **Archive several skills at once.** In Knowledge › Skills, an owner or admin ticks the ones to go, or all of them and unticks the ones to keep, and confirms once. Any that was refused stays ticked, and each can be brought back from Archived.
 - **Monid in the connector store.** TikTok, YouTube and Reddit data and research endpoints, in Research. It signs in through the browser with OAuth. Monid is a paid gateway: some queries cost money from your prepaid Monid wallet, and the store says so before connecting.
+- **Roam Virtual Office in the connector store.** Chat, meetings, transcripts, recordings, and calendar from your virtual office, with Roam's own sign-in in the browser.
 
 ### Changed
 

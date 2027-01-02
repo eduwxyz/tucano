@@ -24,7 +24,7 @@ const light = (hex: string): boolean => {
 }
 
 // Brands without a mark in Simple Icons, or with only a wordmark: their initial, on their color.
-const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', monid: '0016D7', '1password': '0572EC', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01' }
+const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', monid: '0016D7', '1password': '0572EC', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01', roam: '1C1C21' }
 
 // The mark in its own colors on a white tile, the same in every theme, as a phone shows an app. A brand with no mark
 // of its own here keeps its initial on its color.

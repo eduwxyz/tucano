@@ -236,6 +236,10 @@ export const CATALOG: CatalogEntry[] = [
   e('todoist', 'Todoist', 'https://ai.todoist.net/mcp', 'work', 'shared.connectorCatalog.about.todoist'),
   e('ticktick', 'TickTick', 'https://mcp.ticktick.com', 'work', 'shared.connectorCatalog.about.ticktick'),
   e('granola', 'Granola', 'https://mcp.granola.ai/mcp', 'work', 'shared.connectorCatalog.about.granola'),
+  e('roam', 'Roam Virtual Office', 'https://api.ro.am/mcp', 'work', 'shared.connectorCatalog.about.roam', 'oauth', {
+    note: () => L('shared.connectorCatalog.roamAdminMayNeedToApprove'),
+    scope: 'person'
+  }),
 
   e('posthog', 'PostHog', 'https://mcp.posthog.com/mcp', 'business', 'shared.connectorCatalog.about.posthog'),
   e('stripe', 'Stripe', 'https://mcp.stripe.com', 'business', 'shared.connectorCatalog.about.stripe'),
