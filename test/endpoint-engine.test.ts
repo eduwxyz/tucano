@@ -117,6 +117,31 @@ describe('an agent on an endpoint, with no harness', () => {
     expect(p.sent[0]!.headers['authorization']).toBeUndefined()
   })
 
+  // Gemini 3 and later sign each step's first call and answer 400 when it comes back unsigned.
+  const signed = { google: { thought_signature: 'c2lnbmVk' } }
+  type Sent = { tool_calls?: { extra_content?: unknown }[] }
+  const strict = (body: { messages: unknown[] }): Reply => {
+    const back = (body.messages as Sent[]).filter((m) => m.tool_calls)
+    return back.every((m) => JSON.stringify(m.tool_calls![0]!.extra_content) === JSON.stringify(signed)) ? words('Feito.') : { status: 400, error: 'Function call is missing a thought_signature in functionCall parts.' }
+  }
+  const whole = (calls: object[]): Reply => ({ chunks: [{ choices: [{ message: { content: null, tool_calls: calls } }] }] })
+  const asks = (id: string, extra?: object): object => ({ id, type: 'function', function: { name: 'no_such_tool', arguments: '{}' }, ...extra })
+  it.each<[string, Reply]>([
+    ['streamed', { chunks: [{ choices: [{ delta: { tool_calls: [{ index: 0, ...asks('c1', { extra_content: signed }) }, { index: 1, ...asks('c2') }] } }] }] }],
+    ['streamed in a piece of its own', { chunks: [{ choices: [{ delta: { tool_calls: [{ index: 0, ...asks('c1') }, { index: 1, ...asks('c2') }] } }] }, { choices: [{ delta: { tool_calls: [{ index: 0, extra_content: signed }] } }] }] }],
+    ['not streamed', whole([asks('c1', { extra_content: signed }), asks('c2')])]
+  ])("sends Gemini's signature back with the call it came on, %s", async (_how, first) => {
+    db.saveAgent(agent('lia'))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    const p = provider([() => first, strict])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply()).toMatchObject({ text: 'Feito.', run: { status: 'done' } })
+    // Only on the call that had it: a server that knows nothing of the field never gets one.
+    expect(p.sent[1]!.body.messages.find((m) => m.tool_calls)!.tool_calls![1]).not.toHaveProperty('extra_content')
+  })
+
   it('puts no cap on the model calls: past 60 it goes on until it answers in words', async () => {
     db.saveAgent(agent('lia'))
     db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
