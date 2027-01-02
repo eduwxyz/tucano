@@ -90,7 +90,11 @@ const searchFunctions = (): FunctionDef[] => [
   }
 ]
 
-type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } }
+// extra_content is what a provider hangs on a call beyond OpenAI's format. Gemini puts its thought
+// signature there (google.thought_signature) and, from Gemini 3 on, answers 400 to a call that comes
+// back without it. It goes back as it came, and only when it came: other servers never see the field.
+type Extra = Record<string, unknown>
+type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string }; extra_content?: Extra }
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 type ChatMessage =
   | { role: 'system'; content: string }
@@ -98,7 +102,7 @@ type ChatMessage =
   | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
   | { role: 'tool'; tool_call_id: string; content: string }
 type Chunk = {
-  choices?: { delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] }; message?: { content?: string | null; tool_calls?: ToolCall[] }; finish_reason?: string | null }[]
+  choices?: { delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string }; extra_content?: Extra }[] }; message?: { content?: string | null; tool_calls?: ToolCall[] }; finish_reason?: string | null }[]
   usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cost?: number }
   error?: { message?: string }
 }
@@ -296,7 +300,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
           }
           // One answer: its words as they come, and the tool calls it builds piece by piece.
           let said = ''
-          const calls: { id: string; name: string; args: string }[] = []
+          const calls: { id: string; name: string; args: string; extra?: Extra }[] = []
           // The call's usage is the last one it sent: most servers send it once, at the end, but some (vLLM
           // with continuous usage stats) repeat the running totals on every chunk, and adding those up
           // counted a short answer as millions of tokens.
@@ -315,7 +319,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
                 said += whole.content
                 yield { type: 'text', delta: whole.content }
               }
-              for (const tc of whole.tool_calls ?? []) calls.push({ id: tc.id, name: tc.function.name, args: tc.function.arguments ?? '' })
+              for (const tc of whole.tool_calls ?? []) calls.push({ id: tc.id, name: tc.function.name, args: tc.function.arguments ?? '', extra: tc.extra_content })
               continue
             }
             const delta = choice?.delta
@@ -329,6 +333,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
               if (tc.id) call.id = tc.id
               if (tc.function?.name) call.name += tc.function.name
               if (tc.function?.arguments) call.args += tc.function.arguments
+              if (tc.extra_content) call.extra = { ...call.extra, ...tc.extra_content }
             }
           }
           if (spent) {
@@ -344,7 +349,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
           }
           // The tools it asked for, each through the gateway, and their results back to it.
           asked.forEach((c, i) => (c.id ||= `call_${step}_${i}`))
-          messages.push({ role: 'assistant', content: said || null, tool_calls: asked.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) })
+          messages.push({ role: 'assistant', content: said || null, tool_calls: asked.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' }, ...(c.extra ? { extra_content: c.extra } : {}) })) })
           for (const call of asked) {
             if (turn.signal.aborted) return
             let out: string

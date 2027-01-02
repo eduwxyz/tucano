@@ -6,10 +6,17 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 > **Em português:**
 > - **Melhorado:** o texto que você digitou e não enviou agora continua no campo depois de fechar ou recarregar o Tucano. Imagens e arquivos anexados ainda precisam ser anexados de novo.
+> - **Corrigido:** um agente com um modelo Gemini ligado por Endpoint não falha mais com o erro 400 ao usar uma ferramenta.
+> - **Melhorado:** quando você pede um formato exato (só uma letra, um número, um JSON), o agente é orientado a mandar só isso.
 
 ### Changed
 
 - **Unsent text survives closing the app.** What you typed in a conversation or thread and didn't send is kept on your computer and is back in the field after a restart or a reload. Attached pictures and files still have to be added again.
+- **An exact format asked for comes first.** Agents are told to send just the letter, the number or the JSON you asked for, with no sentence around it.
+
+### Fixed
+
+- **Gemini on an Endpoint can use tools.** Gemini 3 and later refused the call after a tool with an error 400, because the signature they send with it wasn't sent back.
 
 ## [0.9.6] - 2027-01-01
 
