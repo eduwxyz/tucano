@@ -16,7 +16,7 @@ import { DocResults } from './DocResults'
 import { DocView } from './DocView'
 import { DocsError, DocsLoading, FolderPicker, NameDialog, Sending, menuAt } from './doc-ui'
 import { ACCEPT, useDocUpload, useInboxUpload } from './upload'
-import { childFolders, countIn, folderColor, liveDocs, pathText, useAccessWords, useDocs, type AccessWords } from './useDocs'
+import { childFolders, countIn, folderColor, liveDocs, newTurn, pathText, useAccessWords, useDocs, type AccessWords } from './useDocs'
 
 type Upload = ReturnType<typeof useDocUpload>
 
@@ -73,7 +73,7 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
     }
   }
   const actions = admin ? (
-    <button className="btn btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.documents.newFolder'), icon: 'folder', onClick: () => setNaming(true) }, { label: L('ui.docs.documents.sendAFile'), icon: 'clip', onClick: choose }]))}>
+    <button className="btn btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.documents.newFolder'), icon: 'folder', onClick: () => (newTurn(), setNaming(true)) }, { label: L('ui.docs.documents.sendAFile'), icon: 'clip', onClick: choose }]))}>
       <Icon name="plus" size={14} /> {L('ui.docs.documents.new')}
     </button>
   ) : (
@@ -142,7 +142,7 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
         </div>
       )}
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
-      <input ref={input} type="file" multiple hidden accept={ACCEPT} onChange={(e) => (setPicked([...(e.target.files ?? [])]), (e.target.value = ''))} />
+      <input ref={input} type="file" multiple hidden accept={ACCEPT} onClick={() => void newTurn()} onChange={(e) => (newTurn(), setPicked([...(e.target.files ?? [])]), (e.target.value = ''))} />
       {naming && <NameDialog title={L('ui.docs.documents.newFolder')} label={L('ui.docs.documents.folderName')} confirm={L('ui.docs.documents.createFolder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
       {picked && picked.length > 0 && (
         <FolderPicker

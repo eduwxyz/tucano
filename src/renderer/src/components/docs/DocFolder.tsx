@@ -1,11 +1,11 @@
 // One folder: where it is, who sees it, what it is for (its rule), the folders in it and the files.
 // Drop files anywhere on it to keep them here.
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { approvalNeeded, effectiveAccess } from '../../../../shared/doc-access'
 import type { DocFolder, DocsTree } from '../../../../shared/docs'
 import { call } from '../../rpc'
-import { amAdmin, navigate, toast, useStore } from '../../store'
+import { amAdmin, getState, navigate, toast, useStore } from '../../store'
 import { message } from '../Invite'
 import { confirmDialog, ContextMenu, type MenuItem, type MenuState } from '../Dialogs'
 import { Modal } from '../Modal'
@@ -17,7 +17,12 @@ import { DocResults } from './DocResults'
 import { DocTrash } from './DocTrash'
 import { DocRow, NameDialog, Sending, menuAt } from './doc-ui'
 import { ACCEPT, type useDocUpload } from './upload'
-import { childFolders, countIn, docsIn, folderColor, mayEdit, trail, type AccessWords } from './useDocs'
+import { childFolders, countIn, docsIn, folderColor, folderOf, mayEdit, newTurn, trail, treeNow, type AccessWords } from './useDocs'
+
+const isHere = (folderId: string): boolean => {
+  const { view } = getState()
+  return view?.kind === 'documents' && view.folder === folderId
+}
 
 export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree; folder: DocFolder; words: AccessWords; upload: ReturnType<typeof useDocUpload> }): ReactNode {
   const admin = useStore(amAdmin)
@@ -25,18 +30,21 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
   const [menu, setMenu] = useState<MenuState>(null)
   const [naming, setNaming] = useState(false)
   const [access, setAccess] = useState(false)
-  const [renaming, setRenaming] = useState(false)
+  // The name it has as the window to change it opens.
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [dropping, setDropping] = useState(0)
   const [query, setQuery] = useState('')
   const asking = useAsk({ folderId: folder.id })
   const input = useRef<HTMLInputElement>(null)
-  const actions = useDocActions()
   const subs = childFolders(tree, folder.id)
   const files = docsIn(tree, folder.id)
   const color = folderColor(tree, folder.id)
   const asks = approvalNeeded(tree.folders, folder.id)
   const search = query.trim()
+  const actions = useDocActions(undefined, search)
   const path = trail(tree, folder.id)
+  // What waits for this folder doesn't come up on another page.
+  useLayoutEffect(() => () => void newTurn(), [])
 
   const keep = (list: File[]): void => {
     if (!may) return toast(L('ui.docs.docFolder.youCanOnlyReadThisFolder'))
@@ -56,42 +64,90 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
   }
   // Only a folder the person can change and that isn't a personal root gets the menu.
   const canMenu = may && !(folder.privateTo && !folder.parentId)
-  const removeFolder = async (): Promise<void> => {
-    if (files.length || subs.length) return toast(L('ui.docs.docFolder.emptyTheFolderBeforeDeleting'))
-    if (!(await confirmDialog({ title: L('ui.docs.docFolder.deleteTheFolderName', { name: folder.name }), confirm: L('ui.docs.docFolder.deleteFolder'), danger: true }))) return
+  // The open menu keeps its items from when it opened, and someone else may have renamed, filled, emptied, moved or
+  // deleted the folder since: what is picked there goes by the last answer, or by the one on its way.
+  // Undefined: there is nothing to do anymore. The folder is gone, which its own page says by itself, or the person can
+  // only read it.
+  const folderNow = async (isTurn = (): boolean => true): Promise<{ now: DocFolder; latest: DocsTree } | undefined> => {
+    const latest = await treeNow()
+    const now = folderOf(latest, folder.id)
+    if (now && !mayEdit(latest, now.id)) {
+      if (isTurn()) toast(L('ui.docs.docFolder.youCanOnlyReadThisFolder'))
+      return undefined
+    }
+    if (!now && isTurn() && !isHere(folder.id)) toast(L('ui.docs.documents.thatFileOrFolderIsntHere'))
+    return now && { now, latest }
+  }
+  // The same for what opens a window, in its turn.
+  const folderToOpen = async (): ReturnType<typeof folderNow> => {
+    const isTurn = newTurn()
+    const there = await folderNow(isTurn)
+    return isTurn() ? there : undefined
+  }
+  const renameFolder = async (): Promise<void> => {
     try {
-      await call('docFolderRemove', { id: folder.id })
+      const there = await folderToOpen()
+      if (there) setRenaming(there.now.name)
+    } catch (e) {
+      toast(`${L('ui.docs.docUi.iCouldntOpenYourDocuments')} ${message(e)}`.trim())
+    }
+  }
+  const removeFolder = async (): Promise<void> => {
+    try {
+      const there = await folderToOpen()
+      if (!there) return
+      const { now, latest } = there
+      if (docsIn(latest, now.id).length || childFolders(latest, now.id).length) {
+        toast(L('ui.docs.docFolder.emptyTheFolderBeforeDeleting'))
+        return
+      }
+      if (!(await confirmDialog({ title: L('ui.docs.docFolder.deleteTheFolderName', { name: now.name }), confirm: L('ui.docs.docFolder.deleteFolder'), danger: true }))) {
+        return
+      }
+      await call('docFolderRemove', { id: now.id })
       toast(L('ui.docs.docFolder.folderDeleted'))
-      navigate(folder.parentId ? { kind: 'documents', folder: folder.parentId } : { kind: 'documents' })
+      navigate(now.parentId ? { kind: 'documents', folder: now.parentId } : { kind: 'documents' })
     } catch (e) {
       toast(`${L('ui.docs.docFolder.iCouldntDeleteTheFolder')} ${message(e)}`.trim())
     }
   }
   // Owner and admins: a folder asks for approval of what the agents keep in it. When a folder above already asks,
   // this one follows it (even if it is set here too), so there is nothing to switch here.
-  const fromAbove = (): boolean => {
+  const fromAbove = (now: DocsTree): boolean => {
     const seen = new Set<string>()
-    for (let id: string | null = folder.parentId; id && !seen.has(id); ) {
+    for (let id = folderOf(now, folder.id)?.parentId ?? null; id && !seen.has(id); ) {
       seen.add(id)
-      const f = tree.folders.find((x) => x.id === id)
+      const f = now.folders.find((x) => x.id === id)
       if (!f || f.privateTo) return false
       if (f.needsApproval) return true
       id = f.parentId
     }
     return false
   }
+  const switchApproval = async (on: boolean): Promise<void> => {
+    try {
+      const there = await folderNow()
+      if (!there) return
+      const { now, latest } = there
+      const above = fromAbove(latest)
+      await call('docFolderSave', { id: now.id, parentId: now.parentId, name: now.name, rule: now.rule, needsApproval: on })
+      // A folder above began to ask while the menu was open: it is still asked here, and the page says where from.
+      if (!on && above) {
+        return
+      }
+      toast(on ? L('ui.docs.docFolder.doneWhatAgentsSaveHereNow') : L('ui.docs.docFolder.doneWhatAgentsSaveHereNo'))
+    } catch (e) {
+      toast(`${L('ui.docs.docFolder.iCouldntChangeThat')} ${message(e)}`.trim())
+    }
+  }
   const approvalItem = (): MenuItem[] => {
-    if (!admin || folder.privateTo || fromAbove()) return []
+    if (!admin || folder.privateTo || fromAbove(tree)) return []
     const on = folder.needsApproval
     return [
       {
         label: on ? L('ui.docs.docFolder.stopAskingForApproval') : L('ui.docs.docFolder.askForApprovalInThisFolder'),
         icon: 'check' as const,
-        onClick: () =>
-          void call('docFolderSave', { id: folder.id, parentId: folder.parentId, name: folder.name, rule: folder.rule, needsApproval: !on }).then(
-            () => toast(on ? L('ui.docs.docFolder.doneWhatAgentsSaveHereNo') : L('ui.docs.docFolder.doneWhatAgentsSaveHereNow')),
-            (e: unknown) => toast(`${L('ui.docs.docFolder.iCouldntChangeThat')} ${message(e)}`.trim())
-          )
+        onClick: () => { void switchApproval(!on) }
       }
     ]
   }
@@ -120,18 +176,18 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
             <Icon name={folder.privateTo ? 'lock' : 'folder'} size={18} />
           </span>
           <h3>{folder.name}</h3>
-          <button className="btn btn--sm btn--ghost" onClick={() => setAccess(true)} title={L('ui.docs.docFolder.whoSeesThisFolder')}>
+          <button className="btn btn--sm btn--ghost" onClick={() => (newTurn(), setAccess(true))} title={L('ui.docs.docFolder.whoSeesThisFolder')}>
             <Icon name="lock" size={13} /> {words.short(folder.id)}
           </button>
           {may ? (
-            <button className="btn btn--sm btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.docFolder.newFolderInHere'), icon: 'folder' as const, onClick: () => setNaming(true) }, { label: L('ui.docs.docFolder.sendAFile'), icon: 'clip' as const, onClick: () => input.current?.click() }]))}>
+            <button className="btn btn--sm btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.docFolder.newFolderInHere'), icon: 'folder' as const, onClick: () => (newTurn(), setNaming(true)) }, { label: L('ui.docs.docFolder.sendAFile'), icon: 'clip' as const, onClick: () => input.current?.click() }]))}>
               <Icon name="plus" size={13} /> {L('ui.docs.docFolder.new')}
             </button>
           ) : (
             <span className="chip dc-chip">{L('ui.docs.docFolder.readOnly')}</span>
           )}
           {canMenu && (
-            <button className="icon-btn" title={L('ui.docs.docFolder.moreFolderOptions')} aria-label={L('ui.docs.docFolder.moreFolderOptions')} onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.docFolder.renameFolder'), icon: 'edit' as const, onClick: () => setRenaming(true) }, ...approvalItem(), { label: L('ui.docs.docFolder.deleteFolder'), icon: 'trash' as const, danger: true, onClick: () => void removeFolder() }]))}>
+            <button className="icon-btn" title={L('ui.docs.docFolder.moreFolderOptions')} aria-label={L('ui.docs.docFolder.moreFolderOptions')} onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.docFolder.renameFolder'), icon: 'edit' as const, onClick: () => { void renameFolder() } }, ...approvalItem(), { label: L('ui.docs.docFolder.deleteFolder'), icon: 'trash' as const, danger: true, onClick: () => { void removeFolder() } }]))}>
               <Icon name="more" size={16} />
             </button>
           )}
@@ -216,21 +272,24 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
         </div>
       )}
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
-      <input ref={input} type="file" multiple hidden accept={ACCEPT} onChange={(e) => (keep([...(e.target.files ?? [])]), (e.target.value = ''))} />
+      <input ref={input} type="file" multiple hidden accept={ACCEPT} onClick={() => void newTurn()} onChange={(e) => (keep([...(e.target.files ?? [])]), (e.target.value = ''))} />
       {actions.dialogs}
       {naming && <NameDialog title={L('ui.docs.docFolder.newFolderInName', { name: folder.name })} label={L('ui.docs.docFolder.folderName')} confirm={L('ui.docs.docFolder.createFolder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
-      {renaming && (
+      {renaming !== null && (
         <NameDialog
           title={L('ui.docs.docFolder.renameFolder')}
           label={L('ui.docs.docFolder.folderName')}
-          initial={folder.name}
+          initial={renaming}
           confirm={L('ui.docs.docFolder.rename')}
           onSubmit={async (name) => {
+            // Where it is and its rule go with the name, as they are now: older ones would undo what someone else just changed.
+            const now = folderOf(await treeNow(), folder.id)
+            if (!now) throw new Error(L('ui.docs.documents.thatFileOrFolderIsntHere'))
             // No access in the save: the folder keeps who sees it.
-            await call('docFolderSave', { id: folder.id, parentId: folder.parentId, name, rule: folder.rule })
+            await call('docFolderSave', { id: now.id, parentId: now.parentId, name, rule: now.rule })
             toast(L('ui.docs.docFolder.renamed'))
           }}
-          onClose={() => setRenaming(false)}
+          onClose={() => setRenaming(null)}
         />
       )}
       {access && (admin ? <DocAccessDialog folder={folder} tree={tree} onClose={() => setAccess(false)} /> : <AccessInfo folder={folder} words={words} onClose={() => setAccess(false)} />)}

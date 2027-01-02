@@ -8,7 +8,7 @@ import { accessInWords, effectiveAccess, mayApprove } from '../../../../shared/d
 import { headsOf } from '../../../../shared/org'
 import type { Routine } from '../../../../shared/types'
 import { call } from '../../rpc'
-import { personName, useStore, type Agent, type State } from '../../store'
+import { getState, personName, useStore, type Agent, type State } from '../../store'
 import { message } from '../Invite'
 
 // ---------- loading ----------
@@ -26,6 +26,21 @@ const once = <T>(cache: Map<number, Promise<T>>, rev: number, load: () => Promis
   return p
 }
 
+const readTree = async (): Promise<DocsTree> => await call('docs')
+
+// The tree as of the last change heard, for what stays on screen as it was when it opened, such as the items of a menu.
+// When that change was just heard, it waits for the answer with it.
+export const treeNow = async (): Promise<DocsTree> => await once(trees, getState().docsRev, readTree)
+
+// The person's turn to have a window open in Documents. One that waits for `treeNow` comes up only if this still says
+// so by then: not once they asked for another window or left the page.
+let turns = 0
+export const newTurn = (): (() => boolean) => {
+  turns += 1
+  const mine = turns
+  return () => turns === mine
+}
+
 export interface DocsState {
   tree: DocsTree | null // null until the first answer; kept while a newer one comes
   loading: boolean
@@ -41,7 +56,7 @@ export function useDocs(): DocsState {
   useEffect(() => {
     let alive = true
     if (again) trees.clear()
-    once(trees, rev, () => call('docs')).then(
+    once(trees, rev, readTree).then(
       (t) => alive && (setTree(t), setError(null)),
       (e: unknown) => alive && setError(message(e))
     )
