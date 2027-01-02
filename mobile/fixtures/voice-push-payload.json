@@ -1,0 +1,666 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "reply_ready_sanitized_snippet_pt",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-1",
+        "threadId": "thr-1",
+        "agentId": "agent-nina",
+        "agentName": "Nina",
+        "title": "Nina respondeu",
+        "body": "Rascunho do post pronto para revisão.",
+        "tag": "casa"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Nina respondeu",
+        "displayBody": "Rascunho do post pronto para revisão.",
+        "route": "openSpeakReply",
+        "conversationId": "conv-1",
+        "threadId": "thr-1",
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "reply_ready_hidden_pt",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-2",
+        "agentName": "Nina",
+        "title": "Segredo interno",
+        "body": "Contrato confidencial com valor X"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "hidden",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Nova resposta",
+        "route": "openSpeakReply",
+        "conversationId": "conv-2",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "reply_ready_hidden_en",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-2",
+        "agentName": "Nina",
+        "title": "Secret",
+        "body": "Sensitive text"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "hidden",
+        "locale": "en-US"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "New reply",
+        "route": "openSpeakReply",
+        "conversationId": "conv-2",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "reply_ready_sender_only_pt",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-3",
+        "agentName": "Rafa",
+        "title": "Roadmap confidencial",
+        "body": "Não mostrar isso na tela bloqueada"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "senderOnly",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Rafa",
+        "displayBody": "Nova resposta",
+        "route": "openSpeakReply",
+        "conversationId": "conv-3",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "approval_needed_hidden_pt",
+      "payload": {
+        "kind": "approvalNeeded",
+        "conversationId": "conv-fin",
+        "approvalId": "apr-99",
+        "agentName": "Bia",
+        "title": "Pagamento R$ 10.000",
+        "body": "Aprovar transferência",
+        "highRisk": true
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "hidden",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Aprovação necessária",
+        "route": "openApprovalHold",
+        "conversationId": "conv-fin",
+        "threadId": null,
+        "approvalId": "apr-99",
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "approval_needed_sender_only_en",
+      "payload": {
+        "kind": "approvalNeeded",
+        "approvalId": "apr-100",
+        "agentName": "Bia",
+        "body": "Wire transfer"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "senderOnly",
+        "locale": "en-US"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Bia",
+        "displayBody": "Approval needed",
+        "route": "openApprovalHold",
+        "conversationId": null,
+        "threadId": null,
+        "approvalId": "apr-100",
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "approval_needed_no_ids_ignored",
+      "payload": {
+        "kind": "approvalNeeded",
+        "conversationId": "   ",
+        "approvalId": ""
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Aprovação necessária",
+        "route": "ignore",
+        "conversationId": null,
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "foreground_same_conversation_suppressed",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-active",
+        "tag": "casa",
+        "body": "Chegou nova resposta"
+      },
+      "context": {
+        "appInForeground": true,
+        "activeConversationId": "conv-active",
+        "activeServerTag": "casa",
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": false,
+        "suppressedReason": "viewing_conversation",
+        "displayTitle": "Tucano",
+        "displayBody": "Chegou nova resposta",
+        "route": "openSpeakReply",
+        "conversationId": "conv-active",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "foreground_different_conversation_shown",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-other",
+        "tag": "casa",
+        "body": "Mensagem em outra conversa"
+      },
+      "context": {
+        "appInForeground": true,
+        "activeConversationId": "conv-active",
+        "activeServerTag": "casa",
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Mensagem em outra conversa",
+        "route": "openSpeakReply",
+        "conversationId": "conv-other",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "foreground_different_server_tag_shown",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-active",
+        "tag": "escritorio",
+        "body": "Outro servidor"
+      },
+      "context": {
+        "appInForeground": true,
+        "activeConversationId": "conv-active",
+        "activeServerTag": "casa",
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Outro servidor",
+        "route": "openSpeakReply",
+        "conversationId": "conv-active",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "run_progress_silent_live_activity",
+      "payload": {
+        "kind": "runProgress",
+        "conversationId": "conv-run",
+        "agentName": "Tuca",
+        "body": "Passo 2 de 4 em andamento"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": false,
+        "suppressedReason": "live_activity_update",
+        "displayTitle": "Tuca",
+        "displayBody": "Passo 2 de 4 em andamento",
+        "route": "openConversation",
+        "conversationId": "conv-run",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "run_done_routes_speak_reply_en",
+      "payload": {
+        "kind": "runDone",
+        "conversationId": "conv-done",
+        "agentName": "Nina"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "en-US"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Nina",
+        "displayBody": "Task finished",
+        "route": "openSpeakReply",
+        "conversationId": "conv-done",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "run_failed_routes_open_conversation_en",
+      "payload": {
+        "kind": "runFailed",
+        "conversationId": "conv-err",
+        "agentName": "Rafa"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "en-US"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Rafa",
+        "displayBody": "Task failed",
+        "route": "openConversation",
+        "conversationId": "conv-err",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "run_failed_no_conversation_ignored",
+      "payload": {
+        "kind": "runFailed"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "hidden",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Tarefa falhou",
+        "route": "ignore",
+        "conversationId": null,
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "reply_ready_no_conversation_ignored",
+      "payload": {
+        "kind": "replyReady"
+      },
+      "context": {
+        "appInForeground": false,
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Nova resposta",
+        "route": "ignore",
+        "conversationId": null,
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_sk_hyphen_key",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s1",
+        "body": "Chave sk-abcdef1234567890 vazada"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Chave [•••] vazada",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s1",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_sk_live_and_sk_test",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s2",
+        "body": "A sk_live_1234567890 B sk_test_abcdefghij"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "A [•••] B [•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s2",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_github_token",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s3",
+        "body": "GH ghp_1234567890abcdef"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "GH [•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s3",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_google_aiza_key",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s4",
+        "body": "Key AIzaSyABCDEF1234567890"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Key [•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s4",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_slack_xoxb_token",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s5",
+        "body": "Slack xoxb-1234567890-abcdef"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Slack [•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s5",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_tucano_p_key",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s6",
+        "body": "Chave p_abcdefghijklmnopqrst1234"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Chave [•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s6",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_bearer_header",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s7",
+        "body": "Auth Bearer mySecretTokenValue12345"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Auth Bearer [•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s7",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_jwt_token",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s8",
+        "body": "JWT eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.abcdefghijklmno"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "JWT [•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s8",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "redact_kv_password_and_api_key",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-s9",
+        "body": "password=superSecret99 api_key:myLongKey12345"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "password=[•••] api_key:[•••]",
+        "route": "openSpeakReply",
+        "conversationId": "conv-s9",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "strip_bidi_bom_controls_and_collapse_ws",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-bidi",
+        "title": "\ufeff\u202eNina\u0007\n\t respondeu",
+        "body": "Olá\u2066\u200f mundo\r\n   seguro\u2069"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Nina respondeu",
+        "displayBody": "Olá mundo seguro",
+        "route": "openSpeakReply",
+        "conversationId": "conv-bidi",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "truncate_over_140_unicode_scalars",
+      "payload": {
+        "kind": "replyReady",
+        "conversationId": "conv-long",
+        "body": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…",
+        "route": "openSpeakReply",
+        "conversationId": "conv-long",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    },
+    {
+      "id": "lenient_decode_unknown_kind_and_extra_fields",
+      "payload": {
+        "kind": "futureEventKindV9",
+        "conversationId": "conv-future",
+        "body": "Mensagem futura",
+        "extraFutureField": { "nested": true },
+        "sentAtMs": 1700000000000
+      },
+      "context": {
+        "lockscreenPrivacy": "sanitizedSnippet",
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "shouldPresentBanner": true,
+        "suppressedReason": null,
+        "displayTitle": "Tucano",
+        "displayBody": "Mensagem futura",
+        "route": "openSpeakReply",
+        "conversationId": "conv-future",
+        "threadId": null,
+        "approvalId": null,
+        "allowsQuickApproveFromNotification": false
+      }
+    }
+  ]
+}

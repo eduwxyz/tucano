@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "rosterCases": [
+    {
+      "id": "roster_pt_br",
+      "locale": "pt-BR",
+      "expected": [
+        { "id": "demo-nina", "name": "Nina", "role": "Marketing", "accentHex": "#E11D74", "handle": "nina", "isTuca": false },
+        { "id": "demo-rafa", "name": "Rafa", "role": "Produto", "accentHex": "#2563EB", "handle": "rafa", "isTuca": false },
+        { "id": "demo-bia", "name": "Bia", "role": "Financeiro", "accentHex": "#059669", "handle": "bia", "isTuca": false },
+        { "id": "demo-tuca", "name": "Tuca", "role": "Assistente", "accentHex": "#D97706", "handle": "tuca", "isTuca": true }
+      ]
+    },
+    {
+      "id": "roster_en_us",
+      "locale": "en-US",
+      "expected": [
+        { "id": "demo-nina", "name": "Nina", "role": "Marketing", "accentHex": "#E11D74", "handle": "nina", "isTuca": false },
+        { "id": "demo-rafa", "name": "Rafa", "role": "Product", "accentHex": "#2563EB", "handle": "rafa", "isTuca": false },
+        { "id": "demo-bia", "name": "Bia", "role": "Finance", "accentHex": "#059669", "handle": "bia", "isTuca": false },
+        { "id": "demo-tuca", "name": "Tuca", "role": "Assistant", "accentHex": "#D97706", "handle": "tuca", "isTuca": true }
+      ]
+    }
+  ],
+  "stepCases": [
+    {
+      "id": "post_sexta_pt_0_listening",
+      "scenarioId": "postDeSexta",
+      "locale": "pt-BR",
+      "index": 0,
+      "expected": { "currentIndex": 0, "totalSteps": 5, "phase": "listening", "selectedAgentId": "demo-tuca", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "post_sexta_pt_1_matched_nina",
+      "scenarioId": "postDeSexta",
+      "locale": "pt-BR",
+      "index": 1,
+      "expected": { "currentIndex": 1, "totalSteps": 5, "phase": "matched", "selectedAgentId": "demo-nina", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "post_sexta_pt_2_review",
+      "scenarioId": "postDeSexta",
+      "locale": "pt-BR",
+      "index": 2,
+      "expected": { "currentIndex": 2, "totalSteps": 5, "phase": "review", "selectedAgentId": "demo-nina", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "post_sexta_pt_3_sending",
+      "scenarioId": "postDeSexta",
+      "locale": "pt-BR",
+      "index": 3,
+      "expected": { "currentIndex": 3, "totalSteps": 5, "phase": "sending", "selectedAgentId": "demo-nina", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "post_sexta_pt_4_replied",
+      "scenarioId": "postDeSexta",
+      "locale": "pt-BR",
+      "index": 4,
+      "expected": { "currentIndex": 4, "totalSteps": 5, "phase": "replied", "selectedAgentId": "demo-nina", "requiresHoldApproval": false, "isFinished": true, "hasReply": true }
+    },
+    {
+      "id": "post_sexta_en_4_replied",
+      "scenarioId": "postDeSexta",
+      "locale": "en-US",
+      "index": 4,
+      "expected": { "currentIndex": 4, "totalSteps": 5, "phase": "replied", "selectedAgentId": "demo-nina", "requiresHoldApproval": false, "isFinished": true, "hasReply": true }
+    },
+    {
+      "id": "trocar_pt_1_matched_nina",
+      "scenarioId": "trocarDestinatario",
+      "locale": "pt-BR",
+      "index": 1,
+      "expected": { "currentIndex": 1, "totalSteps": 5, "phase": "matched", "selectedAgentId": "demo-nina", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "trocar_pt_2_switched_rafa",
+      "scenarioId": "trocarDestinatario",
+      "locale": "pt-BR",
+      "index": 2,
+      "expected": { "currentIndex": 2, "totalSteps": 5, "phase": "switched", "selectedAgentId": "demo-rafa", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "trocar_pt_4_replied_rafa",
+      "scenarioId": "trocarDestinatario",
+      "locale": "pt-BR",
+      "index": 4,
+      "expected": { "currentIndex": 4, "totalSteps": 5, "phase": "replied", "selectedAgentId": "demo-rafa", "requiresHoldApproval": false, "isFinished": true, "hasReply": true }
+    },
+    {
+      "id": "trocar_en_2_switched_rafa",
+      "scenarioId": "trocarDestinatario",
+      "locale": "en-US",
+      "index": 2,
+      "expected": { "currentIndex": 2, "totalSteps": 5, "phase": "switched", "selectedAgentId": "demo-rafa", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "trocar_en_4_replied_rafa",
+      "scenarioId": "trocarDestinatario",
+      "locale": "en-US",
+      "index": 4,
+      "expected": { "currentIndex": 4, "totalSteps": 5, "phase": "replied", "selectedAgentId": "demo-rafa", "requiresHoldApproval": false, "isFinished": true, "hasReply": true }
+    },
+    {
+      "id": "risco_pt_1_matched_bia",
+      "scenarioId": "aprovacaoAltoRisco",
+      "locale": "pt-BR",
+      "index": 1,
+      "expected": { "currentIndex": 1, "totalSteps": 5, "phase": "matched", "selectedAgentId": "demo-bia", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "risco_pt_3_approval_hold",
+      "scenarioId": "aprovacaoAltoRisco",
+      "locale": "pt-BR",
+      "index": 3,
+      "expected": { "currentIndex": 3, "totalSteps": 5, "phase": "approvalHold", "selectedAgentId": "demo-bia", "requiresHoldApproval": true, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "risco_pt_4_replied",
+      "scenarioId": "aprovacaoAltoRisco",
+      "locale": "pt-BR",
+      "index": 4,
+      "expected": { "currentIndex": 4, "totalSteps": 5, "phase": "replied", "selectedAgentId": "demo-bia", "requiresHoldApproval": false, "isFinished": true, "hasReply": true }
+    },
+    {
+      "id": "risco_en_3_approval_hold",
+      "scenarioId": "aprovacaoAltoRisco",
+      "locale": "en-US",
+      "index": 3,
+      "expected": { "currentIndex": 3, "totalSteps": 5, "phase": "approvalHold", "selectedAgentId": "demo-bia", "requiresHoldApproval": true, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "risco_en_4_replied",
+      "scenarioId": "aprovacaoAltoRisco",
+      "locale": "en-US",
+      "index": 4,
+      "expected": { "currentIndex": 4, "totalSteps": 5, "phase": "replied", "selectedAgentId": "demo-bia", "requiresHoldApproval": false, "isFinished": true, "hasReply": true }
+    },
+    {
+      "id": "clamp_negative_index_to_zero",
+      "scenarioId": "postDeSexta",
+      "locale": "pt-BR",
+      "index": -9,
+      "expected": { "currentIndex": 0, "totalSteps": 5, "phase": "listening", "selectedAgentId": "demo-tuca", "requiresHoldApproval": false, "isFinished": false, "hasReply": false }
+    },
+    {
+      "id": "clamp_overflow_index_to_last",
+      "scenarioId": "aprovacaoAltoRisco",
+      "locale": "en-US",
+      "index": 999,
+      "expected": { "currentIndex": 4, "totalSteps": 5, "phase": "replied", "selectedAgentId": "demo-bia", "requiresHoldApproval": false, "isFinished": true, "hasReply": true }
+    }
+  ]
+}
