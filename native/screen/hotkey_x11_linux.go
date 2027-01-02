@@ -2,9 +2,11 @@
 
 package main
 
-// The X11 hotkey: a passive grab of Space with the modifiers, on its own connection. Held for holdMs
-// it becomes the gesture (hold down, the pointer is grabbed so a left click becomes a pick); let go
-// sooner, the keystroke is typed back into the app through XTEST.
+// The X11 hotkey and pointing, on their own connection. The hotkey is a passive grab of Space with
+// the modifiers: while Space is down the keyboard is ours, so its repeats and its release never reach
+// the app. Pointing is a passive grab of the left button on the root window: a left press anywhere
+// makes the pointer ours until the button goes up, so the down, the drag and the up never reach the
+// app, while moves, scrolling and the other buttons still do (the app's bar sees the pointer).
 
 import (
 	"fmt"
@@ -14,36 +16,21 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
-	"github.com/jezek/xgb/xtest"
 )
 
 const (
-	ksSpace  = 0x0020
-	ksEscape = 0xff1b
-
-	xKeyPress   = 2
-	xKeyRelease = 3
+	ksSpace = 0x0020
 
 	modsRelevant = xproto.ModMaskShift | xproto.ModMaskControl | xproto.ModMask1 | xproto.ModMask4
 )
 
 var modBits = map[string]uint16{"ctrl": xproto.ModMaskControl, "alt": xproto.ModMask1, "shift": xproto.ModMaskShift}
 
-// modIndex is the modifier's row in GetModifierMapping.
-var modIndex = map[uint16]int{xproto.ModMaskShift: 0, xproto.ModMaskLock: 1, xproto.ModMaskControl: 2, xproto.ModMask1: 3}
-
-const (
-	hkIdle = iota
-	hkPending
-	hkHeld
-)
-
 type x11Hotkey struct {
-	c     *xgb.Conn
-	root  xproto.Window
-	emit  Emit
-	xtest bool
-	xkb   bool // detectable autorepeat is on
+	c    *xgb.Conn
+	root xproto.Window
+	emit Emit
+	xkb  bool // detectable autorepeat is on
 
 	events chan any
 	ctl    chan func()
@@ -51,22 +38,14 @@ type x11Hotkey struct {
 	done   chan struct{}
 
 	// Owned by the loop goroutine.
-	cfg        StartConfig
+	hotkey     string
 	mods       uint16
 	space      xproto.Keycode
-	esc        xproto.Keycode
-	modKeys    map[xproto.Keycode]uint16 // keycode → modifier bit, for the hotkey's modifiers
-	modFirst   map[uint16]xproto.Keycode
-	grabbed    bool
-	state      int
-	gen        int
-	ptrGrabbed bool
-	btnDown    bool
-	upPending  bool // the key went up while the button is still down: ungrab on its release
-	cursor     xproto.Cursor
+	grabbed    bool // the key grab
+	spaceDown  bool // the hotkey's Space is down (its repeats send nothing)
+	btnGrabbed bool // the left button grab: pointing is on
+	clickTaken bool // a left press was taken; the grab it started lasts until the release
 }
-
-type holdFired int
 
 func newX11Hotkey(emit Emit) (*x11Hotkey, error) {
 	c, err := xgb.NewConn()
@@ -82,16 +61,10 @@ func newX11Hotkey(emit Emit) (*x11Hotkey, error) {
 		quit:   make(chan struct{}),
 		done:   make(chan struct{}),
 	}
-	if err := xtest.Init(c); err != nil {
-		log.Printf("XTEST unavailable (a short press can't be given back): %v", err)
-	} else {
-		h.xtest = true
-	}
 	h.xkb = enableDetectableAutoRepeat(c)
 	if !h.xkb {
 		log.Printf("XKB detectable autorepeat unavailable; telling repeats apart by timestamp")
 	}
-	h.cursor = crosshair(c)
 	if err := h.loadKeymap(); err != nil {
 		c.Close()
 		return nil, err
@@ -101,27 +74,7 @@ func newX11Hotkey(emit Emit) (*x11Hotkey, error) {
 	return h, nil
 }
 
-func crosshair(c *xgb.Conn) xproto.Cursor {
-	font, err := xproto.NewFontId(c)
-	if err != nil {
-		return 0
-	}
-	if xproto.OpenFontChecked(c, font, 6, "cursor").Check() != nil {
-		return 0
-	}
-	cur, err := xproto.NewCursorId(c)
-	if err != nil {
-		return 0
-	}
-	const xcCrosshair = 34
-	if xproto.CreateGlyphCursorChecked(c, cur, font, font, xcCrosshair, xcCrosshair+1, 0, 0, 0, 0xffff, 0xffff, 0xffff).Check() != nil {
-		return 0
-	}
-	xproto.CloseFont(c, font)
-	return cur
-}
-
-// loadKeymap finds Space's and Escape's keycodes and the modifier keys.
+// loadKeymap finds Space's keycode.
 func (h *x11Hotkey) loadKeymap() error {
 	setup := xproto.Setup(h.c)
 	minK, maxK := setup.MinKeycode, setup.MaxKeycode
@@ -130,38 +83,17 @@ func (h *x11Hotkey) loadKeymap() error {
 		return fmt.Errorf("GetKeyboardMapping: %w", err)
 	}
 	per := int(km.KeysymsPerKeycode)
-	find := func(sym xproto.Keysym) xproto.Keycode {
-		for col := 0; col < per; col++ {
-			for i := 0; i*per+col < len(km.Keysyms); i++ {
-				if km.Keysyms[i*per+col] == sym {
-					return xproto.Keycode(int(minK) + i)
-				}
+	h.space = 0
+	for col := 0; col < per && h.space == 0; col++ {
+		for i := 0; i*per+col < len(km.Keysyms); i++ {
+			if km.Keysyms[i*per+col] == ksSpace {
+				h.space = xproto.Keycode(int(minK) + i)
+				break
 			}
 		}
-		return 0
 	}
-	h.space, h.esc = find(ksSpace), find(ksEscape)
 	if h.space == 0 {
 		return errCode("failed", "the keyboard has no Space key")
-	}
-	mm, err := xproto.GetModifierMapping(h.c).Reply()
-	if err != nil {
-		return fmt.Errorf("GetModifierMapping: %w", err)
-	}
-	h.modKeys = map[xproto.Keycode]uint16{}
-	h.modFirst = map[uint16]xproto.Keycode{}
-	per = int(mm.KeycodesPerModifier)
-	for bit, idx := range modIndex {
-		for j := 0; j < per; j++ {
-			kc := mm.Keycodes[idx*per+j]
-			if kc == 0 {
-				continue
-			}
-			h.modKeys[kc] = bit
-			if _, ok := h.modFirst[bit]; !ok {
-				h.modFirst[bit] = kc
-			}
-		}
 	}
 	return nil
 }
@@ -199,7 +131,6 @@ func (h *x11Hotkey) loop() {
 			h.emit("error", map[string]any{"message": "the key stopped working"})
 		}
 	}()
-	fired := make(chan holdFired, 4)
 	for {
 		select {
 		case <-h.quit:
@@ -207,28 +138,29 @@ func (h *x11Hotkey) loop() {
 			return
 		case f := <-h.ctl:
 			f()
-		case g := <-fired:
-			if int(g) == h.gen && h.state == hkPending {
-				h.state = hkHeld
-				h.emit("hold", map[string]any{"state": "down"})
-				h.grabPointer()
-			}
 		case ev, ok := <-h.events:
 			if !ok {
 				h.emit("error", map[string]any{"message": "the connection to the X display closed"})
 				return
 			}
-			h.handle(ev, fired)
+			h.handle(ev)
 		}
 	}
 }
 
-func (h *x11Hotkey) handle(ev any, fired chan holdFired) {
+func (h *x11Hotkey) handle(ev any) {
 	switch e := ev.(type) {
 	case xproto.KeyPressEvent:
-		h.keyPress(e, fired)
+		if e.Detail != h.space || h.spaceDown || e.State&modsRelevant != h.mods {
+			return // a repeat, or another key typed while Space is held (the keyboard is ours then)
+		}
+		h.spaceDown = true
+		h.emit("trigger", nil)
 	case xproto.KeyReleaseEvent:
-		if !h.xkb && (e.Detail == h.space) && h.state != hkIdle {
+		if e.Detail != h.space {
+			return
+		}
+		if !h.xkb && h.spaceDown {
 			// Without detectable autorepeat a repeat is a release and a press with the same time.
 			select {
 			case next, ok := <-h.events:
@@ -238,25 +170,22 @@ func (h *x11Hotkey) handle(ev any, fired chan holdFired) {
 				if p, isPress := next.(xproto.KeyPressEvent); isPress && p.Detail == e.Detail && absDiff(uint32(p.Time), uint32(e.Time)) <= 1 {
 					return
 				}
-				h.keyRelease(e)
-				h.handle(next, fired)
+				h.spaceDown = false
+				h.handle(next)
 				return
 			case <-time.After(4 * time.Millisecond):
 			}
 		}
-		h.keyRelease(e)
+		h.spaceDown = false
 	case xproto.ButtonPressEvent:
-		if h.state == hkHeld && e.Detail == 1 {
-			h.btnDown = true
+		// Only the left button is grabbed, but a press of another one during its grab comes here too.
+		if e.Detail == 1 && !h.clickTaken {
+			h.clickTaken = true
 			h.emit("pick", map[string]any{"x": int(e.RootX), "y": int(e.RootY)})
 		}
 	case xproto.ButtonReleaseEvent:
 		if e.Detail == 1 {
-			h.btnDown = false
-			if h.upPending {
-				h.upPending = false
-				h.ungrabPointer()
-			}
+			h.clickTaken = false
 		}
 	case xproto.MappingNotifyEvent:
 		if e.Request == xproto.MappingKeyboard || e.Request == xproto.MappingModifier {
@@ -282,100 +211,6 @@ func absDiff(a, b uint32) uint32 {
 	return b - a
 }
 
-func (h *x11Hotkey) keyPress(e xproto.KeyPressEvent, fired chan holdFired) {
-	switch {
-	case e.Detail == h.space && h.state == hkIdle:
-		if e.State&modsRelevant != h.mods {
-			return
-		}
-		h.state = hkPending
-		h.gen++
-		g := h.gen
-		time.AfterFunc(time.Duration(h.cfg.HoldMs)*time.Millisecond, func() {
-			select {
-			case fired <- holdFired(g):
-			default:
-			}
-		})
-	case e.Detail == h.space:
-		// Autorepeat while held.
-	case h.state == hkHeld && e.Detail == h.esc && h.esc != 0:
-		h.emit("cancel", nil)
-	case h.state == hkPending:
-		// Typing on with the modifier held (Ctrl+Space, then another key): not the gesture. Give the
-		// Space back and replay this key.
-		h.gen++
-		h.state = hkIdle
-		h.giveBack(e.Detail)
-	}
-}
-
-func (h *x11Hotkey) keyRelease(e xproto.KeyReleaseEvent) {
-	isMod := h.modKeys[e.Detail]&h.mods != 0
-	if e.Detail != h.space && !isMod {
-		return
-	}
-	switch h.state {
-	case hkPending:
-		h.gen++
-		h.state = hkIdle
-		h.giveBack(0)
-	case hkHeld:
-		h.state = hkIdle
-		h.gen++
-		h.emit("hold", map[string]any{"state": "up"})
-		if h.btnDown {
-			h.upPending = true
-		} else {
-			h.ungrabPointer()
-		}
-	}
-}
-
-// giveBack types the hotkey into the focused app as if it had never been taken (and then extra,
-// when another key was pressed while the modifier was held).
-func (h *x11Hotkey) giveBack(extra xproto.Keycode) {
-	if !h.xtest {
-		return
-	}
-	xproto.UngrabKeyboard(h.c, xproto.TimeCurrentTime)
-	h.ungrabKeys()
-	held := uint16(0)
-	if qp, err := xproto.QueryPointer(h.c, h.root).Reply(); err == nil && qp != nil {
-		held = qp.Mask
-	}
-	var faked []xproto.Keycode
-	for bit, kc := range h.modFirst {
-		if h.mods&bit != 0 && held&bit == 0 {
-			h.fake(xKeyPress, kc)
-			faked = append(faked, kc)
-		}
-	}
-	// Space still physically down (another key came first): the server ignores a press of a key it
-	// thinks is down, so let it go first.
-	if km, err := xproto.QueryKeymap(h.c).Reply(); err == nil && km != nil && int(h.space)/8 < len(km.Keys) &&
-		km.Keys[h.space/8]&(1<<(h.space%8)) != 0 {
-		h.fake(xKeyRelease, h.space)
-	}
-	h.fake(xKeyPress, h.space)
-	h.fake(xKeyRelease, h.space)
-	for _, kc := range faked {
-		h.fake(xKeyRelease, kc)
-	}
-	if extra != 0 {
-		h.fake(xKeyPress, extra)
-	}
-	_, _ = xproto.GetInputFocus(h.c).Reply() // sync: the server has taken the fake events
-	if err := h.grabKeys(); err != nil {
-		log.Printf("regrab: %v", err)
-		h.emit("error", map[string]any{"message": err.Error()})
-	}
-}
-
-func (h *x11Hotkey) fake(typ byte, kc xproto.Keycode) {
-	xtest.FakeInput(h.c, typ, byte(kc), 0, h.root, 0, 0, 0)
-}
-
 var ignoredMods = []uint16{0, xproto.ModMaskLock, xproto.ModMask2, xproto.ModMaskLock | xproto.ModMask2}
 
 func (h *x11Hotkey) grabKeys() error {
@@ -393,7 +228,7 @@ func (h *x11Hotkey) grabKeys() error {
 		for _, extra := range ignoredMods {
 			xproto.UngrabKey(h.c, h.space, h.root, h.mods|extra)
 		}
-		return errCode("failed", fmt.Sprintf("another program holds %s (%v)", h.cfg.Hotkey, firstErr))
+		return errCode("failed", fmt.Sprintf("another program holds %s (%v)", h.hotkey, firstErr))
 	}
 	h.grabbed = true
 	return nil
@@ -409,39 +244,33 @@ func (h *x11Hotkey) ungrabKeys() {
 	h.grabbed = false
 }
 
-func (h *x11Hotkey) grabPointer() {
-	mask := uint16(xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease)
-	r, err := xproto.GrabPointer(h.c, false, h.root, mask, xproto.GrabModeAsync, xproto.GrabModeAsync,
-		xproto.WindowNone, h.cursor, xproto.TimeCurrentTime).Reply()
-	if err != nil || r == nil || r.Status != xproto.GrabStatusSuccess {
-		status := -1
-		if r != nil {
-			status = int(r.Status)
-		}
-		log.Printf("GrabPointer failed (status %d, %v): clicks won't be picked", status, err)
+// setPointing grabs or lets go of the left button. Both are one small request, so the app can flip
+// it as often as the pointer crosses its bar. Letting go mid-click doesn't end the grab the press
+// started: the release still comes here and is taken.
+func (h *x11Hotkey) setPointing(on bool) {
+	if on == h.btnGrabbed {
 		return
 	}
-	h.ptrGrabbed = true
-	h.btnDown = false
-}
-
-func (h *x11Hotkey) ungrabPointer() {
-	if h.ptrGrabbed {
-		xproto.UngrabPointer(h.c, xproto.TimeCurrentTime)
-		_, _ = xproto.GetInputFocus(h.c).Reply()
-		h.ptrGrabbed = false
+	if !on {
+		xproto.UngrabButton(h.c, 1, h.root, xproto.ModMaskAny)
+		h.btnGrabbed = false
+		return
 	}
+	mask := uint16(xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease)
+	err := xproto.GrabButtonChecked(h.c, false, h.root, mask, xproto.GrabModeAsync, xproto.GrabModeAsync,
+		xproto.WindowNone, xproto.CursorNone, 1, xproto.ModMaskAny).Check()
+	if err != nil {
+		// Another program grabs the left button on the root window; the clicks go to the apps.
+		log.Printf("GrabButton failed (%v): clicks won't be picked", err)
+		return
+	}
+	h.btnGrabbed = true
 }
 
-// release drops every grab (and closes a hold that is in progress).
+// release drops every grab.
 func (h *x11Hotkey) release() {
-	if h.state == hkHeld {
-		h.emit("hold", map[string]any{"state": "up"})
-	}
-	h.state = hkIdle
-	h.gen++
-	h.upPending = false
-	h.ungrabPointer()
+	h.spaceDown = false
+	h.setPointing(false)
 	h.ungrabKeys()
 	_, _ = xproto.GetInputFocus(h.c).Reply()
 }
@@ -456,13 +285,31 @@ func (h *x11Hotkey) start(cfg StartConfig) error {
 			mods |= modBits[m]
 		}
 		if h.grabbed && mods == h.mods {
-			h.cfg = cfg
+			h.hotkey = cfg.Hotkey
 			return
 		}
-		h.release()
-		h.cfg, h.mods = cfg, mods
+		h.ungrabKeys()
+		h.spaceDown = false
+		h.hotkey, h.mods = cfg.Hotkey, mods
 		err = h.grabKeys()
 		_, _ = xproto.GetInputFocus(h.c).Reply()
+	})
+	return err
+}
+
+// pointing turns taking the left clicks on or off (only while the key is watched).
+func (h *x11Hotkey) pointing(on bool) error {
+	var err error
+	if on {
+		err = errCode("failed", "the X11 key watcher stopped")
+	}
+	h.do(func() {
+		if on && !h.grabbed {
+			err = errCode("not_started", "start first")
+			return
+		}
+		h.setPointing(on)
+		err = nil
 	})
 	return err
 }

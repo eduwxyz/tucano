@@ -46,7 +46,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   deleteConversation: { id: 's' },
   openDm: { agentId: 's' },
   screenAgents: {},
-  screenAsk: { text: 's', screen: 'o', image: 'o?', agentId: 's?' },
+  screenAsk: { text: 's', screen: 'o', image: 'o?', agentId: 's?', followUp: 's?' },
   screenMove: { messageId: 's', agentId: 's' },
   screenAnswer: { messageId: 's' },
   tasks: {},

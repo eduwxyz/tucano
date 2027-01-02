@@ -3537,11 +3537,24 @@ const api: Handlers = {
   // ---------- Tucano na tela (src/main/screen-ask.ts) ----------
   screenAgents: (_p, ctx) =>
     screenCandidates(ctx).map((a) => ({ id: a.id, name: a.name, handle: a.handle, role: a.role, color: a.color, ...(a.customColor ? { customColor: a.customColor } : {}), ...(a.picture ? { picture: a.picture } : {}), ...(a.avatar ? { avatar: a.avatar } : {}), ...(a.avatarFinish ? { avatarFinish: a.avatarFinish } : {}), ...(a.kind ? { kind: a.kind } : {}) })),
-  screenAsk: async ({ text, screen, image, agentId }, ctx) => {
+  screenAsk: async ({ text, screen, image, agentId, followUp }, ctx) => {
     const candidates = screenCandidates(ctx)
     if (candidates.length === 0) throw new Error(L('core.index.screenNoAgent'))
     let body = text.trim()
     if (!body) throw new Error(L('core.index.screenEmptyQuestion'))
+    // A question after the answer, in the bar: it goes on in the same DM, as a plain message.
+    if (followUp) {
+      reachMessage(ctx, followUp)
+      const first = db.message(followUp)
+      if (!first?.screen || first.author.kind !== 'person' || first.author.id !== ctx.person.id) throw new Error(L('core.index.thatMessageNoLongerExists'))
+      const agent = candidates.find((a) => a.id === agentId)
+      if (!agent || dmFor(ctx, agent.id) !== first.conversationId) throw new Error(L('core.index.thatAgentNoLongerExists'))
+      const id = randomUUID()
+      screenAsked.add(id)
+      bg(runner.send(first.conversationId, body, [], undefined, ctx.person.id, { id }), 'screenAsk')
+      usageAction(ctx.person.id, 'message', placeOf(first.conversationId), [])
+      return { messageId: id, conversationId: first.conversationId, agentId: agent.id }
+    }
     // "@lia o que é isso?": straight to her, no router.
     let agent = agentId ? candidates.find((a) => a.id === agentId) : undefined
     if (agentId && !agent) throw new Error(L('core.index.thatAgentNoLongerExists'))

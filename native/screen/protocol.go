@@ -15,6 +15,8 @@ type Win struct {
 	Title string `json:"title,omitempty"`
 	Pid   int    `json:"pid,omitempty"`
 	ID    string `json:"id,omitempty"`
+	// AppPath is the app's file (an .exe on Windows), for its icon.
+	AppPath string `json:"appPath,omitempty"`
 }
 
 type Elem struct {
@@ -38,7 +40,6 @@ type Reading struct {
 
 type StartConfig struct {
 	Hotkey string `json:"hotkey"`
-	HoldMs int    `json:"holdMs"`
 	AppPid int    `json:"appPid"`
 }
 
@@ -71,11 +72,15 @@ func errCode(code, msg string) error { return &CodedError{Code: code, Message: m
 type Platform interface {
 	// Start watches for the hotkey (or changes it). Events go out through emit.
 	Start(cfg StartConfig, emit Emit) (StartResult, error)
+	// Stop stops watching for the hotkey and turns pointing off.
 	Stop()
+	// Pointing takes every left click (and sends pick) while on.
+	Pointing(on bool) error
 	Permissions() map[string]bool
 	At(p Point) (*Hit, error)
-	// Read reads what was picked; p nil: the focused window and element.
-	Read(p *Point) (*Reading, error)
+	// Read reads what was picked; p nil: the focused window and element. quick: only the window and
+	// the element, without the url and the text (what the bar shows the moment it opens).
+	Read(p *Point, quick bool) (*Reading, error)
 	// Screenshot is Wayland only: the path of a PNG of the screen.
 	Screenshot() (string, error)
 	Close()

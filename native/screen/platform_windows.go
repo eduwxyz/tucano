@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Windows: the hotkey and the click through low-level hooks (hooks_windows.go), what is under the
+// Windows: the hotkey and the clicks through low-level hooks (hooks_windows.go), what is under the
 // pointer through UI Automation (uia_windows.go). Coordinates are physical pixels: the process is
 // per-monitor DPI aware, and the hooks, UIA and the window functions all speak pixels then.
 
@@ -33,8 +33,9 @@ func (w *winPlatform) Start(cfg StartConfig, emit Emit) (StartResult, error) {
 	return StartResult{Platform: "windows", Units: "pixels", CanPick: true}, nil
 }
 
-func (w *winPlatform) Stop()  { theHooks.stop() }
-func (w *winPlatform) Close() { theHooks.stop() }
+func (w *winPlatform) Stop()                  { theHooks.stop() }
+func (w *winPlatform) Pointing(on bool) error { return theHooks.setPointing(on) }
+func (w *winPlatform) Close()                 { theHooks.stop() }
 
 func (w *winPlatform) Permissions() map[string]bool { return map[string]bool{"accessibility": true} }
 
@@ -70,7 +71,7 @@ func (w *winPlatform) At(p Point) (hit *Hit, err error) {
 	return hit, err
 }
 
-func (w *winPlatform) Read(p *Point) (rd *Reading, err error) {
+func (w *winPlatform) Read(p *Point, quick bool) (rd *Reading, err error) {
 	deadline := time.Now().Add(800 * time.Millisecond)
 	withCOM(func() {
 		a, e := w.u.get()
@@ -92,6 +93,9 @@ func (w *winPlatform) Read(p *Point) (rd *Reading, err error) {
 		}
 		rd.Window = winInfo(hwnd, elemPid(el))
 		rd.Element = elemInfo(el, hwnd, rd.Window)
+		if quick {
+			return
+		}
 
 		root := elementFromHandle(a, hwnd)
 		if root == nil {
@@ -249,9 +253,14 @@ func winInfo(h windows.HWND, elPid int) *Win {
 		ID:    strconv.FormatUint(uint64(h), 10),
 	}
 	info := processInfo(pid)
+	appPid := pid
 	if info.exe == "applicationframehost" && elPid != 0 {
 		// A UWP app: the frame is ApplicationFrameHost's, the app is the element's process.
 		info = processInfo(elPid)
+		appPid = elPid
+	}
+	if info.exe != "" && info.exe != "applicationframehost" {
+		win.AppPath = processPath(appPid)
 	}
 	switch {
 	case info.exe == "" || info.exe == "applicationframehost":

@@ -1,6 +1,6 @@
-// tucano-screen for macOS: watches for the right Option key held alone, takes the click made while it
-// is held (it never reaches the app under it), and reads what is under the pointer through the
-// Accessibility API. Newline-delimited JSON over stdin/stdout; see ../PROTOCOL.md. Logs go to stderr.
+// tucano-screen for macOS: watches for the shortcut (Control+Space by default), takes the clicks made
+// while the app is pointing (they never reach the app under them), and reads what is under the pointer
+// through the Accessibility API. Newline-delimited JSON over stdin/stdout; see ../PROTOCOL.md. Logs go to stderr.
 //
 // Built by scripts/screen-helper.mjs (swiftc, one binary per chip). It runs as Tucano's child, so the
 // Accessibility permission it needs is Tucano's own.
@@ -46,25 +46,26 @@ struct Failure: Error {
 // MARK: - The key
 
 final class Hotkey {
-  var holdMs = 300
   var appPid: pid_t = 0
+  var mods: CGEventFlags = [.maskControl]
   var tap: CFMachPort?
   var source: CFRunLoopSource?
-  var pending = false // the right Option is down, not held long enough yet
-  var broken = false // something was typed with it: an Option character, not the gesture
-  var held = false
-  var swallowUp = false // the click's down was taken: its up (and drags) too
-  var generation = 0
+  var spaceDown = false // the shortcut's Space is down: its repeats and its release are taken too
+  var pointing = false // a left click becomes a pick
+  var swallowUp = false // a click's down was taken: its up (and drags) too
 
-  static let rightOption: Int64 = 61
-  static let esc: Int64 = 53
-  static let rightAltMask: UInt64 = 0x40 // NX_DEVICERALTKEYMASK
+  static let space: Int64 = 49
+  static let all: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
+  static let names: [String: CGEventFlags] = [
+    "ctrl+space": [.maskControl], "ctrl+alt+space": [.maskControl, .maskAlternate],
+    "ctrl+shift+space": [.maskControl, .maskShift], "alt+space": [.maskAlternate],
+  ]
 
   func start() throws {
     if tap != nil { return }
     guard AXIsProcessTrusted() else { throw Failure(code: "no_permission", message: "Accessibility is not allowed for Tucano") }
     let mask: CGEventMask =
-      (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.leftMouseDown.rawValue)
+      (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.leftMouseDown.rawValue)
       | (1 << CGEventType.leftMouseUp.rawValue) | (1 << CGEventType.leftMouseDragged.rawValue)
     let callback: CGEventTapCallBack = { _, type, event, _ in
       return hotkey.handle(type: type, event: event)
@@ -86,9 +87,8 @@ final class Hotkey {
     }
     tap = nil
     source = nil
-    if held { emit("hold", ["state": "up"]) }
-    pending = false
-    held = false
+    spaceDown = false
+    pointing = false
     swallowUp = false
   }
 
@@ -98,43 +98,19 @@ final class Hotkey {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
       return Unmanaged.passUnretained(event)
-    case .flagsChanged:
-      guard event.getIntegerValueField(.keyboardEventKeycode) == Hotkey.rightOption else {
-        // Another modifier joined: Option+Shift and the like are shortcuts, not the gesture.
-        if pending && !held { broken = true }
-        return Unmanaged.passUnretained(event)
-      }
-      let down = event.flags.rawValue & Hotkey.rightAltMask != 0
-      if down {
-        let others: CGEventFlags = [.maskCommand, .maskControl, .maskShift]
-        guard !held, event.flags.intersection(others).isEmpty else { return Unmanaged.passUnretained(event) }
-        pending = true
-        broken = false
-        generation += 1
-        let g = generation
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(holdMs)) {
-          guard self.generation == g, self.pending, !self.broken else { return }
-          self.held = true
-          emit("hold", ["state": "down"])
-        }
-      } else {
-        pending = false
-        generation += 1
-        if held {
-          held = false
-          emit("hold", ["state": "up"])
-        }
-      }
-      return Unmanaged.passUnretained(event)
     case .keyDown:
-      if held && event.getIntegerValueField(.keyboardEventKeycode) == Hotkey.esc {
-        emit("cancel")
-        return nil
-      }
-      if pending && !held { broken = true }
-      return Unmanaged.passUnretained(event)
+      guard event.getIntegerValueField(.keyboardEventKeycode) == Hotkey.space else { return Unmanaged.passUnretained(event) }
+      if spaceDown { return nil } // a repeat of the shortcut's Space
+      guard event.flags.intersection(Hotkey.all) == mods else { return Unmanaged.passUnretained(event) }
+      spaceDown = true
+      if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { emit("trigger") }
+      return nil
+    case .keyUp:
+      guard spaceDown, event.getIntegerValueField(.keyboardEventKeycode) == Hotkey.space else { return Unmanaged.passUnretained(event) }
+      spaceDown = false
+      return nil
     case .leftMouseDown:
-      guard held else { return Unmanaged.passUnretained(event) }
+      guard pointing else { return Unmanaged.passUnretained(event) }
       let p = event.location
       swallowUp = true
       emit("pick", ["x": Int(p.x.rounded()), "y": Int(p.y.rounded())])
@@ -260,12 +236,31 @@ func appName(_ pid: pid_t, _ fallback: String) -> String {
   NSRunningApplication(processIdentifier: pid)?.localizedName ?? fallback
 }
 
+// The app's icon as a small PNG (data URL), for the bar's first line. Electron's own icon lookup gives
+// a blank document for an .app, so the program sends it.
+var iconCache = [pid_t: String]()
+func iconOf(_ pid: pid_t) -> String? {
+  if let known = iconCache[pid] { return known }
+  guard let icon = NSRunningApplication(processIdentifier: pid)?.icon else { return nil }
+  let side = 64
+  guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+  icon.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .copy, fraction: 1)
+  NSGraphicsContext.restoreGraphicsState()
+  guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
+  let url = "data:image/png;base64," + png.base64EncodedString()
+  iconCache[pid] = url
+  return url
+}
+
 func winJSON(_ w: CGWin, axWindow: AXUIElement?) -> [String: Any] {
   var m = rectJSON(w.bounds)
   m["app"] = appName(w.pid, w.owner)
   if let t = (axWindow.flatMap { str($0, kAXTitleAttribute) }) ?? w.title, !t.isEmpty { m["title"] = t }
   m["pid"] = Int(w.pid)
   m["id"] = String(w.id)
+  if let path = NSRunningApplication(processIdentifier: w.pid)?.bundleURL?.path { m["appPath"] = path }
   return m
 }
 
@@ -367,7 +362,7 @@ func textOf(_ root: AXUIElement, deadline: Date) -> String {
   return clip(lines.joined(separator: "\n"), maxText)
 }
 
-func read(_ p: CGPoint?) -> [String: Any] {
+func read(_ p: CGPoint?, quick: Bool = false) -> [String: Any] {
   let deadline = Date().addingTimeInterval(0.8)
   var w: CGWin?
   var el: AXUIElement?
@@ -390,8 +385,11 @@ func read(_ p: CGPoint?) -> [String: Any] {
     }
   }
   guard let win = w else { return [:] }
-  var m: [String: Any] = ["window": winJSON(win, axWindow: axw)]
+  var wj = winJSON(win, axWindow: axw)
+  if let icon = iconOf(win.pid) { wj["icon"] = icon }
+  var m: [String: Any] = ["window": wj]
   if let e = elementField(el, win) { m["element"] = e }
+  if quick { return m }
   if let u = urlFrom(el, window: axw) { m["url"] = u }
   let area = m["url"] != nil ? axw.flatMap { find($0, role: "AXWebArea", budget: 400) } : nil
   if let root = area ?? axw ?? (attr(appElement(win.pid), kAXFocusedWindowAttribute).map { $0 as! AXUIElement }) {
@@ -417,13 +415,12 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
   let cmd = req["cmd"] as? String ?? ""
   switch cmd {
   case "start":
-    let key = req["hotkey"] as? String ?? "right-option"
-    guard key == "right-option" else { throw Failure(code: "bad_request", message: "on a Mac the key is right-option") }
-    let hold = (req["holdMs"] as? NSNumber)?.intValue ?? 300
+    let key = req["hotkey"] as? String ?? "ctrl+space"
+    guard let mods = Hotkey.names[key] else { throw Failure(code: "bad_request", message: "unknown hotkey \(key)") }
     let pid = (req["appPid"] as? NSNumber)?.int32Value ?? 0
     var failure: Error?
     DispatchQueue.main.sync {
-      hotkey.holdMs = max(100, min(hold, 2000))
+      hotkey.mods = mods
       hotkey.appPid = pid
       do { try hotkey.start() } catch { failure = error }
     }
@@ -431,6 +428,10 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     return ["platform": "mac", "units": "points", "canPick": true]
   case "stop":
     DispatchQueue.main.sync { hotkey.stop() }
+    return [:]
+  case "pointing":
+    guard let on = req["on"] as? Bool else { throw Failure(code: "bad_request", message: "on is needed") }
+    DispatchQueue.main.sync { hotkey.pointing = on }
     return [:]
   case "permissions":
     return ["accessibility": AXIsProcessTrusted()]
@@ -442,7 +443,8 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     return work.sync { at(p) }
   case "read":
     let p = try point(req)
-    return work.sync { read(p) }
+    let quick = req["quick"] as? Bool ?? false
+    return work.sync { read(p, quick: quick) }
   case "screenshot":
     throw Failure(code: "unsupported", message: "the app takes the picture on a Mac")
   default:

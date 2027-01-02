@@ -1,5 +1,6 @@
-// tucano-screen watches for the key that brings Tucano to whatever is on screen, takes the click
-// made while it is held, and reads what is under the pointer through the system's accessibility API.
+// tucano-screen watches for the key that brings Tucano to whatever is on screen, takes the clicks
+// made while the app is pointing, and reads what is under the pointer through the system's
+// accessibility API.
 // It speaks newline-delimited JSON over stdin/stdout (PROTOCOL.md); logs go to stderr. This is the
 // Windows and Linux program; macOS has its own, in Swift (mac/).
 package main
@@ -37,13 +38,15 @@ func main() {
 type request struct {
 	ID  json.RawMessage `json:"id"`
 	Cmd string          `json:"cmd"`
-	// start
+	// start (an older app's holdMs is ignored)
 	Hotkey string `json:"hotkey"`
-	HoldMs int    `json:"holdMs"`
 	AppPid int    `json:"appPid"`
+	// pointing
+	On *bool `json:"on"`
 	// at, read
-	X *int `json:"x"`
-	Y *int `json:"y"`
+	X     *int `json:"x"`
+	Y     *int `json:"y"`
+	Quick bool `json:"quick"`
 }
 
 type writer struct {
@@ -131,14 +134,15 @@ func handle(p Platform, req request, emit Emit) (result any, err error) {
 		if _, ok := hotkeyMods[hk]; !ok {
 			return nil, errCode("bad_request", "unknown hotkey "+hk)
 		}
-		hold := req.HoldMs
-		if hold <= 0 {
-			hold = 300
-		}
-		return p.Start(StartConfig{Hotkey: hk, HoldMs: hold, AppPid: req.AppPid}, emit)
+		return p.Start(StartConfig{Hotkey: hk, AppPid: req.AppPid}, emit)
 	case "stop":
 		p.Stop()
 		return nil, nil
+	case "pointing":
+		if req.On == nil {
+			return nil, errCode("bad_request", "on is needed")
+		}
+		return nil, p.Pointing(*req.On)
 	case "permissions", "askAccessibility":
 		return p.Permissions(), nil
 	case "at":
@@ -154,7 +158,7 @@ func handle(p Platform, req request, emit Emit) (result any, err error) {
 		if req.X != nil {
 			pt = &Point{*req.X, *req.Y}
 		}
-		return p.Read(pt)
+		return p.Read(pt, req.Quick)
 	case "screenshot":
 		path, err := p.Screenshot()
 		if err != nil {

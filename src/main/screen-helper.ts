@@ -1,5 +1,5 @@
-// The client of tucano-screen (native/screen, PROTOCOL.md): the program that watches for the key held,
-// takes the click made while it is held and reads what is under the pointer. One process for the
+// The client of tucano-screen (native/screen, PROTOCOL.md): the program that watches for the shortcut,
+// takes the clicks made while the app is pointing and reads what is under the pointer. One process for the
 // app; it is started again (a little later each time) if it dies.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -7,13 +7,13 @@ import { existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 export type Rect = { x: number; y: number; w: number; h: number }
-export type HelperWin = Rect & { app: string; title?: string; pid?: number; id?: string }
+export type HelperWin = Rect & { app: string; title?: string; pid?: number; id?: string; appPath?: string; icon?: string }
 export type HelperElem = Rect & { role: string; name?: string; value?: string }
 export type Hit = { window?: HelperWin; element?: HelperElem }
 export type Reading = Hit & { url?: string; text?: string }
 export type Started = { platform: 'mac' | 'windows' | 'x11' | 'wayland'; units: 'points' | 'pixels'; canPick: boolean }
 
-export type HelperEvent = { event: 'ready'; version: string } | { event: 'hold'; state: 'down' | 'up' } | { event: 'pick'; x: number; y: number } | { event: 'cancel' } | { event: 'error'; message: string }
+export type HelperEvent = { event: 'ready'; version: string } | { event: 'trigger' } | { event: 'pick'; x: number; y: number } | { event: 'error'; message: string }
 
 export class HelperError extends Error {
   constructor(

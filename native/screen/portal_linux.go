@@ -42,14 +42,15 @@ type portal struct {
 	waitMu  sync.Mutex
 	waiters map[dbus.ObjectPath]chan portalResponse
 
-	// The shortcut session and the hold, under mu.
+	// The shortcut session, under mu.
 	session dbus.ObjectPath
 	hotkey  string
-	cfg     StartConfig
 	emit    Emit
-	active  bool
-	held    bool
-	gen     int
+	// Whether the shortcut is down, once the portal has shown it tells releases (Deactivated):
+	// then a repeated Activated while it is held sends nothing. A portal that never sends
+	// Deactivated gets a trigger for every Activated.
+	down     bool
+	tellsUps bool
 }
 
 func newPortal() *portal { return &portal{waiters: map[dbus.ObjectPath]chan portalResponse{}} }
@@ -126,13 +127,8 @@ func (p *portal) signals(ch chan *dbus.Signal) {
 			var emit Emit
 			if mine {
 				p.session = ""
+				p.down = false
 				emit = p.emit
-				if p.held {
-					p.held = false
-					emit("hold", map[string]any{"state": "up"})
-				}
-				p.active = false
-				p.gen++
 			}
 			p.mu.Unlock()
 			if mine && emit != nil {
@@ -142,35 +138,22 @@ func (p *portal) signals(ch chan *dbus.Signal) {
 	}
 }
 
-func (p *portal) shortcut(sess dbus.ObjectPath, id string, down bool) {
+// shortcut: Activated sends trigger; Deactivated only marks it up.
+func (p *portal) shortcut(sess dbus.ObjectPath, id string, activated bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if sess != p.session || id != shortcutID || p.emit == nil {
 		return
 	}
-	if down {
-		if p.active {
-			return
-		}
-		p.active = true
-		p.gen++
-		g := p.gen
-		time.AfterFunc(time.Duration(p.cfg.HoldMs)*time.Millisecond, func() {
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			if p.gen == g && p.active && !p.held && p.emit != nil {
-				p.held = true
-				p.emit("hold", map[string]any{"state": "down"})
-			}
-		})
+	if !activated {
+		p.down, p.tellsUps = false, true
 		return
 	}
-	p.active = false
-	p.gen++
-	if p.held {
-		p.held = false
-		p.emit("hold", map[string]any{"state": "up"})
+	if p.down && p.tellsUps {
+		return
 	}
+	p.down = true
+	p.emit("trigger", nil)
 }
 
 func token() string {
@@ -251,7 +234,7 @@ func preferredTrigger(hotkey string) string {
 func (p *portal) start(cfg StartConfig, emit Emit) error {
 	p.mu.Lock()
 	if p.session != "" && p.hotkey == cfg.Hotkey {
-		p.cfg, p.emit = cfg, emit
+		p.emit = emit
 		p.mu.Unlock()
 		return nil
 	}
@@ -289,7 +272,8 @@ func (p *portal) start(cfg StartConfig, emit Emit) error {
 		return errCode("failed", "the shortcuts portal gave no session")
 	}
 	p.mu.Lock()
-	p.session, p.hotkey, p.cfg, p.emit = session, cfg.Hotkey, cfg, emit
+	p.session, p.hotkey, p.emit = session, cfg.Hotkey, emit
+	p.down, p.tellsUps = false, false
 	p.mu.Unlock()
 
 	type shortcut struct {
@@ -318,11 +302,7 @@ func (p *portal) stop() {
 	p.mu.Lock()
 	sess := p.session
 	p.session, p.hotkey = "", ""
-	if p.held && p.emit != nil {
-		p.emit("hold", map[string]any{"state": "up"})
-	}
-	p.held, p.active = false, false
-	p.gen++
+	p.down = false
 	c := p.conn
 	p.mu.Unlock()
 	if sess != "" && c != nil {

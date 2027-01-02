@@ -61,14 +61,8 @@ const (
 	pmNoRemove = 0x0000
 
 	inputKeyboard        = 1
-	keyeventfExtended    = 0x0001
 	keyeventfKeyUp       = 0x0002
-	llkhfExtended        = 0x01
 	vkSpace              = 0x20
-	vkEscape             = 0x1B
-	vkShift              = 0x10
-	vkControl            = 0x11
-	vkMenu               = 0x12
 	vkLShift             = 0xA0
 	vkRShift             = 0xA1
 	vkLControl           = 0xA2
@@ -88,7 +82,8 @@ const (
 	dpiAwarenessPerMonV2 = ^uintptr(4 - 1) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (HANDLE)-4
 )
 
-// Marks the keys this program types (Ctrl+Space given back) so its own hook lets them through.
+// Marks the keys this program types (the key that keeps Alt from opening the menu bar) so its own
+// hook lets them through.
 const injectedMagic = 0x7475636E // "tucn"
 
 type point32 struct{ X, Y int32 }

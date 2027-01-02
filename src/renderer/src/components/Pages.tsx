@@ -3373,8 +3373,8 @@ export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChang
   return <button className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
 }
 
-// Tucano na tela (src/main/screen-ask.ts): the key held anywhere brings the bar over any app. This
-// computer's, not the workspace's: on or off, the key, and on a Mac the two permissions it needs.
+// Tucano na tela (src/main/screen-ask.ts): a shortcut anywhere brings the bar over any app. This
+// computer's, not the workspace's: on or off, the shortcut, and on a Mac the two permissions it needs.
 function ScreenAskCard(): ReactNode {
   const api = window.tucano.screen!
   const [state, setState] = useState<ScreenState | null>(null)
@@ -3383,9 +3383,9 @@ function ScreenAskCard(): ReactNode {
     return api.onChanged(setState)
   }, [api])
   if (!state) return null
-  const words = { rightOption: L('ui.pages.screenRightOption'), space: L('ui.pages.screenSpace') }
-  const key = hotkeyLabel(state.hotkey, words)
   const mac = state.platform === 'mac' || navigator.platform.toLowerCase().includes('mac')
+  const label = (k: ScreenHotkey): string => hotkeyLabel(k, L('ui.pages.screenSpace'), mac)
+  const key = label(state.hotkey)
   const needs = mac && (!state.accessibility || !state.screenRecording)
   return (
     <Card title={L('ui.pages.screenTitle')} section="app-screen" lead={L('ui.pages.screenLead', { key })}>
@@ -3397,14 +3397,14 @@ function ScreenAskCard(): ReactNode {
         </div>
         <Toggle on={state.on} disabled={!state.available} onChange={(on) => void api.set({ on }).then(setState)} />
       </div>
-      {state.on && !mac && (
+      {state.on && (
         <div className="key-row">
           <Icon name="key" />
           <div className="grow">
             <strong>{L('ui.pages.screenKey')}</strong>
             <p className="muted small">{state.platform === 'wayland' ? L('ui.pages.screenKeyWayland') : L('ui.pages.screenKeyHint')}</p>
           </div>
-          <Select aria-label={L('ui.pages.screenKey')} value={state.hotkey} onChange={(v) => v && void api.set({ hotkey: v as ScreenHotkey }).then(setState)} options={HOTKEYS.other.map((k) => ({ value: k, label: hotkeyLabel(k, words) }))} />
+          <Select aria-label={L('ui.pages.screenKey')} value={state.hotkey} onChange={(v) => v && void api.set({ hotkey: v as ScreenHotkey }).then(setState)} options={HOTKEYS.map((k) => ({ value: k, label: label(k) }))} />
         </div>
       )}
       {state.on && needs && (

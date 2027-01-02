@@ -18,11 +18,11 @@ describe('where a question came from', () => {
     expect(placeLabel({ app: 'Finder' })).toBe('Finder')
     expect(placeLabel({ app: 'Finder', title: 'Finder' })).toBe('Finder')
   })
-  it('names the key', () => {
-    const words = { rightOption: '⌥ direito', space: 'Espaço' }
-    expect(hotkeyLabel('right-option', words)).toBe('⌥ direito')
-    expect(hotkeyLabel('ctrl+space', words)).toBe('Ctrl+Espaço')
-    expect(hotkeyLabel('ctrl+shift+space', words)).toBe('Ctrl+Shift+Espaço')
+  it('names the shortcut', () => {
+    expect(hotkeyLabel('ctrl+space', 'Espaço', true)).toBe('⌃ Espaço')
+    expect(hotkeyLabel('ctrl+shift+space', 'Espaço', true)).toBe('⌃⇧ Espaço')
+    expect(hotkeyLabel('ctrl+space', 'Espaço', false)).toBe('Ctrl+Espaço')
+    expect(hotkeyLabel('ctrl+shift+space', 'Space', false)).toBe('Ctrl+Shift+Space')
   })
 })
 
@@ -38,7 +38,7 @@ const dirs: string[] = []
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 describe.skipIf(process.platform === 'win32')('the client of tucano-screen', () => {
-  // A program that speaks the protocol: ready, an answer per request, a hold and a pick after start.
+  // A program that speaks the protocol: ready, an answer per request, the shortcut and a pick after start.
   const fake = (): string => {
     const dir = mkdtempSync(join(tmpdir(), 'tucano-screen-'))
     dirs.push(dir)
@@ -50,7 +50,8 @@ const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 out({ event: 'ready', version: 'test' })
 require('readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const r = JSON.parse(line)
-  if (r.cmd === 'start') { out({ id: r.id, ok: true, result: { platform: 'mac', units: 'points', canPick: true } }); out({ event: 'hold', state: 'down' }); out({ event: 'pick', x: 10, y: 20 }) }
+  if (r.cmd === 'start') { out({ id: r.id, ok: true, result: { platform: 'mac', units: 'points', canPick: true } }); out({ event: 'trigger' }); out({ event: 'pick', x: 10, y: 20 }) }
+  else if (r.cmd === 'pointing') out({ id: r.id, ok: true, result: {} })
   else if (r.cmd === 'at') out({ id: r.id, ok: true, result: { window: { app: 'Slack', x: 0, y: 0, w: 100, h: 100 }, element: { role: 'button', name: 'Responder', x: r.x, y: r.y, w: 5, h: 5 } } })
   else if (r.cmd === 'shutdown') { out({ id: r.id, ok: true, result: {} }); process.exit(0) }
   else out({ id: r.id, ok: false, error: { code: 'unknown_command', message: 'no ' + r.cmd } })
@@ -67,8 +68,10 @@ require('readline').createInterface({ input: process.stdin }).on('line', (line) 
     helper.on('event', (e) => events.push(e))
     helper.start()
     await vi.waitFor(() => expect(events).toContainEqual({ event: 'ready', version: 'test' }))
-    expect(await helper.request('start', { hotkey: 'right-option' })).toEqual({ platform: 'mac', units: 'points', canPick: true })
+    expect(await helper.request('start', { hotkey: 'ctrl+space' })).toEqual({ platform: 'mac', units: 'points', canPick: true })
     await vi.waitFor(() => expect(events).toContainEqual({ event: 'pick', x: 10, y: 20 }))
+    expect(events).toContainEqual({ event: 'trigger' })
+    expect(await helper.request('pointing', { on: true })).toEqual({})
     expect(await helper.request('at', { x: 3, y: 4 })).toMatchObject({ element: { role: 'button', x: 3, y: 4 } })
     await expect(helper.request('nope')).rejects.toMatchObject({ code: 'unknown_command' })
     helper.stop()

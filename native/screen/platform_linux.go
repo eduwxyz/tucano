@@ -2,8 +2,9 @@
 
 package main
 
-// Linux: X11 (XGrabKey + XTEST for the key, the window tree for what's under the pointer) or Wayland
-// (the GlobalShortcuts and Screenshot portals), and AT-SPI over D-Bus for the accessibility tree.
+// Linux: X11 (passive grabs for the key and the clicks, the window tree for what's under the
+// pointer) or Wayland (the GlobalShortcuts and Screenshot portals), and AT-SPI over D-Bus for the
+// accessibility tree.
 
 import (
 	"context"
@@ -40,11 +41,6 @@ func (p *linuxPlatform) skipPid() int {
 }
 
 func (p *linuxPlatform) Start(cfg StartConfig, emit Emit) (StartResult, error) {
-	if cfg.HoldMs < 100 {
-		cfg.HoldMs = 100
-	} else if cfg.HoldMs > 2000 {
-		cfg.HoldMs = 2000
-	}
 	p.mu.Lock()
 	p.appPid = cfg.AppPid
 	p.mu.Unlock()
@@ -85,6 +81,22 @@ func (p *linuxPlatform) Stop() {
 	}
 }
 
+func (p *linuxPlatform) Pointing(on bool) error {
+	if p.wayland {
+		return errCode("unsupported", "Wayland has no picking: no program sees the clicks outside its own windows")
+	}
+	p.mu.Lock()
+	hk := p.hk
+	p.mu.Unlock()
+	if hk == nil {
+		if on {
+			return errCode("not_started", "start first")
+		}
+		return nil
+	}
+	return hk.pointing(on)
+}
+
 func (p *linuxPlatform) Permissions() map[string]bool {
 	return map[string]bool{"accessibility": p.a11y.reachable()}
 }
@@ -107,14 +119,14 @@ func (p *linuxPlatform) At(pt Point) (*Hit, error) {
 	return hit, nil
 }
 
-func (p *linuxPlatform) Read(pt *Point) (*Reading, error) {
+func (p *linuxPlatform) Read(pt *Point, quick bool) (*Reading, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
 	if p.wayland {
 		if pt != nil {
 			return nil, errCode("unsupported", "Wayland has no picking: read without x/y reads the focused window")
 		}
-		return p.readFocusedA11y(ctx, 0, nil), nil
+		return p.readFocusedA11y(ctx, 0, nil, quick), nil
 	}
 	if pt == nil {
 		win, err := p.x.activeWindow(p.skipPid())
@@ -124,7 +136,7 @@ func (p *linuxPlatform) Read(pt *Point) (*Reading, error) {
 		if win == nil {
 			return &Reading{}, nil
 		}
-		return p.readFocusedA11y(ctx, win.Pid, win), nil
+		return p.readFocusedA11y(ctx, win.Pid, win, quick), nil
 	}
 	win, err := p.x.windowAt(pt.X, pt.Y, p.skipPid())
 	if err != nil {
@@ -138,13 +150,15 @@ func (p *linuxPlatform) Read(pt *Point) (*Reading, error) {
 	el, deep, frame := p.a11y.elementAtPoint(atCtx, win.Pid, win.Title, win.Rect, pt.X, pt.Y)
 	atCancel()
 	out.Element = el
-	p.fill(ctx, out, deep, frame)
+	if !quick {
+		p.fill(ctx, out, deep, frame)
+	}
 	return out, nil
 }
 
 // readFocusedA11y: the active top-level accessible (of pid when known) and its focused element.
 // win is the X11 window when there is one; on Wayland it's built from AT-SPI.
-func (p *linuxPlatform) readFocusedA11y(ctx context.Context, pid int, win *Win) *Reading {
+func (p *linuxPlatform) readFocusedA11y(ctx context.Context, pid int, win *Win, quick bool) *Reading {
 	out := &Reading{Window: win}
 	title := ""
 	if win != nil {
@@ -169,7 +183,9 @@ func (p *linuxPlatform) readFocusedA11y(ctx context.Context, pid int, win *Win) 
 			out.Element = el
 		}
 	}
-	p.fill(ctx, out, deep, frame.r)
+	if !quick {
+		p.fill(ctx, out, deep, frame.r)
+	}
 	return out
 }
 

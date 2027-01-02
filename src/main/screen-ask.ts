@@ -1,20 +1,21 @@
-// Tucano na tela: hold a key (the right Option on a Mac, Ctrl+Space elsewhere), click anything in any
-// app, and ask about it. tucano-screen (screen-helper.ts) watches the key, takes the click and reads
-// what is under the pointer; this draws the highlight over the screen while the key is held, takes the
-// picture of the window, and opens the bar (src/renderer/src/ask/), which asks the core of the place on
-// screen (this computer's workspace, or a server's Tucano) and shows the answer. The question lands in
+// Tucano na tela: a shortcut (Ctrl+Space by default) opens a bar about the window in front, as Spotlight
+// opens; while it is open, a click on anything in any app points the question at that thing.
+// tucano-screen (screen-helper.ts) watches the shortcut, takes those clicks and reads what is under the
+// pointer; this takes the picture of the window, opens the bar (src/renderer/src/ask/) and, while it is
+// open, draws the highlight under the pointer. The bar asks the core of the place on screen (this
+// computer's workspace, or a server's Tucano) and shows the answer. The question lands in
 // the picked agent's DM (src/core/index.ts, screenAsk).
-import { BrowserWindow, desktopCapturer, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, MessageChannelMain, type MessagePortMain, type NativeImage, nativeImage, screen, shell, systemPreferences, type Display, type UtilityProcess, type WebContents } from 'electron'
+import { app, BrowserWindow, desktopCapturer, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, MessageChannelMain, type MessagePortMain, type NativeImage, nativeImage, screen, shell, systemPreferences, type Display, type UtilityProcess, type WebContents } from 'electron'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { L, lang } from '../shared/lang'
-import { HOTKEYS, hotkeyLabel, placeLabel, type AskPayload, type ScreenPrefs, type ScreenState } from '../shared/screen'
+import { DEFAULT_HOTKEY, HOTKEYS, placeLabel, type AskPayload, type ScreenPrefs, type ScreenState } from '../shared/screen'
 import type { ScreenContext } from '../shared/types'
-import { HelperError, ScreenHelper, type Hit, type Reading, type Rect, type Started } from './screen-helper'
+import { HelperError, ScreenHelper, type HelperWin, type Hit, type Reading, type Rect, type Started } from './screen-helper'
 
 export { HOTKEYS }
 
-const BAR_WIDTH = 760
+const BAR_WIDTH = 640
 const SHADOW = 28 // room around the card for its shadow (the window is transparent)
 const MAX_IMAGE = 1800 // the window's picture, at most this wide or tall
 const METHODS = new Set(['screenAgents', 'screenAsk', 'screenMove', 'screenAnswer'])
@@ -40,8 +41,16 @@ export class ScreenAsk {
   private tracking: NodeJS.Timeout | undefined
   private querying = false
   private lastPoint = { x: NaN, y: NaN }
-  private picked = false
-  private holding = false
+  private pointing = false // the bar is open and a click on screen picks
+  private helperPointing = false // what the program was last told (off while the pointer is over our windows)
+  private opening = false
+  private capturing = false // the bar hides for the picture where content protection doesn't work (Linux)
+  private seq = 0 // captures in flight: the latest one wins
+  private armed = false // the pointer moved since pointing started: the outline shows
+  private pointedFrom = { x: NaN, y: NaN }
+  private lastHit: { box: Rect; label: string; name?: string; role?: string } | undefined
+  private sized: (() => void) | undefined
+  private icons = new Map<string, string>()
   private bar: BrowserWindow | undefined
   private barReady: Promise<void> | undefined
   private shown = 0
@@ -52,10 +61,8 @@ export class ScreenAsk {
     this.helper = new ScreenHelper(deps.bin)
     this.helper.on('event', (e) => {
       if (e.event === 'ready') void this.begin()
-      else if (e.event === 'hold' && e.state === 'down') void this.holdDown()
-      else if (e.event === 'hold' && e.state === 'up') void this.holdUp()
+      else if (e.event === 'trigger') void this.trigger()
       else if (e.event === 'pick') void this.pick(e.x, e.y)
-      else if (e.event === 'cancel') this.endHold()
       else if (e.event === 'error') {
         this.error = e.message
         this.tell()
@@ -63,12 +70,14 @@ export class ScreenAsk {
     })
     this.helper.on('exit', () => {
       this.started = undefined
-      this.endHold()
+      this.helperPointing = false
+      this.stopPointing()
       this.tell()
     })
     ipcMain.handle('ask:call', (e, method: unknown, params: unknown) => this.fromBar(e) && typeof method === 'string' && METHODS.has(method) ? this.call(method, params) : Promise.reject(new Error('not allowed')))
     ipcMain.on('ask:resize', (e, height: unknown) => this.fromBar(e) && typeof height === 'number' && this.resize(height))
     ipcMain.on('ask:close', (e) => this.fromBar(e) && this.hideBar())
+    ipcMain.on('ask:point', (e) => this.fromBar(e) && this.started?.canPick && this.startPointing())
     ipcMain.on('ask:open', (e, conversationId: unknown) => {
       if (!this.fromBar(e) || typeof conversationId !== 'string') return
       this.hideBar()
@@ -82,11 +91,10 @@ export class ScreenAsk {
   // ---------- settings ----------
 
   prefs(): ScreenPrefs {
-    const fallback: ScreenPrefs = { on: true, hotkey: isMac ? 'right-option' : 'ctrl+space' }
+    const fallback: ScreenPrefs = { on: true, hotkey: DEFAULT_HOTKEY }
     try {
       const p = JSON.parse(readFileSync(this.deps.prefsFile, 'utf8')) as Partial<ScreenPrefs>
-      const keys = isMac ? HOTKEYS.mac : HOTKEYS.other
-      return { on: p.on !== false, hotkey: p.hotkey && keys.includes(p.hotkey) ? p.hotkey : fallback.hotkey }
+      return { on: p.on !== false, hotkey: p.hotkey && HOTKEYS.includes(p.hotkey) ? p.hotkey : fallback.hotkey }
     } catch {
       return fallback
     }
@@ -114,6 +122,7 @@ export class ScreenAsk {
     } else {
       void this.helper.request('stop').catch(() => {})
       this.started = undefined
+      this.hideBar()
     }
     const s = this.state()
     this.deps.changed(s)
@@ -167,7 +176,7 @@ export class ScreenAsk {
     const p = this.prefs()
     if (!p.on) return
     try {
-      this.started = await this.helper.request<Started>('start', { hotkey: p.hotkey, holdMs: 300, appPid: process.pid })
+      this.started = await this.helper.request<Started>('start', { hotkey: p.hotkey, appPid: process.pid })
       this.error = undefined
     } catch (e) {
       this.started = undefined
@@ -196,47 +205,107 @@ export class ScreenAsk {
     return { x: Math.round(p.x * k), y: Math.round(p.y * k) }
   }
 
-  // ---------- while the key is held ----------
+  // ---------- the shortcut, and pointing while the bar is open ----------
 
-  private async holdDown(): Promise<void> {
-    this.holding = true
-    this.picked = false
-    // Wayland: no program sees the pointer outside its own windows, so the key alone asks about the
-    // window in front.
-    if (this.started && !this.started.canPick) {
-      this.picked = true
-      return this.capture(undefined)
+  private async trigger(): Promise<void> {
+    // Pressed again with the bar open: it closes, as Spotlight does.
+    if (this.barVisible()) return this.hideBar()
+    if (this.opening) return
+    this.opening = true
+    try {
+      // Mac and Windows: the bar opens at once with the window's name, and its picture and text come
+      // after. Linux draws the bar into its own pictures, so there the picture comes first.
+      if (this.started?.platform === 'mac' || this.started?.platform === 'windows') await this.openFast()
+      else await this.capture(undefined, { whole: true })
+    } finally {
+      this.opening = false
     }
+    if (this.barVisible() && this.started?.canPick) this.startPointing()
+  }
+
+  private async openFast(): Promise<void> {
+    const quick = await this.helper.request<Reading>('read', { quick: true }, 1000).catch((): Reading => ({}))
+    const mine = ++this.seq
+    const win = quick.window && this.toDip(quick.window)
+    const display = win ? screen.getDisplayNearestPoint({ x: Math.round(win.x + win.w / 2), y: Math.round(win.y + win.h / 2) }) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    const context = this.contextOf({ ...(quick.window ? { window: quick.window } : {}) })
+    await this.showBar(display, { ...this.base(context), ...(await this.iconOf(quick.window)), pending: true })
+    // The rest is read at the window's middle (past the bar, which isn't what's read).
+    const w = quick.window
+    if (w) void this.capture({ x: Math.round(w.x + w.w / 2), y: Math.round(w.y + w.h / 2) }, { whole: true, update: true, after: mine })
+    else this.bar?.webContents.send('ask:show', { ...this.base(context), update: true })
+  }
+
+  private async pick(x: number, y: number): Promise<void> {
+    if (!this.pointing || !this.barVisible()) return
+    const p = this.started?.units === 'pixels' ? this.toDip({ x, y, w: 0, h: 0 }) : { x, y }
+    if (this.overOurs(p)) return
+    // The click settles it: the outline stays on it a moment, and the bar says what it is right away.
+    const hit = this.lastHit
+    this.stopPointing({ keep: true })
+    if (hit) {
+      this.draw(hit.box, hit.label, true)
+      setTimeout(() => !this.pointing && this.hideOverlays(), 650)
+    } else this.hideOverlays()
+    const bar = this.bar
+    if (hit && bar && !bar.isDestroyed()) bar.webContents.send('ask:picked', { ...(hit.name ? { name: hit.name } : {}), ...(hit.role ? { role: hit.role } : {}) })
+    await this.capture({ x, y }, { update: true })
+  }
+
+  private startPointing(): void {
+    this.pointing = true
+    this.armed = false
+    this.lastHit = undefined
+    this.pointedFrom = screen.getCursorScreenPoint()
     this.lastPoint = { x: NaN, y: NaN }
+    this.bar?.webContents.send('ask:pointing', true)
     this.showOverlays()
     clearInterval(this.tracking)
     this.tracking = setInterval(() => void this.track(), 33)
     void this.track()
   }
 
-  private async holdUp(): Promise<void> {
-    const picked = this.picked
-    this.endHold()
-    // Let go without a click: the window under the pointer, whole.
-    if (!picked && this.started?.canPick) await this.capture(this.toNative(screen.getCursorScreenPoint()), true)
-  }
-
-  private async pick(x: number, y: number): Promise<void> {
-    if (!this.holding || this.picked) return
-    this.picked = true
-    this.stopTracking()
-    await this.capture({ x, y })
-  }
-
-  private endHold(): void {
-    this.holding = false
-    this.stopTracking()
-  }
-
-  private stopTracking(): void {
+  // Something was picked, the question was sent, or the bar closed.
+  private stopPointing(o: { keep?: boolean } = {}): void {
+    const was = this.pointing
+    this.pointing = false
     clearInterval(this.tracking)
     this.tracking = undefined
+    if (!o.keep) this.hideOverlays()
+    this.tellPointing(false)
+    if (was) this.bar?.webContents.send('ask:pointing', false)
+  }
+
+  private hideOverlays(): void {
     for (const w of this.overlays.values()) if (!w.isDestroyed()) w.hide()
+  }
+
+  private tellPointing(on: boolean): void {
+    if (this.helperPointing === on) return
+    this.helperPointing = on
+    void this.helper.request('pointing', { on }, 2000).catch(() => {
+      this.helperPointing = false
+    })
+  }
+
+  // Over the bar (or another window of ours) clicks are its own; anywhere else, they pick.
+  private overOurs(p: { x: number; y: number }): boolean {
+    return BrowserWindow.getAllWindows().some((w) => {
+      if (w.isDestroyed() || !w.isVisible() || [...this.overlays.values()].includes(w)) return false
+      const b = w.getBounds()
+      return p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height
+    })
+  }
+
+  private draw(box: Rect | undefined, label: string, picked = false): void {
+    for (const [id, w] of this.overlays) {
+      if (w.isDestroyed()) continue
+      const d = screen.getAllDisplays().find((x) => x.id === id)
+      if (!d) continue
+      const onIt = !!box && box.x < d.bounds.x + d.bounds.width && box.x + box.w > d.bounds.x && box.y < d.bounds.y + d.bounds.height && box.y + box.h > d.bounds.y
+      const local = onIt && box ? { x: box.x - d.bounds.x, y: box.y - d.bounds.y, w: box.w, h: box.h } : null
+      void w.webContents.executeJavaScript(`draw(${JSON.stringify({ box: local, label: onIt ? label : '', picked })})`).catch(() => {})
+    }
   }
 
   private async track(): Promise<void> {
@@ -244,6 +313,14 @@ export class ScreenAsk {
     const p = screen.getCursorScreenPoint()
     if (p.x === this.lastPoint.x && p.y === this.lastPoint.y) return
     this.lastPoint = p
+    if (this.overOurs(p)) {
+      this.tellPointing(false)
+      return this.draw(undefined, '')
+    }
+    this.tellPointing(true)
+    // The outline shows once the pointer moves on purpose, not the moment the bar opens.
+    if (!this.armed && Math.hypot(p.x - this.pointedFrom.x, p.y - this.pointedFrom.y) < 8) return
+    this.armed = true
     this.querying = true
     try {
       const hit = await this.helper.request<Hit>('at', this.toNative(p), 1000)
@@ -251,24 +328,13 @@ export class ScreenAsk {
       const target = hit.element ?? hit.window
       const box = target ? this.toDip(target) : undefined
       const label = hit.element?.name?.slice(0, 60) || hit.window?.app || ''
-      for (const [id, w] of this.overlays) {
-        if (w.isDestroyed()) continue
-        const d = screen.getAllDisplays().find((x) => x.id === id)
-        if (!d) continue
-        const local = box && { x: box.x - d.bounds.x, y: box.y - d.bounds.y, w: box.w, h: box.h }
-        const onIt = !!box && box.x < d.bounds.x + d.bounds.width && box.x + box.w > d.bounds.x && box.y < d.bounds.y + d.bounds.height && box.y + box.h > d.bounds.y
-        const pointer = p.x >= d.bounds.x && p.x < d.bounds.x + d.bounds.width && p.y >= d.bounds.y && p.y < d.bounds.y + d.bounds.height
-        void w.webContents.executeJavaScript(`draw(${JSON.stringify({ box: onIt ? local : null, label: onIt ? label : '', hint: pointer ? L('main.screen.hint', { hotkey: this.keyName() }) : '' })})`).catch(() => {})
-      }
+      this.lastHit = box ? { box, label, ...(hit.element?.name ? { name: hit.element.name.slice(0, 80) } : {}), ...(hit.element?.role ? { role: hit.element.role } : {}) } : undefined
+      this.draw(box, label)
     } catch {
       // A slow app's tree: the next move asks again.
     } finally {
       this.querying = false
     }
-  }
-
-  private keyName(): string {
-    return hotkeyLabel(this.prefs().hotkey, { rightOption: L('main.screen.rightOption'), space: L('main.screen.space') })
   }
 
   // The highlight: a transparent window over each display that the pointer goes through.
@@ -309,7 +375,43 @@ export class ScreenAsk {
 
   // ---------- the picture and the bar ----------
 
-  private async capture(point: { x: number; y: number } | undefined, whole = false): Promise<void> {
+  // What the bar shows of the place on screen, before the picture and the text.
+  private contextOf(reading: Reading): ScreenContext {
+    return {
+      app: reading.window?.app || L('main.screen.unknownApp'),
+      ...(reading.window?.title ? { title: reading.window.title } : {}),
+      ...(reading.url ? { url: reading.url } : {}),
+      ...(reading.element ? { element: { role: reading.element.role, ...(reading.element.name ? { name: reading.element.name } : {}), ...(reading.element.value ? { value: reading.element.value } : {}) } } : {}),
+      ...(reading.text ? { text: reading.text } : {})
+    }
+  }
+
+  private base(context: ScreenContext): AskPayload {
+    const server = this.deps.server()
+    return { id: this.shown, lang: lang(), os: process.platform, hotkey: this.prefs().hotkey, screen: context, label: placeLabel(context), canPick: !!this.started?.canPick, ...(server ? { server: server.name } : {}) }
+  }
+
+  // The app's own icon, small, for the bar's first line: the program sends it on a Mac; elsewhere it
+  // comes from the app's file.
+  private async iconOf(win: HelperWin | undefined): Promise<{ icon?: string }> {
+    if (win?.icon?.startsWith('data:image/')) return { icon: win.icon }
+    const path = win?.appPath
+    if (!path || isMac) return {}
+    const known = this.icons.get(path)
+    if (known) return { icon: known }
+    try {
+      const icon = (await app.getFileIcon(path, { size: 'normal' })).toDataURL()
+      this.icons.set(path, icon)
+      return { icon }
+    } catch {
+      return {}
+    }
+  }
+
+  // `after`: a capture started for a bar that is already open; a newer one (a click) wins over it.
+  private async capture(point: { x: number; y: number } | undefined, opts: { whole?: boolean; update?: boolean; after?: number } = {}): Promise<void> {
+    const { whole = false, update = false } = opts
+    const mine = opts.after ?? ++this.seq
     try {
       const reading = await this.helper.request<Reading>('read', point ?? {}, 3000).catch((e: unknown): Reading => {
         console.warn('[screen] read', e instanceof Error ? e.message : e)
@@ -321,32 +423,42 @@ export class ScreenAsk {
       const display = win
         ? screen.getDisplayNearestPoint({ x: Math.round(win.x + win.w / 2), y: Math.round(win.y + win.h / 2) })
         : screen.getDisplayNearestPoint(pointDip ? { x: Math.round(pointDip.x), y: Math.round(pointDip.y) } : screen.getCursorScreenPoint())
-      // The highlight leaves the screen before the picture (Linux draws it even with content protection).
-      for (const w of this.overlays.values()) if (!w.isDestroyed()) w.hide()
-      if (process.platform === 'linux') await new Promise((r) => setTimeout(r, 60))
-      const shot = this.started?.platform === 'wayland' ? await this.waylandShot() : await this.shot(display, win)
+      if (mine !== this.seq) return
+      // The bar and the highlight stay out of the picture: content protection on a Mac and Windows
+      // (only while it is taken, so the person's own screenshots still show the bar); on Linux, which
+      // draws them anyway, they leave the screen for it.
+      const linux = process.platform === 'linux'
+      if (linux) this.hideOverlays()
+      const hideBar = update && linux && this.barVisible()
+      if (hideBar) {
+        this.capturing = true
+        this.bar!.hide()
+      }
+      const protect = !linux && this.barVisible() ? this.bar : undefined
+      protect?.setContentProtection(true)
+      if (linux) await new Promise((r) => setTimeout(r, 60))
+      const shot = await (this.started?.platform === 'wayland' ? this.waylandShot() : this.shot(display, win)).finally(() => {
+        if (protect && !protect.isDestroyed()) protect.setContentProtection(false)
+        if (!hideBar) return
+        this.capturing = false
+        this.bar?.show()
+        this.bar?.focus()
+      })
+      if (mine !== this.seq) return
       const el = reading.element && this.toDip(reading.element)
       const outline = shot && el && win ? clampRect({ x: (el.x - shot.origin.x) * shot.k, y: (el.y - shot.origin.y) * shot.k, w: el.w * shot.k, h: el.h * shot.k }, shot.image.getSize()) : undefined
-      const context: ScreenContext = {
-        app: reading.window?.app || L('main.screen.unknownApp'),
-        ...(reading.window?.title ? { title: reading.window.title } : {}),
-        ...(reading.url ? { url: reading.url } : {}),
-        ...(reading.element ? { element: { role: reading.element.role, ...(reading.element.name ? { name: reading.element.name } : {}), ...(reading.element.value ? { value: reading.element.value } : {}) } } : {}),
-        ...(reading.text ? { text: reading.text } : {})
-      }
+      const context = this.contextOf(reading)
       const size = shot?.image.getSize()
-      const server = this.deps.server()
-      await this.showBar(display, {
-        id: ++this.shown,
-        lang: lang(),
-        os: process.platform,
-        hotkey: this.prefs().hotkey,
-        screen: context,
-        ...(shot && size ? { image: { data: shot.image.toPNG().toString('base64'), mime: 'image/png' as const, width: size.width, height: size.height } } : {}),
+      // JPEG: a fraction of a PNG's time and size, and it is what the agent gets anyway.
+      const payload: AskPayload = {
+        ...this.base(context),
+        ...(await this.iconOf(reading.window)),
+        ...(shot && size ? { image: { data: shot.image.toJPEG(86).toString('base64'), mime: 'image/jpeg' as const, width: size.width, height: size.height } } : {}),
         ...(outline ? { outline } : {}),
-        label: placeLabel(context),
-        ...(server ? { server: server.name } : {})
-      })
+        ...(update ? { update: true } : {})
+      }
+      if (update) this.bar?.webContents.send('ask:show', payload)
+      else await this.showBar(display, payload)
     } catch (e) {
       console.error('[screen] capture', e)
     }
@@ -417,7 +529,7 @@ export class ScreenAsk {
     win.setAlwaysOnTop(true, 'floating')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     win.on('blur', () => {
-      if (!win.webContents.isDevToolsOpened()) this.hideBar()
+      if (!win.webContents.isDevToolsOpened() && !this.capturing) this.hideBar()
     })
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) void shell.openExternal(url)
@@ -440,8 +552,16 @@ export class ScreenAsk {
     const bar = this.bar
     const area = display.workArea
     const width = Math.min(BAR_WIDTH + SHADOW * 2, area.width)
-    bar.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + area.height * 0.2 - SHADOW), width, height: 200 })
-    bar.webContents.send('ask:show', payload)
+    const b = bar.getBounds()
+    bar.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + area.height * 0.22 - SHADOW), width, height: b.height })
+    // Shown at the card's own height: the page draws, says its size, and only then the window shows.
+    const sized = new Promise<void>((resolve) => {
+      this.sized = resolve
+      setTimeout(resolve, 120)
+    })
+    bar.webContents.send('ask:show', { ...payload, id: ++this.shown })
+    await sized
+    this.sized = undefined
     if (isMac) bar.showInactive()
     else bar.show()
     bar.focus()
@@ -454,10 +574,17 @@ export class ScreenAsk {
     const display = screen.getDisplayMatching(bar.getBounds())
     const max = Math.round(display.workArea.height * 0.72)
     const b = bar.getBounds()
-    bar.setBounds({ ...b, height: Math.max(80, Math.min(Math.round(height) + SHADOW * 2, max)) })
+    const h = Math.max(80, Math.min(Math.round(height) + SHADOW * 2, max))
+    if (h !== b.height) bar.setBounds({ ...b, height: h })
+    this.sized?.()
+  }
+
+  private barVisible(): boolean {
+    return !!this.bar && !this.bar.isDestroyed() && this.bar.isVisible()
   }
 
   private hideBar(): void {
+    this.stopPointing()
     if (this.bar && !this.bar.isDestroyed() && this.bar.isVisible()) {
       this.bar.hide()
       this.bar.webContents.send('ask:hidden')
@@ -471,6 +598,8 @@ export class ScreenAsk {
   // ---------- the core of the place on screen ----------
 
   private async call(method: string, params: unknown): Promise<unknown> {
+    // Sent: what it is about is settled, and clicks go back to the apps.
+    if (method === 'screenAsk') this.stopPointing()
     const server = this.deps.server()
     if (server) return server.contents.executeJavaScript(serverCall(method, params))
     const child = await this.deps.core()
@@ -562,20 +691,27 @@ export function serverCall(method: string, params: unknown): string {
 })(${JSON.stringify(method)}, ${JSON.stringify(params ?? null)})`
 }
 
-// The highlight's page: an orange ring around what is under the pointer, its name above it, and how
-// to use it at the bottom of the screen.
+// The highlight's page: a thin orange ring around what is under the pointer, and its name in a small
+// dark tag once the pointer rests on it. No easing on the ring: it is where the pointer is, now.
 const OVERLAY = `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:500 13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif}
-#box{position:fixed;border:2px solid #ff7a1a;border-radius:8px;box-shadow:0 0 0 4px rgba(255,122,26,.22),0 0 24px rgba(255,122,26,.45);background:rgba(255,122,26,.06);transition:all .09s cubic-bezier(.2,.8,.2,1);opacity:0;pointer-events:none}
-#label{position:fixed;padding:4px 9px;border-radius:7px;background:#ff7a1a;color:#fff;white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis;transition:all .09s cubic-bezier(.2,.8,.2,1);opacity:0;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#hint{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:9px 16px;border-radius:999px;background:rgba(20,20,24,.82);color:#fff;backdrop-filter:blur(12px);box-shadow:0 10px 30px rgba(0,0,0,.3);opacity:0;transition:opacity .15s}
-#hint b{color:#ffb27a;font-weight:600}
-</style></head><body><div id="box"></div><div id="label"></div><div id="hint"></div><script>
-const box=document.getElementById('box'),label=document.getElementById('label'),hint=document.getElementById('hint')
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:500 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif}
+#box{position:fixed;left:0;top:0;border:2px solid #ff7a1a;border-radius:7px;background:rgba(255,122,26,.05);opacity:0;pointer-events:none;will-change:transform;transition:opacity .12s}
+#box.picked{border-width:2.5px;background:rgba(255,122,26,.12);animation:pick .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pick{0%{box-shadow:0 0 0 0 rgba(255,122,26,.5)}100%{box-shadow:0 0 0 10px rgba(255,122,26,0)}}
+#label{position:fixed;left:0;top:0;padding:4px 8px;border-radius:6px;background:rgba(24,24,27,.88);color:#fff;white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .12s;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+</style></head><body><div id="box"></div><div id="label"></div><script>
+const box=document.getElementById('box'),label=document.getElementById('label')
+let rest=0,last=''
 window.draw=(s)=>{
-  if(s.box){const p=3;Object.assign(box.style,{left:(s.box.x-p)+'px',top:(s.box.y-p)+'px',width:(s.box.w+p*2)+'px',height:(s.box.h+p*2)+'px',opacity:1})}else box.style.opacity=0
-  if(s.box&&s.label){label.textContent=s.label;const top=s.box.y-34;Object.assign(label.style,{left:Math.max(6,s.box.x-3)+'px',top:(top<6?s.box.y+s.box.h+8:top)+'px',opacity:1})}else label.style.opacity=0
-  hint.textContent=s.hint||'';hint.style.opacity=s.hint?1:0
+  clearTimeout(rest)
+  if(!s.box){box.style.opacity=0;label.style.opacity=0;last='';return}
+  const p=3,b=s.box
+  box.className=s.picked?'picked':''
+  Object.assign(box.style,{transform:'translate('+(b.x-p)+'px,'+(b.y-p)+'px)',width:(b.w+p*2)+'px',height:(b.h+p*2)+'px',opacity:1})
+  const key=s.label+'|'+b.x+','+b.y
+  if(key!==last)label.style.opacity=0
+  last=key
+  if(!s.label||s.picked)return
+  rest=setTimeout(()=>{label.textContent=s.label;const top=b.y-30;label.style.transform='translate('+Math.max(6,b.x-3)+'px,'+(top<6?b.y+b.h+8:top)+'px)';label.style.opacity=1},280)
 }
 </script></body></html>`
-

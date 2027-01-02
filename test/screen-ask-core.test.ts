@@ -86,6 +86,21 @@ describe('a question from the screen', () => {
     await until(async () => (await ana.call<ScreenAnswer>('screenAnswer', { messageId: moved.messageId })).state === 'done')
   })
 
+  it('takes a question after the answer into the same DM, as a plain message', async () => {
+    const first = await ana.call<ScreenAsked>('screenAsk', { text: 'o que é isso?', screen, agentId: nina.id })
+    await until(async () => (await ana.call<ScreenAnswer>('screenAnswer', { messageId: first.messageId })).state === 'done')
+    const more = await ana.call<ScreenAsked>('screenAsk', { text: 'e resume em uma frase', screen, agentId: nina.id, followUp: first.messageId })
+    expect(more).toMatchObject({ conversationId: first.conversationId, agentId: nina.id })
+    await until(async () => (await snap()).messages.some((m) => m.id === more.messageId))
+    const m = (await snap()).messages.find((x) => x.id === more.messageId)!
+    expect(m.text).toBe('e resume em uma frase')
+    expect(m.screen).toBeUndefined()
+    await until(async () => (await ana.call<ScreenAnswer>('screenAnswer', { messageId: more.messageId })).state === 'done')
+    // Only after a question of this person's from the screen, and with the agent of its DM.
+    expect(await err(ana.call('screenAsk', { text: 'oi', screen, agentId: other.id, followUp: first.messageId }))).toMatch(/agente|agent/i)
+    expect(await err(ana.call('screenAsk', { text: 'oi', screen, agentId: nina.id, followUp: more.messageId }))).toMatch(/mensagem|message/i)
+  })
+
   it('always lands somewhere when nobody is named', async () => {
     const r = await ana.call<ScreenAsked>('screenAsk', { text: 'o que é isso?', screen: { app: 'Finder' } })
     expect((await ana.call<ScreenAgent[]>('screenAgents')).some((a) => a.id === r.agentId)).toBe(true)

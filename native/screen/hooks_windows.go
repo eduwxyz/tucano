@@ -11,30 +11,21 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The hotkey and the click, through low-level keyboard and mouse hooks on one thread with its own
+// The hotkey and the clicks, through low-level keyboard and mouse hooks on one thread with its own
 // message loop. Windows drops a hook whose callback is slow, so callbacks only flip state that lives
-// on that thread, queue events for another goroutine and post anything slower (typing keys back) to
-// the loop.
+// on that thread, queue events for another goroutine and post anything slower (typing a key) to the
+// loop.
 
 // Messages the loop handles (posted to the hook thread).
 const (
-	wmHoldTimer   = wmApp + 1 // wParam: the gesture's generation
-	wmGiveBack    = wmApp + 2 // type the swallowed Ctrl+Space back
-	wmGiveBackKey = wmApp + 3 // type the swallowed Space down, then the key in wParam/lParam
+	wmMaskAlt = wmApp + 1 // tap a key nobody listens to, so letting Alt go doesn't open the menu bar
 )
 
-// Scan codes (set 1) for the keys this program types.
+// What became of the Space that is down.
 const (
-	scanSpace    = 0x39
-	scanLControl = 0x1D
-	scanLAlt     = 0x38
-	scanLShift   = 0x2A
-)
-
-const (
-	stIdle = iota
-	stPending
-	stHeld
+	spaceUp     = iota
+	spacePassed // the app got its down: its repeats and its up go to the app too
+	spaceTaken  // it was the hotkey: its repeats and its up are taken
 )
 
 type hookEvent struct {
@@ -48,8 +39,9 @@ type hooks struct {
 	tid     uint32
 	done    chan struct{}
 
-	cfg  atomic.Pointer[StartConfig]
-	emit atomic.Pointer[Emit]
+	cfg      atomic.Pointer[StartConfig]
+	emit     atomic.Pointer[Emit]
+	pointing atomic.Bool // read by the mouse hook; set from any goroutine
 
 	events chan hookEvent
 }
@@ -58,14 +50,8 @@ var theHooks = &hooks{events: make(chan hookEvent, 64)}
 
 // State only the hook thread touches.
 var hs struct {
-	state        int
-	gen          uintptr
-	mods         []string // the gesture's modifiers, fixed when it started
-	swallowSpace bool     // swallow Space (repeats and its up) until it goes up
-	passSpace    bool     // Space was given back: let it through until it goes up
-	swallowEsc   bool
-	cancelled    bool
-	pickDown     bool
+	space      int
+	clickTaken bool // a left down was taken: its up is taken too, even if pointing went off since
 }
 
 var (
@@ -111,6 +97,7 @@ func (h *hooks) start(cfg StartConfig, emit Emit) error {
 func (h *hooks) stop() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.pointing.Store(false)
 	if !h.running {
 		return
 	}
@@ -121,6 +108,18 @@ func (h *hooks) stop() {
 		log.Printf("the hook thread didn't stop")
 	}
 	h.running = false
+}
+
+// setPointing turns taking the clicks on or off: a flag the mouse hook reads, so it costs nothing to
+// flip it often.
+func (h *hooks) setPointing(on bool) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if on && !h.running {
+		return errCode("not_started", "start first")
+	}
+	h.pointing.Store(on)
+	return nil
 }
 
 func (h *hooks) post(m uint32, w, l uintptr) {
@@ -156,7 +155,7 @@ func (h *hooks) loop(ready chan<- error, done chan<- struct{}) {
 		ready <- errCode("failed", "could not watch the mouse: "+err2.Error())
 		return
 	}
-	hs.state, hs.swallowSpace, hs.passSpace, hs.swallowEsc, hs.pickDown = stIdle, false, false, false, false
+	hs.space, hs.clickTaken = spaceUp, false
 	ready <- nil
 
 	for {
@@ -168,64 +167,15 @@ func (h *hooks) loop(ready chan<- error, done chan<- struct{}) {
 	}
 	procUnhookWindowsHookEx.Call(kbd)
 	procUnhookWindowsHookEx.Call(mouse)
-	if hs.state == stHeld {
-		h.send("hold", map[string]any{"state": "up"})
-	}
-	hs.state = stIdle
 }
 
 func (h *hooks) handleMessage(m *msg) {
 	switch m.Message {
-	case wmHoldTimer:
-		if hs.state != stPending || m.WParam != hs.gen {
-			return
-		}
-		hs.state = stHeld
-		hs.cancelled = false
-		h.send("hold", map[string]any{"state": "down"})
-		if hasMod(hs.mods, "alt") {
-			// Alt went down and will come up with nothing the system saw in between, which
-			// opens the window's menu bar. A key nobody listens to in between prevents it.
-			sendKeys([]keybdInput{{WVk: vkUnassigned}, {WVk: vkUnassigned, DwFlags: keyeventfKeyUp}})
-		}
-	case wmGiveBack:
-		sendKeys(giveBackKeys(hs.mods))
-	case wmGiveBackKey:
-		vk, scan := uint16(m.WParam&0xffff), uint16(m.WParam>>16)
-		var fl uint32
-		if m.LParam&llkhfExtended != 0 {
-			fl = keyeventfExtended
-		}
-		sendKeys([]keybdInput{
-			{WVk: vkSpace, WScan: scanSpace},
-			{WVk: vk, WScan: scan, DwFlags: fl},
-		})
+	case wmMaskAlt:
+		// Alt went down and will come up with nothing the system saw in between (the Space was
+		// taken), which opens the window's menu bar. A key nobody listens to in between prevents it.
+		sendKeys([]keybdInput{{WVk: vkUnassigned}, {WVk: vkUnassigned, DwFlags: keyeventfKeyUp}})
 	}
-}
-
-// giveBackKeys: Space down and up, wrapped in the modifiers if they were let go meanwhile.
-func giveBackKeys(mods []string) []keybdInput {
-	space := []keybdInput{{WVk: vkSpace, WScan: scanSpace}, {WVk: vkSpace, WScan: scanSpace, DwFlags: keyeventfKeyUp}}
-	if modsDown(mods) {
-		return space
-	}
-	var down, up []keybdInput
-	for _, m := range mods {
-		vk, scan := modKey(m)
-		down = append(down, keybdInput{WVk: vk, WScan: scan})
-		up = append([]keybdInput{{WVk: vk, WScan: scan, DwFlags: keyeventfKeyUp}}, up...)
-	}
-	return append(append(down, space...), up...)
-}
-
-func modKey(m string) (uint16, uint16) {
-	switch m {
-	case "alt":
-		return vkLMenu, scanLAlt
-	case "shift":
-		return vkLShift, scanLShift
-	}
-	return vkLControl, scanLControl
 }
 
 func hasMod(mods []string, m string) bool {
@@ -235,21 +185,6 @@ func hasMod(mods []string, m string) bool {
 		}
 	}
 	return false
-}
-
-// modFamily: which modifier a key is ("" when it isn't one).
-func modFamily(vk uint32) string {
-	switch vk {
-	case vkLControl, vkRControl, vkControl:
-		return "ctrl"
-	case vkLMenu, vkRMenu, vkMenu:
-		return "alt"
-	case vkLShift, vkRShift, vkShift:
-		return "shift"
-	case vkLWin, vkRWin:
-		return "win"
-	}
-	return ""
 }
 
 func familyDown(f string) bool {
@@ -270,15 +205,6 @@ func familyDown(f string) bool {
 func modsExact(mods []string) bool {
 	for _, f := range []string{"ctrl", "alt", "shift", "win"} {
 		if familyDown(f) != hasMod(mods, f) {
-			return false
-		}
-	}
-	return true
-}
-
-func modsDown(mods []string) bool {
-	for _, m := range mods {
-		if !familyDown(m) {
 			return false
 		}
 	}
@@ -308,108 +234,44 @@ func callNext(nCode, wParam uintptr, kb *kbdllHookStruct) uintptr {
 
 // onKey runs on the hook thread; true swallows the key.
 func (h *hooks) onKey(wm uint32, kb *kbdllHookStruct) bool {
+	if kb.VkCode != vkSpace {
+		return false
+	}
 	down := wm == wmKeyDown || wm == wmSysKeyDown
 	up := wm == wmKeyUp || wm == wmSysKeyUp
-	vk := kb.VkCode
-
-	switch {
-	case vk == vkSpace:
-		if hs.passSpace {
-			if up {
-				hs.passSpace = false
-			}
-			return false
-		}
-		if hs.swallowSpace {
-			if up {
-				hs.swallowSpace = false
-			}
-			return true
-		}
-		switch hs.state {
-		case stIdle:
-			if !down {
-				return false
-			}
-			cfg := h.cfg.Load()
-			if cfg == nil {
-				return false
-			}
-			mods := hotkeyMods[cfg.Hotkey]
-			if !modsExact(mods) {
-				return false
-			}
-			hs.state = stPending
-			hs.mods = mods
-			hs.gen++
-			gen := hs.gen
-			time.AfterFunc(time.Duration(cfg.HoldMs)*time.Millisecond, func() { h.post(wmHoldTimer, gen, 0) })
-			return true
-		case stPending:
-			if up {
-				// Let go before the hold: it was a plain Ctrl+Space, give it back.
-				hs.state = stIdle
-				hs.gen++
-				h.post(wmGiveBack, 0, 0)
-			}
-			return true // the down repeats too
-		case stHeld:
-			if up {
-				hs.state = stIdle
-				h.send("hold", map[string]any{"state": "up"})
-			}
-			return true
-		}
-
-	case vk == vkEscape:
-		if hs.swallowEsc {
-			if up {
-				hs.swallowEsc = false
-			}
-			return true
-		}
-		if down && hs.state == stHeld && !hs.cancelled {
-			hs.cancelled = true
-			hs.swallowEsc = true
-			h.send("cancel", nil)
-			return true
-		}
-
-	case modFamily(vk) != "":
-		if !up || !hasMod(hs.mods, modFamily(vk)) {
-			break
-		}
-		// The other side's key (both Ctrls held) still counts as held.
-		other := map[uint32]uint32{vkLControl: vkRControl, vkRControl: vkLControl, vkLMenu: vkRMenu, vkRMenu: vkLMenu, vkLShift: vkRShift, vkRShift: vkLShift}[vk]
-		if other != 0 && keyDown(int(other)) {
-			break
-		}
-		switch hs.state {
-		case stPending:
-			// The modifier went first: still a quick Ctrl+Space. It goes back whole (the
-			// modifier is up by then), and the Space still held is swallowed until it's up.
-			hs.state = stIdle
-			hs.gen++
-			hs.swallowSpace = true
-			h.post(wmGiveBack, 0, 0)
-		case stHeld:
-			hs.state = stIdle
-			hs.swallowSpace = true
-			h.send("hold", map[string]any{"state": "up"})
-		}
-
-	default:
-		if down && hs.state == stPending {
-			// Another key while Space waits: it's typing, not the gesture. The Space goes back
-			// first, then this key, in the order they were pressed; the Space's up passes.
-			hs.state = stIdle
-			hs.gen++
-			hs.passSpace = true
-			h.post(wmGiveBackKey, uintptr(vk&0xffff)|uintptr(kb.ScanCode&0xffff)<<16, uintptr(kb.Flags))
-			return true
-		}
+	if down && hs.space != spaceUp && !keyDown(vkSpace) {
+		// A repeat finds Space already down (the async state isn't updated for this event yet).
+		// Not down: its up was missed (released on the lock screen, say), so this is a new press.
+		hs.space = spaceUp
 	}
-	return false
+	switch hs.space {
+	case spaceTaken:
+		// Its repeats (more downs) and its up, whatever the modifiers are by now.
+		if up {
+			hs.space = spaceUp
+		}
+		return true
+	case spacePassed:
+		// Pressing Ctrl while a plain Space repeats isn't the hotkey.
+		if up {
+			hs.space = spaceUp
+		}
+		return false
+	}
+	if !down {
+		return false
+	}
+	cfg := h.cfg.Load()
+	if cfg == nil || !modsExact(hotkeyMods[cfg.Hotkey]) {
+		hs.space = spacePassed
+		return false
+	}
+	hs.space = spaceTaken
+	h.send("trigger", nil)
+	if hasMod(hotkeyMods[cfg.Hotkey], "alt") {
+		h.post(wmMaskAlt, 0, 0)
+	}
+	return true
 }
 
 func mouseProc(nCode uintptr, wParam uintptr, ms *msllHookStruct) (ret uintptr) {
@@ -422,16 +284,18 @@ func mouseProc(nCode uintptr, wParam uintptr, ms *msllHookStruct) (ret uintptr) 
 	if int32(nCode) < 0 || ms == nil {
 		return callNextMouse(nCode, wParam, ms)
 	}
+	// Only the button is taken: the pointer still moves (swallowing moves would freeze it), and
+	// with no down the app under it only sees a hover.
 	switch uint32(wParam) {
 	case wmLButtonDown:
-		if hs.state == stHeld && !hs.cancelled {
-			hs.pickDown = true
+		if theHooks.pointing.Load() {
+			hs.clickTaken = true
 			theHooks.send("pick", map[string]any{"x": int(ms.Pt.X), "y": int(ms.Pt.Y)})
 			return 1
 		}
 	case wmLButtonUp:
-		if hs.pickDown {
-			hs.pickDown = false
+		if hs.clickTaken {
+			hs.clickTaken = false
 			return 1
 		}
 	}
