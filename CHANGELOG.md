@@ -6,6 +6,11 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 > **Em português:**
 > - **Melhorado:** o texto que você digitou e não enviou agora continua no campo depois de fechar ou recarregar o Tucano. Imagens e arquivos anexados ainda precisam ser anexados de novo.
+> - **Novo:** a linha "Como foi feito" ocupa a largura inteira da resposta, em vez de parar em 560px, com um pouco mais de espaço acima. Em Configurações › Você › Conversas, há um "Mostrar como foi feito" ligado por padrão; desligado, ele esconde essas linhas nas respostas terminadas e nos cartões de resultado, e o cartão de trabalho em andamento continua visível.
+
+### Added
+
+- **How it was done fills the reply and can be hidden.** The row under a finished reply and on a result card now spans the full reply text width instead of stopping at 560px, with a little more space above it. Settings > You > Conversations adds Show how it was done, on by default; turned off, it hides those rows while a live work card stays visible.
 
 ### Changed
 

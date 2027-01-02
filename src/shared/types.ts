@@ -895,6 +895,8 @@ export interface Settings {
   // The model's reasoning, dim and small under the steps, as it arrives. Unset: off, so nobody
   // meets a reply's guts unless they went looking for them (it is the agent's, not the answer's).
   showThinking?: boolean
+  // The "How it was done" row under finished replies, in thread cards and on result cards. Unset: on.
+  showHowItWasDone?: boolean
   seenVersion?: string // the last version whose news I closed; an update past it shows what's new once
   looksSeen?: boolean // I was shown the looks once (components/Looks.tsx), or came after they existed
   accounts?: Account[] // more logins of Claude Code or Codex, beside the one each already has

@@ -150,8 +150,12 @@ function Steer({ messageId, job, onDone }: { messageId: string; job: string; onD
 // Over: the way back into how it went, with the same line of colors. `faces`: nothing above it shows who took part.
 // `list`: with each of the things asked over it, when it was several (in their thread, they are where the work was done).
 export function HowItWasDone({ work, now, faces = false, list = false }: { work: WorkView; now: number; faces?: boolean; list?: boolean }): ReactNode {
+  // One switch for every place this row appears: under a finished reply, in a thread card and on a result card.
+  // Unset means on, so only an explicit off hides it; the live work card and the work panel stay.
+  const shown = useStore((s) => s.settings.showHowItWasDone !== false)
   const made = madeIn(work)
   const subjects = useSubjects(work)
+  if (!shown) return null
   const how = (
     <button type="button" className="how-done" data-use="work_how" onClick={() => openWork(work.job)}>
       {faces && <Crew ids={work.crew} size={26} />}
