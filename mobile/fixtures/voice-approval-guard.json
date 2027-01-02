@@ -1,0 +1,399 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "voice-read-tool-is-low-but-never-auto-approves-or-allows-always",
+      "request": {
+        "toolName": "list_messages",
+        "actionSummary": "Listar mensagens do canal",
+        "serverClass": "read",
+        "serverHighRisk": false,
+        "originatedByVoice": true,
+        "alwaysRequested": true
+      },
+      "expected": {
+        "risk": "low",
+        "confirmation": "previewAndTap",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "draft-creation-is-low-not-medium",
+      "request": {
+        "toolName": "create_email_draft",
+        "actionSummary": "Criar rascunho de email",
+        "serverClass": "write",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "low",
+        "confirmation": "previewAndTap",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "get-comment-read-tool-is-low",
+      "request": {
+        "toolName": "get_comment",
+        "actionSummary": "Ler comentário do PR",
+        "serverClass": "read",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "low",
+        "confirmation": "previewAndTap",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "email-search-is-low",
+      "request": {
+        "toolName": "email_search",
+        "actionSummary": "Buscar emails de contrato",
+        "serverClass": "read",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "low",
+        "confirmation": "previewAndTap",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "non-voice-low-request-allows-always-flag",
+      "request": {
+        "toolName": "search_docs",
+        "actionSummary": "Pesquisar documentos",
+        "serverClass": "read",
+        "originatedByVoice": false,
+        "alwaysRequested": true
+      },
+      "expected": {
+        "risk": "low",
+        "confirmation": "previewAndTap",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": true,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "send-email-with-valid-hash-is-medium-hold-to-approve",
+      "request": {
+        "toolName": "gmail_send_email",
+        "actionSummary": "Enviar email para cliente",
+        "serverClass": "sensitive",
+        "approvalHash": "0123456789abcdef0123456789abcdef",
+        "originatedByVoice": true,
+        "alwaysRequested": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "send-email-missing-hash-blocks-proceed",
+      "request": {
+        "toolName": "gmail_send_email",
+        "actionSummary": "Enviar email para cliente",
+        "serverClass": "sensitive",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": false,
+        "canProceed": false
+      }
+    },
+    {
+      "name": "send-email-malformed-hash-blocks-proceed",
+      "request": {
+        "toolName": "gmail_send_email",
+        "actionSummary": "Enviar email para cliente",
+        "approvalHash": "not-a-hex-hash!",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": false,
+        "canProceed": false
+      }
+    },
+    {
+      "name": "send-email-too-short-hash-blocks-proceed",
+      "request": {
+        "toolName": "gmail_send_email",
+        "actionSummary": "Enviar email",
+        "approvalHash": "deadbeef1234",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": false,
+        "canProceed": false
+      }
+    },
+    {
+      "name": "non-voice-medium-allows-always-when-hash-valid",
+      "request": {
+        "toolName": "slack_post_message",
+        "actionSummary": "Postar aviso no canal",
+        "serverClass": "sensitive",
+        "approvalHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "originatedByVoice": false,
+        "alwaysRequested": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": true,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "pt-br-publicar-is-medium",
+      "request": {
+        "actionSummary": "Publicar nota de lançamento",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "pt-br-compartilhar-is-medium",
+      "request": {
+        "actionSummary": "Compartilhar relatório com fornecedor",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "server-sensitive-without-verb-is-medium",
+      "request": {
+        "toolName": "custom_sync",
+        "actionSummary": "Sincronizar registro",
+        "serverClass": "sensitive",
+        "approvalHash": "abcdef0123456789",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "medium",
+        "confirmation": "holdToApprove",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "server-high-risk-requires-biometric-and-hash",
+      "request": {
+        "toolName": "custom_op",
+        "actionSummary": "Operação especial",
+        "serverHighRisk": true,
+        "originatedByVoice": false,
+        "alwaysRequested": true
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": false,
+        "canProceed": false
+      }
+    },
+    {
+      "name": "composio-remote-bash-tool-is-high-risk",
+      "request": {
+        "toolName": "COMPOSIO_REMOTE_BASH_TOOL",
+        "actionSummary": "Run check command",
+        "approvalHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "originatedByVoice": false
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "node-approved-is-high-risk",
+      "request": {
+        "toolName": "node_approved",
+        "actionSummary": "Clicar em botão",
+        "approvalHash": "0123456789abcdef",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "delete-action-is-high-risk",
+      "request": {
+        "toolName": "delete_repository",
+        "actionSummary": "Delete project",
+        "approvalHash": "0123456789abcdef",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "pt-br-pix-payment-is-high-risk",
+      "request": {
+        "actionSummary": "Fazer pagamento via Pix para fornecedor",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "pt-br-excluir-with-accent-fold-is-high-risk",
+      "request": {
+        "actionSummary": "Excluir conta e revogar tokens",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "force-push-and-deploy-are-high-risk",
+      "request": {
+        "toolName": "git_force_push",
+        "actionSummary": "Deploy em produção",
+        "approvalHash": "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+        "originatedByVoice": false
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "publicar-producao-bigram-is-high-risk",
+      "request": {
+        "actionSummary": "Publicar produção agora",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": false,
+        "hasValidApprovalHash": true,
+        "canProceed": true
+      }
+    },
+    {
+      "name": "camelCase-transferFunds-is-high-risk",
+      "request": {
+        "toolName": "bank.transferFunds",
+        "actionSummary": "Mover saldo",
+        "originatedByVoice": true
+      },
+      "expected": {
+        "risk": "highRisk",
+        "confirmation": "holdAndBiometric",
+        "allowVoiceAutoApprove": false,
+        "allowAlways": false,
+        "requiresApprovalHash": true,
+        "hasValidApprovalHash": false,
+        "canProceed": false
+      }
+    }
+  ]
+}
