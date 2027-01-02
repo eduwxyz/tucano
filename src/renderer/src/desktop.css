@@ -117,6 +117,10 @@
   :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .hub__drag {
     height: 44px;
   }
+  /* The board has a title of its own, at the top: it goes below the corner's buttons, and on a Mac the window's. */
+  .app:is(.is-collapsed, .is-focused) .bd-top {
+    padding-top: 50px;
+  }
 
   /* ---------- peeking sidebar drawer ---------- */
   .app.is-peeking .desk-shade {
